@@ -34,10 +34,13 @@ of `usage_logs`:
 
 Field definitions:
 
-- `total_requests` is the cumulative recorded `usage_logs` count with
-  `created_at < window_end` when the snapshot is written. It is an as-of
-  snapshot count, not a realtime counter; backfilled historical snapshots do
-  not include calls recorded after their window boundary.
+- `total_requests` sums durable hourly counts of recorded `usage_logs` with
+  `created_at < window_end`. Successful inserts update those counts in the same
+  transaction as the usage rows. Deleting expired rows or dropping a usage-log
+  partition leaves the hourly counts intact. The initial count uses retained
+  records and the highest previously published snapshot as a lower bound at
+  that snapshot's boundary. Calls removed before migration may be missing from
+  both sources. An already published snapshot remains immutable.
 - `availability.value_pct` is the SLA success percentage across the 30 days
   preceding the snapshot `window_end`; `sample_count` is
   `success_count + error_count_sla` over the same `ops_metrics_hourly` window.

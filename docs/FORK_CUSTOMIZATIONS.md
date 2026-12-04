@@ -175,7 +175,8 @@
 - 不变量：`/`、`/catalog`、`/en/catalog`、`/docs`、`/en/docs` 和公开 Play 页面存在；`public_models_enabled` 控制游客目录；`available_channels_enabled` 控制登录价目数据而不是恢复用户侧栏“可用渠道”入口；公开接口不泄露渠道密钥、账号或内部定价配置。公开内容页才允许生成 canonical、hreflang、JSON-LD 和 sitemap；控制台、订阅、监控、管理、支付、创作空间及状态页必须显式 `noindex,nofollow`。
 - 关键位置：`frontend/src/views/public/`、`frontend/src/content/public-docs-data.zh.ts`、`backend/internal/service/public_model_catalog.go`、`backend/internal/service/setting_public.go`。
 - 冲突策略：上游公共设置字段变更需要合并到 DTO 和前端类型，但极速蹬可见性语义优先。
-- 验证：public model/catalog、public settings 和 teaser tests；游客、登录用户、管理员三种身份线上检查。
+- 首页和状态页共用 `/api/v1/public/status-summary`。累计调用数从持久化 UTC 小时计数生成，日志清理不扣减，已发布快照保持不可修改。计数范围和历史初始化口径见 [首页与公开状态契约](./V182_P1_HOME_STATUS_CONTRACT.md)。
+- 验证：public model/catalog、public settings 和 teaser tests，公开状态累计调用数 PostgreSQL 回归测试，以及游客、登录用户、管理员三种身份线上检查。
 
 ## FORK-MARKETPLACE-013 AI 模型商城关闭态基础
 
@@ -280,6 +281,7 @@
 268_play_growth_governance.sql
 269_play_membership_manual_contributions.sql
 280_subscription_inflight_admission.sql
+441_public_status_recorded_requests.sql
 ```
 
 ## FORK-BILLING-010 计费归属与充值联动

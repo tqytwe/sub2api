@@ -136,9 +136,9 @@ ready AS (
 	) AS ready
 ),
 request_total AS (
-	SELECT COUNT(*)::bigint AS total_requests
-	FROM usage_logs
-	WHERE created_at < (SELECT window_end FROM bounds)
+	SELECT COALESCE(SUM(request_count), 0)::bigint AS total_requests
+	FROM public_status_recorded_requests_hourly
+	WHERE bucket_start < (SELECT window_end FROM bounds)
 ),
 availability AS (
 	SELECT
