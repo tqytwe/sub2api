@@ -1112,7 +1112,11 @@ export async function setUpstreamBillingProbeEnabled(id: number, enabled: boolea
 }
 
 export async function probeUpstreamBilling(id: number): Promise<UpstreamBillingProbeResult> {
-  const { data } = await apiClient.post<UpstreamBillingProbeResult>(`/admin/accounts/${id}/upstream-billing-probe`)
+  const { data } = await apiClient.post<UpstreamBillingProbeResult>(
+    `/admin/accounts/${id}/upstream-billing-probe`,
+    undefined,
+    { timeout: 45_000 }
+  )
   return data
 }
 
@@ -1162,7 +1166,8 @@ export async function probeOpenAICodexState(id: number, modelId = ''): Promise<O
 export async function probeUpstreamBillingBatch(accountIds: number[]): Promise<UpstreamBillingProbeResult[]> {
   const { data } = await apiClient.post<{ results: UpstreamBillingProbeResult[] }>(
     '/admin/accounts/upstream-billing-probe/batch',
-    { account_ids: accountIds }
+    { account_ids: accountIds },
+    { timeout: 225_000 }
   )
   return data.results
 }
