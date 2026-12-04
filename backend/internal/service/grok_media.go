@@ -501,7 +501,7 @@ func isGrokVideoStatusComplete(statusBody []byte) bool {
 	}
 }
 
-// normalizeCompatibleGrokVideoStatus validates a compatible provider's receipt
+// normalizeCompatibleGrokVideoStatus validates a compatible provider receipt
 // against the task being polled and exposes only the task-scoped content route.
 func normalizeCompatibleGrokVideoStatus(body []byte, requestID string) ([]byte, error) {
 	if !gjson.ValidBytes(body) || !isGrokVideoStatusComplete(body) {
@@ -863,6 +863,11 @@ func (s *OpenAIGatewayService) forwardGrokMediaVideoContent(
 	}
 	statusBody, err := ReadUpstreamResponseBody(statusResp.Body, s.cfg, c, openAITooLargeError)
 	_ = statusResp.Body.Close()
+	if err != nil {
+		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
+		return nil, err
+	}
+	statusBody, err = normalizeCompatibleGrokVideoStatus(statusBody, requestID)
 	if err != nil {
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		return nil, err

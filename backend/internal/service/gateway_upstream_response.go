@@ -28,7 +28,7 @@ import (
 )
 
 // Aiwanwu rejects the thinking envelope on this specific Anthropic route.
-// Keep the client request intact and let the failover policy try another account.
+// Keep the original client request intact and let scheduling try another account.
 func aiwanwuThinkingRoute(account *Account, model string) bool {
 	if account == nil || account.Platform != PlatformAnthropic || account.Type != AccountTypeAPIKey || model != "claude-opus-5-5" {
 		return false
