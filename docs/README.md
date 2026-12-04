@@ -1,7 +1,7 @@
 # 项目文档索引
 
 > 状态：active
-> 最后索引/本地链接核验：2026-11-26（不代表逐篇业务内容重新验收）
+> 最后索引/本地链接核验：2026-12-04（接手入口与本地链接）
 > 维护规则：当前实现以代码和测试为准；未登记在本索引中的 `docs/` 文档不得作为项目依据。
 
 ## 状态定义
@@ -25,15 +25,14 @@
 
 本次渠道监控修复：[样本颜色与权限核对视觉记录](./visual-reviews/2026-11-10-monitor-user-visibility.md)。
 
-接手当前任务先看 [当前项目推进基线](./PROJECT_REBASELINE_2026-10-28.md) 与
-[工程状态与交接入口](./PROJECT_HYGIENE.md)。`v2.10.3/handoff.json` 是上一轮迁移的历史快照，不能代表当前生产状态或当前任务队列。文档状态 `active`
-表示维护中的规范，不等于其中每个功能已上线；功能、部署与验收分层记录。
-范围文档的固定比较点及技术记录保留原批次语境；当前同步批次的部署/验收记录放入对应版本账本。
+维护者从 [工程接手](./ENGINEERING_HANDOFF.md) 开始。上游同步状态以 [来源锁](./upstream-migrations/source-lock.json) 的 `status_snapshot` 指向的版本账本为准。各历史批次记录保留原语境。
 
 | 文档 | 状态 | 用途 | 维护责任 | 最后核验 |
 |------|------|------|----------|----------|
 | [工程状态与交接入口](./PROJECT_HYGIENE.md) | `active` | 单一交接入口、协作/弃用流程与有限检查 | 当前任务提交者；长期维护人待分配 | 2026-10-10 |
-| [当前项目推进基线](./PROJECT_REBASELINE_2026-10-28.md) | `active` | v2.17.7 上游同步与 Fork 差异的单批次目标、工作包、验收和发布门禁 | 主线程协调；工作包负责人待分配 | 2026-10-28 |
+| [工程接手](./ENGINEERING_HANDOFF.md) | `active` | 工作区、状态依据、模块入口、定向验证和任务交接 | 当前任务提交者 | 2026-12-04 |
+| [接手认知成本审查](./ENGINEERING_ONBOARDING_REVIEW_2026-12-04.md) | `reference` | 冷启动估算、代码问题与渐进简化方案 | 当前任务提交者 | 2026-12-04 |
+| [2026-10-28 项目基线](./PROJECT_REBASELINE_2026-10-28.md) | `historical` | v2.17.7 批次计划和历史执行记录 | 主线程协调；工作包负责人待分配 | 2026-10-28 |
 | [服务器开发与生产验收流程](./DELIVERY_WORKFLOW.md) | `active` | 隔离开发、TDD、双审查、部署和本地浏览器验收 | 发布负责人 | 2026-07-16 |
 | [前端设计系统与视觉开发规范](./FRONTEND_DESIGN_SYSTEM.md) | `active` | 页面框架、图标、视觉 token、交互状态和截图门禁 | 前端维护者 | 2026-07-21 |
 | [前端体验统一整改计划](./FRONTEND_EXPERIENCE_REMEDIATION_PLAN.md) | `reviewed` | 全站布局、交互、公告、导航、客服和 NextChat 分阶段整改 | 产品与前端维护者 | 2026-07-21 |
@@ -41,11 +40,14 @@
 | [Fork 定制登记](./FORK_CUSTOMIZATIONS.md) | `active` | 极速蹬定制的唯一权威登记表 | Fork 维护者 | 2026-07-20 |
 | [上游同步手册](./UPSTREAM_SYNC_PLAYBOOK.md) | `active` | ranxi 正式版源码核验、单批次集成、Fork 部署和回滚 | 发布负责人 | 2026-10-28 |
 | [v2.23.1 上游同步账本](./upstream-migrations/v2.23.1/README.md) | `active` | 固定来源、逐提交处置与当前交付状态 | 主线程协调；工作包负责人待分配 | 2026-11-25 |
-| [v2.23.1 项目清单](./upstream-migrations/v2.23.1/DEVELOPMENT_CHECKLIST.md) | `active` | 107 项累计差异、94 项开放工作包、责任人分配与放行门禁 | 同步负责人；领域负责人待分配 | 2026-11-26 |
+| [工程接手](./ENGINEERING_HANDOFF.md) | `active` | 当前工作树、上游状态、模块入口和交接步骤 | 当前同步负责人 | 2026-12-04 |
+| [接手认知成本审查](./ENGINEERING_ONBOARDING_REVIEW_2026-12-04.md) | `reference` | 工程接手成本、定位发现和简化方案 | 当前同步负责人 | 2026-12-04 |
+| [v2.27.0 上游同步账本](./upstream-migrations/v2.27.0/README.md) | `active` | 正式版差异逐项处置、实现、部署和生产验收状态 | 当前同步负责人 | 2026-12-04 |
+| [v2.23.1 项目清单](./upstream-migrations/v2.23.1/DEVELOPMENT_CHECKLIST.md) | `active` | v2.23.1 工作包、责任分工与放行门禁，现行状态以同批版本账本为准 | 同步负责人；领域负责人待分配 | 2026-11-26 |
 | [OpenAI 旧版兼容模式](./openai-legacy-compatibility.md) | `active` | startup-only 兼容开关、安全边界与回滚流程 | 网关维护者 | 2026-11-25 |
 | [HTTP 400 加密历史有损恢复（中文）](./encrypted-history-400-beta.zh.md) | `active` | 管理员开关、恢复边界和验证说明 | 网关维护者 | 2026-11-26 |
 | [Lossy encrypted history recovery on HTTP 400](./encrypted-history-400-beta.md) | `active` | Administrator setting, recovery boundaries, and verification | Gateway maintainer | 2026-11-26 |
-| [v2.17.7 同步批次账本](./upstream-migrations/v2.17.7/README.md) | `active` | 当前目标正式版本来源锁、功能验收合同及同步批次状态；当前生产为 PR #399 | 主线程协调；工作包负责人待分配 | 2026-11-01 |
+| [v2.17.7 同步批次账本](./upstream-migrations/v2.17.7/README.md) | `historical` | v2.17.7 批次的来源、功能验收合同及发布记录 | 主线程协调；工作包负责人待分配 | 2026-11-01 |
 | [v2.17.7 功能域矩阵](./upstream-migrations/v2.17.7/feature-matrix.md) | `active` | 按功能域区分已等价、已部署、未完成和隐私阻断 | 主线程协调 | 2026-11-01 |
 | [v2.17.7 开发清单指南](./upstream-migrations/v2.17.7/DEVELOPMENT_CHECKLIST.md) | `active` | 逐 merge 审计范围、功能工作包、验收和发布门禁；生产账务复核见首段 | 主线程协调 | 2026-11-01 |
 | [凭证运营](./account-token-guard-v2.md) | `active` | 凭证运营页面、巡检和重登运行时的当前行为及限制 | 凭证运营维护者 | 2026-10-29 |
