@@ -457,6 +457,9 @@ func (s *ScheduledTestRunnerService) runQualityRound(ctx context.Context, plan *
 	probes.Wait()
 	outcome := "passed"
 	for _, probeOutcome := range outcomes {
+		if plan.PelicanConfig.Quality.Action == QualityActionOpenAITwoFAAdmission && probeOutcome == "answer_29" {
+			return results, "answer_29"
+		}
 		if probeOutcome == "failed" {
 			return results, "failed"
 		}

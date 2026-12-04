@@ -133,7 +133,7 @@ func (r *accountRepository) Create(ctx context.Context, account *service.Account
 	if scoped := r.accountTransactionScope(ctx); scoped != r {
 		return scoped.Create(ctx, account)
 	}
-	if account != nil && account.InitialQualityPlan != nil {
+	if account != nil && (account.InitialQualityPlan != nil || account.InitialAdmissionPlan != nil) {
 		return r.createWithInitialQuality(ctx, account)
 	}
 	client := r.client

@@ -439,18 +439,25 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 	delete(accountExtra, OpenCodeGoUsageSnapshotExtraKey)
 	accountExtra = prepareCodexFingerprintExtraForCreate(input.Platform, input.Type, accountExtra)
 	account := &Account{
-		InitialQualityPlan: input.InitialQualityPlan,
-		Name:               input.Name,
-		Notes:              normalizeAccountNotes(input.Notes),
-		Platform:           input.Platform,
-		Type:               input.Type,
-		Credentials:        input.Credentials,
-		Extra:              accountExtra,
-		ProxyID:            input.ProxyID,
-		Concurrency:        normalizeAccountConcurrency(input.Platform, input.Type, input.Concurrency),
-		Priority:           input.Priority,
-		Status:             StatusActive,
-		Schedulable:        true,
+		InitialQualityPlan:   input.InitialQualityPlan,
+		InitialAdmissionPlan: input.InitialAdmissionPlan,
+		Name:                 input.Name,
+		Notes:                normalizeAccountNotes(input.Notes),
+		Platform:             input.Platform,
+		Type:                 input.Type,
+		Credentials:          input.Credentials,
+		Extra:                accountExtra,
+		ProxyID:              input.ProxyID,
+		Concurrency:          normalizeAccountConcurrency(input.Platform, input.Type, input.Concurrency),
+		Priority:             input.Priority,
+		Status:               StatusActive,
+		Schedulable:          true,
+	}
+	if input.initialAutoSchedule != nil {
+		account.Schedulable = *input.initialAutoSchedule
+	}
+	if input.InitialAdmissionPlan != nil {
+		account.Schedulable = false
 	}
 	groupSync := input.GroupSyncEnabled != nil && *input.GroupSyncEnabled
 	if groupSync && input.ProbeEnabled != nil && !*input.ProbeEnabled {
@@ -502,6 +509,9 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 
 func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccountInput) (*Account, error) {
 	if err := s.ApplyOAuthAutoConfig(ctx, input); err != nil {
+		return nil, err
+	}
+	if err := s.applyOpenAITwoFAAdmission(ctx, input); err != nil {
 		return nil, err
 	}
 	accountExtra, err := normalizeOpenAILongContextBillingExtra(input.Platform, input.Extra)
