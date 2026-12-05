@@ -4,19 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 )
 
 var codexModelMap = map[string]string{
-	"gpt-6.2-sol":          "gpt-6.2-sol",
-	"gpt-6.2-astra":        "gpt-6.2-astra",
-	"gpt-6.1-terra":        "gpt-6.1-terra",
 	"gpt-6.1-sol":          "gpt-6.1-sol",
 	"gpt-6-sol":            "gpt-6-sol",
 	"gpt-6-luna":           "gpt-6-luna",
@@ -69,9 +63,6 @@ var codexVersionModelPrefixes = []struct {
 	prefix string
 	target string
 }{
-	{prefix: "gpt-6.1-terra", target: "gpt-6.1-terra"},
-	{prefix: "gpt-6.2-sol", target: "gpt-6.2-sol"},
-	{prefix: "gpt-6.2-astra", target: "gpt-6.2-astra"},
 	{prefix: "gpt-6.1-sol", target: "gpt-6.1-sol"},
 	{prefix: "gpt-6-sol", target: "gpt-6-sol"},
 	{prefix: "gpt-6-luna", target: "gpt-6-luna"},
@@ -96,32 +87,12 @@ type codexTransformResult struct {
 	Error           error
 }
 
-// Per-attempt expectations for a protected HTTP continuation.
-type codexHTTPHistory struct {
-	nativeInputDigest  [32]byte
-	nativeInstructions string
-}
-
-var errCodexHistoryInputChanged = errors.New("protected input changed before Codex conversion")
-
-func openAIAgentRecoveryInputValueDigest(value any) [32]byte {
-	canonical, err := json.Marshal(value)
-	if err != nil {
-		return [32]byte{}
-	}
-	return sha256.Sum256(canonical)
-}
-
 type codexOAuthTransformOptions struct {
 	IsCodexCLI                          bool
 	IsCompact                           bool
 	SkipDefaultInstructions             bool
 	PreserveToolCallIDs                 bool
 	OmitPromotedSystemMessagesFromInput bool
-	PreserveReadableReplay              bool // explicitly prepared and digest-protected HTTP replay
-	protectedHistory                    *codexHTTPHistory
-	// ResponsesLite selects where an injected hosted tool is declared.
-	ResponsesLite bool
 }
 
 const (
@@ -260,19 +231,41 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 		result.Modified = true
 	}
 
-	if convertCodexLegacyFunctionControls(reqBody) {
+	// 兼容遗留的 functions 和 function_call，转换为 tools 和 tool_choice
+	if functionsRaw, ok := reqBody["functions"]; ok {
+		if functions, k := functionsRaw.([]any); k {
+			tools := make([]any, 0, len(functions))
+			for _, f := range functions {
+				tools = append(tools, map[string]any{
+					"type":     "function",
+					"function": f,
+				})
+			}
+			reqBody["tools"] = tools
+		}
+		delete(reqBody, "functions")
+		result.Modified = true
+	}
+
+	if fcRaw, ok := reqBody["function_call"]; ok {
+		if fcStr, ok := fcRaw.(string); ok {
+			// e.g. "auto", "none"
+			reqBody["tool_choice"] = fcStr
+		} else if fcObj, ok := fcRaw.(map[string]any); ok {
+			// e.g. {"name": "my_func"}
+			if name, ok := fcObj["name"].(string); ok && strings.TrimSpace(name) != "" {
+				reqBody["tool_choice"] = map[string]any{
+					"type": "function",
+					"name": name,
+				}
+			}
+		}
+		delete(reqBody, "function_call")
 		result.Modified = true
 	}
 
 	if normalizeCodexTools(reqBody) {
 		result.Modified = true
-	}
-	// Only advance the protected input digest across the two native conversions
-	// below. All earlier builders must still match the account's frozen input.
-	history := opts.protectedHistory
-	if history != nil && openAIAgentRecoveryInputValueDigest(reqBody["input"]) != history.nativeInputDigest {
-		result.Error = errCodexHistoryInputChanged
-		return result
 	}
 	// Collect aliases only after prompt/functions/function_call compatibility
 	// has produced the final Responses protocol nodes. Otherwise references
@@ -286,15 +279,6 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 	if toolNamesChanged {
 		result.Modified = true
 	}
-	// ChatGPT requires system guidance in instructions. Protected history
-	// also keeps the entire message, including non-text fields, as developer.
-	promoted := extractSystemMessagesFromInput(reqBody, opts.OmitPromotedSystemMessagesFromInput && history == nil)
-	if promoted {
-		result.Modified = true
-	}
-	if history != nil && (promoted || toolNamesChanged) {
-		history.nativeInputDigest = openAIAgentRecoveryInputValueDigest(reqBody["input"])
-	}
 	if normalizeCodexToolChoice(reqBody) {
 		result.Modified = true
 	}
@@ -307,15 +291,21 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 		}
 	}
 
+	// ChatGPT internal Codex endpoint does not accept role:"system".
+	// Mirror its text into instructions because Codex OAuth requires it. Some
+	// callers must also keep the guidance in input as developer (notably
+	// Responses JSON object mode), while Chat Completions compatibility can
+	// omit text-only messages after promoting them losslessly.
+	if extractSystemMessagesFromInput(reqBody, opts.OmitPromotedSystemMessagesFromInput) {
+		result.Modified = true
+	}
+
 	// instructions 处理逻辑：根据是否是 Codex CLI 分别调用不同方法
 	if !opts.SkipDefaultInstructions && applyInstructions(reqBody, opts.IsCodexCLI) {
 		result.Modified = true
 	}
 	if isCodexSparkModel(normalizedModel) && applyCodexSparkImageUnsupportedInstructions(reqBody) {
 		result.Modified = true
-	}
-	if history != nil && promoted {
-		history.nativeInstructions, _ = reqBody["instructions"].(string)
 	}
 	// gpt-5.3-codex-spark rejects the image_generation tool upstream (HTTP 400,
 	// param=tools); Codex CLI advertises it by default, so strip it for spark.
@@ -325,20 +315,18 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 
 	// 续链场景保留 item_reference 与 id，避免 call_id 上下文丢失。
 	if input, ok := reqBody["input"].([]any); ok {
-		if !opts.PreserveReadableReplay {
-			if normalizedInput, modified := normalizeCodexToolRoleMessages(input); modified {
-				input = normalizedInput
-				result.Modified = true
-			}
-			if normalizedInput, modified := normalizeCodexMessageContentText(input); modified {
-				input = normalizedInput
-				result.Modified = true
-			}
-			input = filterCodexInputWithOptions(input, codexInputFilterOptions{
-				PreserveReferences: needsToolContinuation,
-				PreserveCallIDs:    opts.PreserveToolCallIDs,
-			})
+		if normalizedInput, modified := normalizeCodexToolRoleMessages(input); modified {
+			input = normalizedInput
+			result.Modified = true
 		}
+		if normalizedInput, modified := normalizeCodexMessageContentText(input); modified {
+			input = normalizedInput
+			result.Modified = true
+		}
+		input = filterCodexInputWithOptions(input, codexInputFilterOptions{
+			PreserveReferences: needsToolContinuation,
+			PreserveCallIDs:    opts.PreserveToolCallIDs,
+		})
 		reqBody["input"] = input
 		result.Modified = true
 	} else if inputStr, ok := reqBody["input"].(string); ok {
@@ -356,12 +344,6 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 		} else {
 			reqBody["input"] = []any{}
 		}
-		result.Modified = true
-	}
-
-	// Runs after input filtering so it sees the final replayed history. The
-	// compact endpoint has its own wire shape and is left untouched.
-	if !opts.IsCompact && ensureOpenAIOAuthWebSearchToolForHistory(reqBody, opts.ResponsesLite) {
 		result.Modified = true
 	}
 
@@ -1429,16 +1411,11 @@ func extractPromptLikeInstructionsFromInput(reqBody map[string]any) string {
 	return strings.Join(texts, "\n\n")
 }
 
-// defaultCodexSynthInstructions returns the compatibility default for an empty
-// instructions field. GPT-6.1 Sol accepts an empty field: do not turn an ordinary
-// API request into a Codex coding task or charge for an unsolicited base prompt.
+// defaultCodexSynthInstructions 返回合成路径在 instructions 为空时应填入的默认提示词。
 //
-// Other models keep their existing model-specific Codex prompt and nonempty
-// fallback for upstream compatibility.
+// 按 model 选择真实 Codex CLI 的 base instructions，使合成请求在提示词层面贴近真实 Codex 行为；
+// 若内嵌 prompt 意外为空，回退到最小占位符以保证字段非空。
 func defaultCodexSynthInstructions(model string) string {
-	if openai.IsGPT61SolModelSpelling(model) {
-		return ""
-	}
 	if instructions := strings.TrimSpace(openai.CodexBaseInstructionsForModel(model)); instructions != "" {
 		return instructions
 	}
@@ -1520,11 +1497,7 @@ func applyInstructions(reqBody map[string]any, isCodexCLI bool) bool {
 		return false
 	}
 	model, _ := reqBody["model"].(string)
-	instructions := defaultCodexSynthInstructions(model)
-	if existing, ok := reqBody["instructions"].(string); ok && existing == instructions {
-		return false
-	}
-	reqBody["instructions"] = instructions
+	reqBody["instructions"] = defaultCodexSynthInstructions(model)
 	return true
 }
 
@@ -1624,84 +1597,9 @@ func codexInputCallIDs(input []any) map[string]struct{} {
 	return callIDs
 }
 
-// Only compact UUID-shaped declaration IDs; other provider IDs are opaque.
-func normalizeCodexAdditionalToolsID(id string) string {
-	if len(id) != 39 || !strings.HasPrefix(id, "at_") ||
-		id[11] != '-' || id[16] != '-' || id[21] != '-' || id[26] != '-' {
-		return id
-	}
-	compactUUID := strings.ReplaceAll(id[3:], "-", "")
-	if len(compactUUID) != 32 {
-		return id
-	}
-	if _, err := hex.DecodeString(compactUUID); err != nil {
-		return id
-	}
-	return "at_" + compactUUID
-}
-
-func codexAdditionalToolsIDMappings(input []any) map[string]string {
-	mappings := make(map[string]string)
-	for _, rawItem := range input {
-		item, ok := rawItem.(map[string]any)
-		if !ok || item["type"] != "additional_tools" {
-			continue
-		}
-		if id, ok := item["id"].(string); ok {
-			if normalizedID := normalizeCodexAdditionalToolsID(id); normalizedID != id {
-				mappings[id] = normalizedID
-			}
-		}
-	}
-	return mappings
-}
-
-// The passthrough/WebSocket compatibility path must not decode and re-encode
-// whole requests. Patch only declaration IDs and references to those declarations.
-func normalizeCodexAdditionalToolsIDsBody(body []byte) ([]byte, bool, error) {
-	input := parseRawJSONView(body).Get("input")
-	if !input.IsArray() {
-		return body, false, nil
-	}
-	mappings := make(map[string]string)
-	input.ForEach(func(_, item gjson.Result) bool {
-		if id := item.Get("id"); item.Get("type").String() == "additional_tools" && id.Type == gjson.String {
-			if normalizedID := normalizeCodexAdditionalToolsID(id.Str); normalizedID != id.Str {
-				mappings[id.Str] = normalizedID
-			}
-		}
-		return true
-	})
-	if len(mappings) == 0 {
-		return body, false, nil
-	}
-	items := make([]string, 0)
-	var patchErr error
-	input.ForEach(func(_, item gjson.Result) bool {
-		raw := item.Raw
-		if typ := item.Get("type").String(); typ == "additional_tools" || typ == "item_reference" {
-			if id := item.Get("id"); id.Type == gjson.String {
-				if normalizedID, mapped := mappings[id.Str]; mapped {
-					raw, patchErr = sjson.Set(raw, "id", normalizedID)
-					if patchErr != nil {
-						return false
-					}
-				}
-			}
-		}
-		items = append(items, raw)
-		return true
-	})
-	if patchErr != nil {
-		return body, false, fmt.Errorf("normalize additional_tools ID: %w", patchErr)
-	}
-	return replaceOpenAIRawInput(body, input, items), true, nil
-}
-
 func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []any {
 	filtered := make([]any, 0, len(input))
 	referenceIDMappings := codexItemReferenceIDMappings(input, opts.PreserveCallIDs)
-	additionalToolsIDMappings := codexAdditionalToolsIDMappings(input)
 	inputItemIDs := codexInputItemIDs(input)
 	inputCallIDs := codexInputCallIDs(input)
 	for _, item := range input {
@@ -1763,11 +1661,6 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 			newItem := make(map[string]any, len(m))
 			for key, value := range m {
 				newItem[key] = value
-			}
-			if id, ok := newItem["id"].(string); ok {
-				if normalizedID, mapped := additionalToolsIDMappings[id]; mapped {
-					newItem["id"] = normalizedID
-				}
 			}
 			if id, ok := newItem["id"].(string); ok && strings.HasPrefix(strings.TrimSpace(id), "call_") {
 				trimmedID := strings.TrimSpace(id)
@@ -1840,17 +1733,7 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 			}
 		}
 
-		// additional_tools IDs identify declarations carried in this request,
-		// not stored history. Removing them can change native tool discovery
-		// into ordinary function calls even with store=false.
-		if typ == "additional_tools" {
-			if id, ok := m["id"].(string); ok {
-				if normalizedID, mapped := additionalToolsIDMappings[id]; mapped {
-					ensureCopy()
-					newItem["id"] = normalizedID
-				}
-			}
-		} else if !opts.PreserveReferences {
+		if !opts.PreserveReferences {
 			ensureCopy()
 			delete(newItem, "id")
 		} else if id, ok := m["id"].(string); ok && shouldStripOpenAIResponsesInputItemID(typ, id) {
