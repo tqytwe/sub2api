@@ -125,10 +125,22 @@
           default-sort-order="asc"
           @sort="handleSort"
         >
-          <template #cell-name="{ value }">
+          <template #cell-name="{ value, row }">
             <span class="font-medium text-gray-900 dark:text-white">{{
               value
             }}</span>
+            <span
+              v-if="row.codex_cli_only"
+              class="badge badge-warning ml-2"
+              data-testid="group-codex-cli-only-badge"
+              >{{ t("admin.groups.form.codexCLIOnly") }}</span
+            >
+            <span
+              v-if="row.stream_only"
+              class="badge badge-warning ml-2"
+              data-testid="group-stream-only-badge"
+              >{{ t("admin.groups.form.streamOnlyBadge") }}</span
+            >
           </template>
 
           <template #cell-id="{ value }">
@@ -163,7 +175,7 @@
               ]"
             >
               <PlatformIcon :platform="value" size="xs" />
-              {{ t("admin.groups.platforms." + value) }}
+              {{ t("admin.groups.platforms." + value, platformLabel(value)) }}
             </span>
           </template>
 
@@ -445,13 +457,14 @@
               </button>
               <button
                 v-if="!authStore.isSimpleMode"
-                type="button"
                 data-testid="group-user-denied-models"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-                @click="userDeniedModelsGroup = row"
+                @click="handleUserDeniedModels(row)"
+                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-red-600 dark:hover:bg-dark-700 dark:hover:text-red-400"
               >
-                <Icon name="shield" size="sm" />
-                <span class="text-xs">{{ t("admin.groups.userDeniedModels") }}</span>
+                <Icon name="ban" size="sm" />
+                <span class="text-xs">{{
+                  t("admin.groups.userDeniedModels")
+                }}</span>
               </button>
               <button
                 @click="handleDelete(row)"
@@ -531,6 +544,7 @@
             @change="createForm.copy_accounts_from_group_ids = []"
           />
           <p class="input-hint">{{ t("admin.groups.platformHint") }}</p>
+          <QwenPlatformNotice :user-id="authStore.user?.id" />
         </div>
         <!-- 从分组复制账号 -->
         <div v-if="!authStore.isSimpleMode && copyAccountsGroupOptions.length > 0">
@@ -538,28 +552,16 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.copyAccounts.title") }}
             </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.copyAccounts.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.copyAccounts.tooltip')" width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <!-- 已选分组标签 -->
           <div
@@ -622,41 +624,6 @@
           <p class="input-hint">{{ t("admin.groups.copyAccounts.hint") }}</p>
         </div>
         <template v-if="!authStore.isSimpleMode">
-        <div v-if="!authStore.isSimpleMode" class="space-y-3">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <span class="input-label">{{ t("admin.groups.form.codexCLIOnly") }}</span>
-              <p class="input-hint">{{ t("admin.groups.form.codexCLIOnlyHint") }}</p>
-            </div>
-            <Toggle
-              v-model="createForm.codex_cli_only"
-              data-testid="create-codex-cli-only"
-              :aria-label="t('admin.groups.form.codexCLIOnly')"
-            />
-          </div>
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <span class="input-label">{{ t("admin.groups.form.blockSubagents") }}</span>
-              <p class="input-hint">{{ t("admin.groups.form.blockSubagentsHint") }}</p>
-            </div>
-            <Toggle
-              v-model="createForm.block_subagents"
-              data-testid="create-block-subagents"
-              :aria-label="t('admin.groups.form.blockSubagents')"
-            />
-          </div>
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <span class="input-label">{{ t("admin.groups.form.streamOnly") }}</span>
-              <p class="input-hint">{{ t("admin.groups.form.streamOnlyHint") }}</p>
-            </div>
-            <Toggle
-              v-model="createForm.stream_only"
-              data-testid="create-stream-only"
-              :aria-label="t('admin.groups.form.streamOnly')"
-            />
-          </div>
-        </div>
         <div>
           <label class="input-label">{{
             t("admin.groups.form.rateMultiplier")
@@ -672,31 +639,6 @@
           />
           <p class="input-hint">{{ t("admin.groups.rateMultiplierHint") }}</p>
         </div>
-        <div class="md:col-span-2">
-          <div class="grid gap-3 rounded-lg border border-gray-200 p-3 dark:border-dark-600 md:grid-cols-4" data-testid="create-group-surcharge-panel">
-            <label class="flex min-h-10 items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input v-model="createForm.billing_surcharge_override_enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" data-testid="create-group-surcharge-override" />
-              {{ t("admin.groups.surcharge.override") }}
-            </label>
-            <label class="flex min-h-10 items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input v-model="createForm.billing_surcharge_enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" :disabled="!createForm.billing_surcharge_override_enabled" data-testid="create-group-surcharge-enabled" />
-              {{ t("admin.groups.surcharge.enabled") }}
-            </label>
-            <div>
-              <label class="input-label">{{ t("admin.groups.surcharge.modeLabel") }}</label>
-              <select v-model="createForm.billing_surcharge_mode" class="input" :disabled="!createForm.billing_surcharge_override_enabled" data-testid="create-group-surcharge-mode">
-                <option value="none">{{ t("admin.groups.surcharge.modeNone") }}</option>
-                <option value="percent_on_charged_cost">{{ t("admin.groups.surcharge.modePercent") }}</option>
-                <option value="additive_multiplier">{{ t("admin.groups.surcharge.modeAdditive") }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="input-label">{{ t("admin.groups.surcharge.valueLabel") }}</label>
-              <input v-model.number="createForm.billing_surcharge_value" type="number" min="0" step="0.0001" class="input" :disabled="!createForm.billing_surcharge_override_enabled" :placeholder="t('admin.groups.surcharge.valuePlaceholder')" data-testid="create-group-surcharge-value" />
-            </div>
-          </div>
-          <p class="input-hint">{{ t("admin.groups.surcharge.hint") }}</p>
-        </div>
         <div>
           <label class="input-label">{{ t("admin.groups.form.rpmLimit") }}</label>
           <input
@@ -708,6 +650,50 @@
             :placeholder="t('admin.groups.form.rpmLimitPlaceholder')"
           />
           <p class="input-hint">{{ t("admin.groups.form.rpmLimitHint") }}</p>
+        </div>
+        <div v-if="['openai', 'anthropic'].includes(createForm.platform)" class="rounded-lg border border-gray-200 p-4 dark:border-dark-600">
+          <div class="flex flex-wrap items-center gap-2">
+            <h4 class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ t("admin.groups.antiDistillation.title") }}</h4>
+            <NewFeatureBadge
+              v-if="authStore.user?.id != null"
+              :notice-id="NEW_FEATURE_NOTICES.groupNonStreamAntiDistillation"
+              :user-id="authStore.user?.id"
+            />
+          </div>
+          <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ t("admin.groups.antiDistillation.createHint") }}</p>
+        </div>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <label class="input-label">{{ t("admin.groups.form.codexCLIOnly") }}</label>
+            <p class="input-hint">{{ t("admin.groups.form.codexCLIOnlyHint") }}</p>
+          </div>
+          <Toggle
+            data-testid="create-codex-cli-only"
+            :aria-label="t('admin.groups.form.codexCLIOnly')"
+            v-model="createForm.codex_cli_only"
+          />
+        </div>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <label class="input-label">{{ t("admin.groups.form.blockSubagents") }}</label>
+            <p class="input-hint">{{ t("admin.groups.form.blockSubagentsHint") }}</p>
+          </div>
+          <Toggle
+            data-testid="create-block-subagents"
+            :aria-label="t('admin.groups.form.blockSubagents')"
+            v-model="createForm.block_subagents"
+          />
+        </div>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <label class="input-label">{{ t("admin.groups.form.streamOnly") }}</label>
+            <p class="input-hint">{{ t("admin.groups.form.streamOnlyHint") }}</p>
+          </div>
+          <Toggle
+            data-testid="create-stream-only"
+            :aria-label="t('admin.groups.form.streamOnly')"
+            v-model="createForm.stream_only"
+          />
         </div>
         <ReasoningEffortPolicyFields
           v-if="supportsReasoningEffortPolicyPlatform(createForm.platform)"
@@ -727,43 +713,32 @@
               {{ t("admin.groups.form.exclusive") }}
             </label>
             <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <!-- Tooltip Popover -->
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="mb-2 text-xs font-medium">
-                    {{ t("admin.groups.exclusiveTooltip.title") }}
-                  </p>
-                  <p class="mb-2 text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.exclusiveTooltip.description") }}
-                  </p>
-                  <div class="rounded bg-gray-800 p-2 dark:bg-gray-700">
-                    <p class="text-xs leading-relaxed text-gray-300">
-                      <span
-                        class="inline-flex items-center gap-1 text-primary-400"
-                        ><Icon name="lightbulb" size="xs" />
-                        {{ t("admin.groups.exclusiveTooltip.example") }}</span
-                      >
-                      {{ t("admin.groups.exclusiveTooltip.exampleContent") }}
-                    </p>
-                  </div>
-                  <!-- Arrow -->
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
+            <HelpTooltip width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+              <p class="mb-2 text-xs font-medium">
+                {{ t("admin.groups.exclusiveTooltip.title") }}
+              </p>
+              <p class="mb-2 text-xs leading-relaxed text-gray-300">
+                {{ t("admin.groups.exclusiveTooltip.description") }}
+              </p>
+              <div class="rounded bg-gray-800 p-2 dark:bg-gray-700">
+                <p class="text-xs leading-relaxed text-gray-300">
+                  <span
+                    class="inline-flex items-center gap-1 text-primary-400"
+                    ><Icon name="lightbulb" size="xs" />
+                    {{ t("admin.groups.exclusiveTooltip.example") }}</span
+                  >
+                  {{ t("admin.groups.exclusiveTooltip.exampleContent") }}
+                </p>
               </div>
-            </div>
+            </HelpTooltip>
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="createForm.is_exclusive" />
@@ -939,7 +914,7 @@
                   v-model="createAllowlistCustomEntry"
                   type="text"
                   :placeholder="t('admin.groups.modelAllowlist.customPlaceholder')"
-                  class="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 focus:border-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:border-dark-500 dark:bg-dark-700 dark:text-gray-200"
+                  class="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 focus:border-primary-500 focus:outline-none dark:border-dark-500 dark:bg-dark-700 dark:text-gray-200"
                   @keydown.enter.prevent="submitCreateAllowlistCustomEntry"
                 />
                 <button
@@ -976,7 +951,6 @@
           <div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
               <input
-                id="create-allow-image-generation"
                 v-model="createForm.allow_image_generation"
                 type="checkbox"
                 class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
@@ -991,21 +965,20 @@
               />
               {{ t(imagePricingI18nKey(createForm.platform, "independentMultiplier")) }}
             </label>
-          </div>
-          <div v-if="canConfigureImageCountBilling(createForm)" class="mb-4">
-            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <label
+              v-if="
+                createForm.allow_image_generation &&
+                (createForm.platform === 'composite' || createForm.platform === 'openai')
+              "
+              class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"
+            >
               <input
-                id="create-image-count-billing"
                 v-model="createForm.image_count_billing"
                 type="checkbox"
-                aria-describedby="create-image-count-billing-hint"
                 class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
               />
-              {{ t("admin.groups.imagePricing.imageCountFallback") }}
+              {{ t("admin.groups.imagePricing.perImageBilling") }}
             </label>
-            <p id="create-image-count-billing-hint" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t("admin.groups.imagePricing.imageCountFallbackHint") }}
-            </p>
           </div>
           <div
             v-if="createForm.image_rate_independent"
@@ -1368,28 +1341,16 @@
               {{ t("admin.groups.supportedScopes.title") }}
             </label>
             <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.supportedScopes.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.supportedScopes.tooltip')" width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <div class="space-y-2">
             <label class="flex items-center gap-2 cursor-pointer">
@@ -1441,28 +1402,16 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.mcpXml.title") }}
             </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.mcpXml.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.mcpXml.tooltip')" width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="createForm.mcp_xml_inject" />
@@ -1483,28 +1432,16 @@
               {{ t("admin.groups.claudeCode.title") }}
             </label>
             <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.claudeCode.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.claudeCode.tooltip')" width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="createForm.claude_code_only" />
@@ -1583,9 +1520,16 @@
             <span><span class="block text-sm text-gray-700 dark:text-gray-300">{{ t("admin.groups.modelPricing.longContext") }}</span><span class="block text-xs text-gray-500">{{ t("admin.groups.modelPricing.longContextHint") }}</span></span>
           </label>
           <div class="mt-3 space-y-2">
-            <PricingEntryCard v-for="(entry, index) in createForm.model_pricing" :key="index" :entry="entry" :platform="createForm.platform" hide-token-intervals allow-image-minimum-charge @update="createForm.model_pricing[index] = $event" @remove="createForm.model_pricing.splice(index, 1)" />
+            <PricingEntryCard :notice-user-id="authStore.user?.id" v-for="(entry, index) in createForm.model_pricing" :key="index" :entry="entry" :platform="createForm.platform" hide-token-intervals @update="updateGroupPricingEntry(createForm, createToolPrices, index, $event)" @remove="createForm.model_pricing.splice(index, 1)" />
           </div>
         </div>
+
+        <DeepseekToolPricingFields
+          v-if="createForm.platform === 'deepseek'"
+          v-model="createToolPrices"
+          :notice-user-id="authStore.user?.id"
+          :generic-pricing="createForm.model_pricing"
+        />
 
         <!-- Grok Voice 显式定价（仅 grok 平台） -->
         <div
@@ -1672,6 +1616,20 @@
           </p>
           <div class="flex items-center justify-between gap-4 mt-4">
             <label class="text-sm text-gray-600 dark:text-gray-400">
+              {{ t("admin.groups.openaiFast.forceUltrafast") }}
+              <NewFeatureBadge v-if="authStore.user?.id != null" :notice-id="NEW_FEATURE_NOTICES.groupForceUltrafast" :user-id="authStore.user?.id" />
+            </label>
+            <Toggle
+              data-testid="create-force-openai-ultrafast"
+              :aria-label="t('admin.groups.openaiFast.forceUltrafast')"
+              v-model="createForm.force_openai_ultrafast"
+            />
+          </div>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {{ t("admin.groups.openaiFast.ultrafastHint") }}
+          </p>
+          <div class="flex items-center justify-between gap-4 mt-4">
+            <label class="text-sm text-gray-600 dark:text-gray-400">
               {{ t("admin.groups.openaiFast.free") }}
             </label>
             <Toggle
@@ -1682,6 +1640,26 @@
           </div>
           <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
             {{ t("admin.groups.openaiFast.freeHint") }}
+          </p>
+          <div class="flex items-center justify-between gap-4 mt-4">
+            <div class="flex items-center gap-2">
+              <label class="text-sm text-gray-600 dark:text-gray-400">
+                {{ t("admin.groups.openaiFast.freeUltrafast") }}
+              </label>
+              <NewFeatureBadge
+                v-if="authStore.user?.id != null"
+                :notice-id="NEW_FEATURE_NOTICES.groupFreeUltrafast"
+                :user-id="authStore.user?.id"
+              />
+            </div>
+            <Toggle
+              data-testid="create-free-openai-ultrafast"
+              :aria-label="t('admin.groups.openaiFast.freeUltrafast')"
+              v-model="createForm.free_openai_ultrafast"
+            />
+          </div>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {{ t("admin.groups.openaiFast.freeUltrafastHint") }}
           </p>
         </div>
 
@@ -1995,28 +1973,16 @@
               {{ t("admin.groups.modelRouting.title") }}
             </label>
             <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-80 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.modelRouting.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.modelRouting.tooltip')" width-class="w-80">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <!-- 启用开关 -->
           <div class="flex items-center gap-3 mb-3">
@@ -2228,66 +2194,6 @@
             data-tour="edit-group-form-name"
           />
         </div>
-        <div v-if="!authStore.isSimpleMode" class="space-y-3">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <span class="input-label">{{ t("admin.groups.form.codexCLIOnly") }}</span>
-              <p class="input-hint">{{ t("admin.groups.form.codexCLIOnlyHint") }}</p>
-            </div>
-            <Toggle
-              v-model="editForm.codex_cli_only"
-              data-testid="edit-codex-cli-only"
-              :aria-label="t('admin.groups.form.codexCLIOnly')"
-            />
-          </div>
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <span class="input-label">{{ t("admin.groups.form.blockSubagents") }}</span>
-              <p class="input-hint">{{ t("admin.groups.form.blockSubagentsHint") }}</p>
-            </div>
-            <Toggle
-              v-model="editForm.block_subagents"
-              data-testid="edit-block-subagents"
-              :aria-label="t('admin.groups.form.blockSubagents')"
-            />
-          </div>
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <span class="input-label">{{ t("admin.groups.form.streamOnly") }}</span>
-              <p class="input-hint">{{ t("admin.groups.form.streamOnlyHint") }}</p>
-            </div>
-            <Toggle
-              v-model="editForm.stream_only"
-              data-testid="edit-stream-only"
-              :aria-label="t('admin.groups.form.streamOnly')"
-            />
-          </div>
-        </div>
-        <div class="md:col-span-2">
-          <div class="grid gap-3 rounded-lg border border-gray-200 p-3 dark:border-dark-600 md:grid-cols-4" data-testid="edit-group-surcharge-panel">
-            <label class="flex min-h-10 items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input v-model="editForm.billing_surcharge_override_enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" data-testid="edit-group-surcharge-override" />
-              {{ t("admin.groups.surcharge.override") }}
-            </label>
-            <label class="flex min-h-10 items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input v-model="editForm.billing_surcharge_enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" :disabled="!editForm.billing_surcharge_override_enabled" data-testid="edit-group-surcharge-enabled" />
-              {{ t("admin.groups.surcharge.enabled") }}
-            </label>
-            <div>
-              <label class="input-label">{{ t("admin.groups.surcharge.modeLabel") }}</label>
-              <select v-model="editForm.billing_surcharge_mode" class="input" :disabled="!editForm.billing_surcharge_override_enabled" data-testid="edit-group-surcharge-mode">
-                <option value="none">{{ t("admin.groups.surcharge.modeNone") }}</option>
-                <option value="percent_on_charged_cost">{{ t("admin.groups.surcharge.modePercent") }}</option>
-                <option value="additive_multiplier">{{ t("admin.groups.surcharge.modeAdditive") }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="input-label">{{ t("admin.groups.surcharge.valueLabel") }}</label>
-              <input v-model.number="editForm.billing_surcharge_value" type="number" min="0" step="0.0001" class="input" :disabled="!editForm.billing_surcharge_override_enabled" :placeholder="t('admin.groups.surcharge.valuePlaceholder')" data-testid="edit-group-surcharge-value" />
-            </div>
-          </div>
-          <p class="input-hint">{{ t("admin.groups.surcharge.hint") }}</p>
-        </div>
         <div>
           <GroupI18nField
             v-model="editForm.description"
@@ -2309,6 +2215,7 @@
             data-tour="group-form-platform"
           />
           <p class="input-hint">{{ t("admin.groups.platformNotEditable") }}</p>
+          <QwenPlatformNotice v-if="editForm.platform === 'qwen'" :user-id="authStore.user?.id" />
         </div>
         <template v-if="!authStore.isSimpleMode">
         <!-- 从分组复制账号（编辑时） -->
@@ -2317,28 +2224,16 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.copyAccounts.title") }}
             </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.copyAccounts.tooltipEdit") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.copyAccounts.tooltipEdit')" width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <!-- 已选分组标签 -->
           <div
@@ -2429,10 +2324,44 @@
           <p class="input-hint">{{ t("admin.groups.form.rpmLimitHint") }}</p>
         </div>
         <GroupAntiDistillationSettings
-          v-if="editingGroup && editForm.platform === 'openai'"
+          v-if="['openai', 'anthropic'].includes(editForm.platform)"
           :group-id="editingGroup.id"
+          :user-id="authStore.user?.id"
           :active="showEditModal"
         />
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <label class="input-label">{{ t("admin.groups.form.codexCLIOnly") }}</label>
+            <p class="input-hint">{{ t("admin.groups.form.codexCLIOnlyHint") }}</p>
+          </div>
+          <Toggle
+            data-testid="edit-codex-cli-only"
+            :aria-label="t('admin.groups.form.codexCLIOnly')"
+            v-model="editForm.codex_cli_only"
+          />
+        </div>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <label class="input-label">{{ t("admin.groups.form.blockSubagents") }}</label>
+            <p class="input-hint">{{ t("admin.groups.form.blockSubagentsHint") }}</p>
+          </div>
+          <Toggle
+            data-testid="edit-block-subagents"
+            :aria-label="t('admin.groups.form.blockSubagents')"
+            v-model="editForm.block_subagents"
+          />
+        </div>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <label class="input-label">{{ t("admin.groups.form.streamOnly") }}</label>
+            <p class="input-hint">{{ t("admin.groups.form.streamOnlyHint") }}</p>
+          </div>
+          <Toggle
+            data-testid="edit-stream-only"
+            :aria-label="t('admin.groups.form.streamOnly')"
+            v-model="editForm.stream_only"
+          />
+        </div>
         <ReasoningEffortPolicyFields
           v-if="supportsReasoningEffortPolicyPlatform(editForm.platform)"
           ref="editReasoningEffortPolicyRef"
@@ -2448,43 +2377,32 @@
               {{ t("admin.groups.form.exclusive") }}
             </label>
             <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <!-- Tooltip Popover -->
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="mb-2 text-xs font-medium">
-                    {{ t("admin.groups.exclusiveTooltip.title") }}
-                  </p>
-                  <p class="mb-2 text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.exclusiveTooltip.description") }}
-                  </p>
-                  <div class="rounded bg-gray-800 p-2 dark:bg-gray-700">
-                    <p class="text-xs leading-relaxed text-gray-300">
-                      <span
-                        class="inline-flex items-center gap-1 text-primary-400"
-                        ><Icon name="lightbulb" size="xs" />
-                        {{ t("admin.groups.exclusiveTooltip.example") }}</span
-                      >
-                      {{ t("admin.groups.exclusiveTooltip.exampleContent") }}
-                    </p>
-                  </div>
-                  <!-- Arrow -->
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
+            <HelpTooltip width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+              <p class="mb-2 text-xs font-medium">
+                {{ t("admin.groups.exclusiveTooltip.title") }}
+              </p>
+              <p class="mb-2 text-xs leading-relaxed text-gray-300">
+                {{ t("admin.groups.exclusiveTooltip.description") }}
+              </p>
+              <div class="rounded bg-gray-800 p-2 dark:bg-gray-700">
+                <p class="text-xs leading-relaxed text-gray-300">
+                  <span
+                    class="inline-flex items-center gap-1 text-primary-400"
+                    ><Icon name="lightbulb" size="xs" />
+                    {{ t("admin.groups.exclusiveTooltip.example") }}</span
+                  >
+                  {{ t("admin.groups.exclusiveTooltip.exampleContent") }}
+                </p>
               </div>
-            </div>
+            </HelpTooltip>
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="editForm.is_exclusive" />
@@ -2665,7 +2583,7 @@
                   v-model="editAllowlistCustomEntry"
                   type="text"
                   :placeholder="t('admin.groups.modelAllowlist.customPlaceholder')"
-                  class="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 focus:border-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:border-dark-500 dark:bg-dark-700 dark:text-gray-200"
+                  class="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 focus:border-primary-500 focus:outline-none dark:border-dark-500 dark:bg-dark-700 dark:text-gray-200"
                   @keydown.enter.prevent="submitEditAllowlistCustomEntry"
                 />
                 <button
@@ -2702,7 +2620,6 @@
           <div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
               <input
-                id="edit-allow-image-generation"
                 v-model="editForm.allow_image_generation"
                 type="checkbox"
                 class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
@@ -2717,21 +2634,20 @@
               />
               {{ t(imagePricingI18nKey(editForm.platform, "independentMultiplier")) }}
             </label>
-          </div>
-          <div v-if="canConfigureImageCountBilling(editForm)" class="mb-4">
-            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <label
+              v-if="
+                editForm.allow_image_generation &&
+                (editForm.platform === 'composite' || editForm.platform === 'openai')
+              "
+              class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"
+            >
               <input
-                id="edit-image-count-billing"
                 v-model="editForm.image_count_billing"
                 type="checkbox"
-                aria-describedby="edit-image-count-billing-hint"
                 class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
               />
-              {{ t("admin.groups.imagePricing.imageCountFallback") }}
+              {{ t("admin.groups.imagePricing.perImageBilling") }}
             </label>
-            <p id="edit-image-count-billing-hint" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t("admin.groups.imagePricing.imageCountFallbackHint") }}
-            </p>
           </div>
           <div
             v-if="editForm.image_rate_independent"
@@ -3094,28 +3010,16 @@
               {{ t("admin.groups.supportedScopes.title") }}
             </label>
             <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.supportedScopes.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.supportedScopes.tooltip')" width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <div class="space-y-2">
             <label class="flex items-center gap-2 cursor-pointer">
@@ -3167,28 +3071,16 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.mcpXml.title") }}
             </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.mcpXml.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.mcpXml.tooltip')" width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="editForm.mcp_xml_inject" />
@@ -3209,28 +3101,16 @@
               {{ t("admin.groups.claudeCode.title") }}
             </label>
             <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.claudeCode.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.claudeCode.tooltip')" width-class="w-72">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="editForm.claude_code_only" />
@@ -3319,9 +3199,16 @@
             <span><span class="block text-sm text-gray-700 dark:text-gray-300">{{ t("admin.groups.modelPricing.longContext") }}</span><span class="block text-xs text-gray-500">{{ t("admin.groups.modelPricing.longContextHint") }}</span></span>
           </label>
           <div class="mt-3 space-y-2">
-            <PricingEntryCard v-for="(entry, index) in editForm.model_pricing" :key="index" :entry="entry" :platform="editForm.platform" hide-token-intervals allow-image-minimum-charge @update="editForm.model_pricing[index] = $event" @remove="editForm.model_pricing.splice(index, 1)" />
+            <PricingEntryCard :notice-user-id="authStore.user?.id" v-for="(entry, index) in editForm.model_pricing" :key="index" :entry="entry" :platform="editForm.platform" hide-token-intervals @update="updateGroupPricingEntry(editForm, editToolPrices, index, $event)" @remove="editForm.model_pricing.splice(index, 1)" />
           </div>
         </div>
+
+        <DeepseekToolPricingFields
+          v-if="editForm.platform === 'deepseek'"
+          v-model="editToolPrices"
+          :notice-user-id="authStore.user?.id"
+          :generic-pricing="editForm.model_pricing"
+        />
 
         <!-- Grok Voice 显式定价（仅 grok 平台） -->
         <div
@@ -3408,6 +3295,20 @@
           </p>
           <div class="flex items-center justify-between gap-4 mt-4">
             <label class="text-sm text-gray-600 dark:text-gray-400">
+              {{ t("admin.groups.openaiFast.forceUltrafast") }}
+              <NewFeatureBadge v-if="authStore.user?.id != null" :notice-id="NEW_FEATURE_NOTICES.groupForceUltrafast" :user-id="authStore.user?.id" />
+            </label>
+            <Toggle
+              data-testid="edit-force-openai-ultrafast"
+              :aria-label="t('admin.groups.openaiFast.forceUltrafast')"
+              v-model="editForm.force_openai_ultrafast"
+            />
+          </div>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {{ t("admin.groups.openaiFast.ultrafastHint") }}
+          </p>
+          <div class="flex items-center justify-between gap-4 mt-4">
+            <label class="text-sm text-gray-600 dark:text-gray-400">
               {{ t("admin.groups.openaiFast.free") }}
             </label>
             <Toggle
@@ -3418,6 +3319,26 @@
           </div>
           <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
             {{ t("admin.groups.openaiFast.freeHint") }}
+          </p>
+          <div class="flex items-center justify-between gap-4 mt-4">
+            <div class="flex items-center gap-2">
+              <label class="text-sm text-gray-600 dark:text-gray-400">
+                {{ t("admin.groups.openaiFast.freeUltrafast") }}
+              </label>
+              <NewFeatureBadge
+                v-if="authStore.user?.id != null"
+                :notice-id="NEW_FEATURE_NOTICES.groupFreeUltrafast"
+                :user-id="authStore.user?.id"
+              />
+            </div>
+            <Toggle
+              data-testid="edit-free-openai-ultrafast"
+              :aria-label="t('admin.groups.openaiFast.freeUltrafast')"
+              v-model="editForm.free_openai_ultrafast"
+            />
+          </div>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {{ t("admin.groups.openaiFast.freeUltrafastHint") }}
           </p>
         </div>
 
@@ -3730,28 +3651,16 @@
               {{ t("admin.groups.modelRouting.title") }}
             </label>
             <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-80 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.modelRouting.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <HelpTooltip :content="t('admin.groups.modelRouting.tooltip')" width-class="w-80">
+              <template #trigger>
+                <Icon
+                  name="questionCircle"
+                  size="sm"
+                  :stroke-width="2"
+                  class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
+                />
+              </template>
+            </HelpTooltip>
           </div>
           <!-- 启用开关 -->
           <div class="flex items-center gap-3 mb-3">
@@ -4016,7 +3925,7 @@
                                     : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
                   ]"
                 >
-                  {{ t("admin.groups.platforms." + group.platform) }}
+                  {{ t("admin.groups.platforms." + group.platform, platformLabel(group.platform)) }}
                 </span>
               </div>
             </div>
@@ -4093,6 +4002,7 @@
               <Icon
                 name="refresh"
                 size="sm"
+                :class="compositeRoutesLoading ? 'animate-spin' : ''"
               />
             </button>
           </div>
@@ -4438,16 +4348,19 @@
       @close="showRPMOverridesModal = false"
       @success="loadGroups"
     />
+
+    <!-- Group User Denied Models Modal -->
     <GroupUserDeniedModelsModal
-      v-if="userDeniedModelsGroup"
-      :show="true"
+      :show="showUserDeniedModelsModal"
       :group="userDeniedModelsGroup"
-      @close="userDeniedModelsGroup = null"
+      @close="showUserDeniedModelsModal = false"
+      @success="loadGroups"
     />
   </AppLayout>
 </template>
 
 <script setup lang="ts">
+import QwenPlatformNotice from '@/components/common/QwenPlatformNotice.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useAppStore } from "@/stores/app";
@@ -4456,7 +4369,6 @@ import { useOnboardingStore } from "@/stores/onboarding";
 import { adminAPI } from "@/api/admin";
 import type {
   AdminGroup,
-  BillingSurchargeMode,
   CodexModelsManifestConfig,
   CompositeModelRoute,
   CompositeModelRouteInput,
@@ -4478,17 +4390,25 @@ import TablePageLayout from "@/components/layout/TablePageLayout.vue";
 import DataTable from "@/components/common/DataTable.vue";
 import Pagination from "@/components/common/Pagination.vue";
 import Toggle from "@/components/common/Toggle.vue";
+import HelpTooltip from "@/components/common/HelpTooltip.vue";
 import BaseDialog from "@/components/common/BaseDialog.vue";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import Select from "@/components/common/Select.vue";
 import PlatformIcon from "@/components/common/PlatformIcon.vue";
+import { platformLabel } from "@/utils/platformColors";
 import Icon from "@/components/icons/Icon.vue";
 import GroupI18nField from "@/components/admin/group/GroupI18nField.vue";
-import GroupAntiDistillationSettings from "@/components/admin/group/GroupAntiDistillationSettings.vue";
+import DeepseekToolPricingFields from "@/components/admin/group/DeepseekToolPricingFields.vue";
+import {
+  deepseekTools, matchesToolModel, splitDeepseekToolPrices, type DeepseekToolPrices,
+} from "@/components/admin/group/deepseekToolPricing";
 import GroupRateMultipliersModal from "@/components/admin/group/GroupRateMultipliersModal.vue";
-import GroupUserDeniedModelsModal from "@/components/admin/group/GroupUserDeniedModelsModal.vue";
 import GroupRPMOverridesModal from "@/components/admin/group/GroupRPMOverridesModal.vue";
+import GroupAntiDistillationSettings from "@/components/admin/group/GroupAntiDistillationSettings.vue";
+import NewFeatureBadge from "@/components/common/NewFeatureBadge.vue";
+import { NEW_FEATURE_NOTICES } from "@/constants/newFeatureNotices";
+import GroupUserDeniedModelsModal from "@/components/admin/group/GroupUserDeniedModelsModal.vue";
 import GroupCapacityBadge from "@/components/common/GroupCapacityBadge.vue";
 import ReasoningEffortPolicyFields from "@/components/admin/group/ReasoningEffortPolicyFields.vue";
 import CodexManifestAccountsField from "@/components/admin/group/CodexManifestAccountsField.vue";
@@ -4550,6 +4470,7 @@ import {
   type ReasoningEffortMappingRow,
 } from "./groupsReasoningEffort";
 import {
+  defaultAllowImageGenerationForPlatform,
   getDefaultImagePreviewPrice,
   getDefaultVideoPreviewPrice,
   getImagePricePlaceholder,
@@ -4576,6 +4497,7 @@ const emptyGroupPricing = (): PricingFormEntry => ({
   output_price: null,
   cache_write_price: null,
   cache_write_1h_price: null,
+  cache_write_12h_price: null,
   cache_read_price: null,
   reasoning_effort_multipliers: null,
   image_input_price: null,
@@ -4588,16 +4510,43 @@ const emptyGroupPricing = (): PricingFormEntry => ({
 const addGroupPricing = (entries: PricingFormEntry[]) =>
   entries.push(emptyGroupPricing());
 
+const createToolPrices = ref<DeepseekToolPrices>({});
+const editToolPrices = ref<DeepseekToolPrices>({});
+
+function updateGroupPricingEntry(
+  form: { platform: string; model_pricing: PricingFormEntry[] },
+  toolPrices: DeepseekToolPrices,
+  index: number,
+  entry: PricingFormEntry,
+) {
+  if (form.platform === "deepseek" && entry.billing_mode === "per_request") {
+    const old = form.model_pricing[index];
+    const oldModels = old.billing_mode === entry.billing_mode ? old.models : [];
+    const conflict = entry.models.find(pattern => !oldModels.includes(pattern) &&
+      deepseekTools.some(tool => matchesToolModel(pattern, tool) &&
+        (!pattern.trim().endsWith("*") || toolPrices[tool.id])));
+    if (conflict) {
+      appStore.showError(t("admin.groups.deepseekToolPricing.conflict", { rule: conflict }));
+      return;
+    }
+  }
+  form.model_pricing[index] = entry;
+}
+
+type GroupPricingEntry = PricingFormEntry & { platform?: string };
+
 const groupPricingFromAPI = (
   pricing: ChannelModelPricing[] | undefined,
-): PricingFormEntry[] =>
+): GroupPricingEntry[] =>
   (pricing || []).map((entry) => ({
+    platform: entry.platform,
     models: entry.models || [],
     billing_mode: entry.billing_mode || "token",
     input_price: perTokenToMTok(entry.input_price),
     output_price: perTokenToMTok(entry.output_price),
     cache_write_price: perTokenToMTok(entry.cache_write_price),
     cache_write_1h_price: perTokenToMTok(entry.cache_write_1h_price),
+    cache_write_12h_price: perTokenToMTok(entry.cache_write_12h_price),
     cache_read_price: perTokenToMTok(entry.cache_read_price),
     reasoning_effort_multipliers: entry.reasoning_effort_multipliers
       ? { ...entry.reasoning_effort_multipliers }
@@ -4611,28 +4560,34 @@ const groupPricingFromAPI = (
   }));
 
 const groupPricingToAPI = (
-  pricing: PricingFormEntry[],
+  pricing: GroupPricingEntry[],
   platform: string,
-): ChannelModelPricing[] =>
-  pricing
+  toolPrices: DeepseekToolPrices,
+): ChannelModelPricing[] => {
+  const entries: ChannelModelPricing[] = pricing
+    .map((entry) => ({
+      ...entry,
+      models: platform === "deepseek" || platform === "composite"
+        ? entry.models
+        : entry.models.filter((model) => !model.trim().toLowerCase().startsWith("deepseek-tools-")),
+    }))
     .filter((entry) => entry.models.length > 0)
     .map((entry) => ({
-      platform,
+      platform: platform === "composite" ? entry.platform || platform : platform,
       models: entry.models,
       billing_mode: entry.billing_mode,
       input_price: mTokToPerToken(entry.input_price),
       output_price: mTokToPerToken(entry.output_price),
       cache_write_price: mTokToPerToken(entry.cache_write_price),
       cache_write_1h_price: mTokToPerToken(entry.cache_write_1h_price),
+      cache_write_12h_price: mTokToPerToken(entry.cache_write_12h_price),
       cache_read_price: mTokToPerToken(entry.cache_read_price),
       reasoning_effort_multipliers: formReasoningEffortMultipliersToAPI(
         entry.reasoning_effort_multipliers,
       ),
       image_input_price: mTokToPerToken(entry.image_input_price),
       image_output_price: mTokToPerToken(entry.image_output_price),
-      image_minimum_charge: platform === "openai" && entry.billing_mode === "token"
-        ? toNullableNumber(entry.image_minimum_charge ?? null)
-        : null,
+      image_minimum_charge: entry.billing_mode === "token" ? toNullableNumber(entry.image_minimum_charge) : null,
       per_request_price: toNullableNumber(entry.per_request_price),
       intervals:
         entry.billing_mode === "token"
@@ -4640,6 +4595,17 @@ const groupPricingToAPI = (
           : formIntervalsToAPI(entry.intervals || []),
       time_pricing: null,
     }));
+  if (platform === "deepseek") {
+    const patterns = entries.filter(entry => entry.billing_mode === 'per_request').flatMap(entry => entry.models);
+    for (const tool of deepseekTools) {
+      const price = toolPrices[tool.id];
+      if (price && !patterns.some(pattern => matchesToolModel(pattern, tool))) {
+        entries.push(price);
+      }
+    }
+  }
+  return entries;
+};
 
 const { t } = useI18n();
 const appStore = useAppStore();
@@ -4939,7 +4905,7 @@ const canCopyAccountsFromGroup = (targetPlatform: GroupPlatform, sourcePlatform:
 
 const copyAccountsGroupLabel = (g: AdminGroup) => {
   const count = g.account_count || 0;
-  const platform = t("admin.groups.platforms." + g.platform);
+  const platform = t("admin.groups.platforms." + g.platform, platformLabel(g.platform));
   return `${g.name} - ${platform} (${t("admin.groups.accountsCount", { count })})`;
 };
 
@@ -5033,9 +4999,10 @@ const deletingGroup = ref<AdminGroup | null>(null);
 const duplicatingGroupIds = reactive(new Set<number>());
 const showRateMultipliersModal = ref(false);
 const rateMultipliersGroup = ref<AdminGroup | null>(null);
-const userDeniedModelsGroup = ref<AdminGroup | null>(null);
 const showRPMOverridesModal = ref(false);
 const rpmOverridesGroup = ref<AdminGroup | null>(null);
+const showUserDeniedModelsModal = ref(false);
+const userDeniedModelsGroup = ref<AdminGroup | null>(null);
 const sortableGroups = ref<AdminGroup[]>([]);
 type ConcreteGroupPlatform = Exclude<GroupPlatform, "composite">;
 type CompositeRouteFormState = {
@@ -5137,10 +5104,6 @@ const createForm = reactive({
   i18n: {} as GroupI18n,
   platform: "anthropic" as GroupPlatform,
   rate_multiplier: 1.0,
-  billing_surcharge_override_enabled: false,
-  billing_surcharge_enabled: false,
-  billing_surcharge_mode: "none" as BillingSurchargeMode,
-  billing_surcharge_value: 0,
   is_exclusive: false,
   subscription_type: "standard" as SubscriptionType,
   daily_limit_usd: null as number | null,
@@ -5148,12 +5111,14 @@ const createForm = reactive({
   monthly_limit_usd: null as number | null,
   long_context_pricing_enabled: true,
   force_openai_fast: false,
+  force_openai_ultrafast: false,
   free_openai_fast: false,
+  free_openai_ultrafast: false,
   model_pricing: [] as PricingFormEntry[],
   // 图片生成计费配置
   allow_image_generation: false,
-  image_count_billing: false,
   allow_batch_image_generation: false,
+  image_count_billing: false,
   image_rate_independent: false,
   image_rate_multiplier: 1,
   batch_image_discount_multiplier: 0.5,
@@ -5185,9 +5150,6 @@ const createForm = reactive({
   profit_safety_buffer_percent: 0,
   // Claude Code 客户端限制（仅 anthropic 平台使用）
   claude_code_only: false,
-  codex_cli_only: false,
-  block_subagents: false,
-  stream_only: false,
   fallback_group_id: null as number | null,
   fallback_group_id_on_invalid_request: null as number | null,
   // OpenAI Messages 调度配置（仅 openai 平台使用）
@@ -5200,6 +5162,10 @@ const createForm = reactive({
   // 账号过滤控制（OpenAI/Antigravity 平台）
   require_oauth_only: false,
   require_privacy_set: false,
+  // 仅允许流式请求
+  stream_only: false,
+  codex_cli_only: false,
+  block_subagents: false,
   // 模型路由开关
   model_routing_enabled: false,
   // 支持的模型系列（仅 antigravity 平台）
@@ -5510,10 +5476,6 @@ const editForm = reactive({
   i18n: {} as GroupI18n,
   platform: "anthropic" as GroupPlatform,
   rate_multiplier: 1.0,
-  billing_surcharge_override_enabled: false,
-  billing_surcharge_enabled: false,
-  billing_surcharge_mode: "none" as BillingSurchargeMode,
-  billing_surcharge_value: 0,
   is_exclusive: false,
   status: "active" as "active" | "inactive",
   subscription_type: "standard" as SubscriptionType,
@@ -5522,12 +5484,14 @@ const editForm = reactive({
   monthly_limit_usd: null as number | null,
   long_context_pricing_enabled: true,
   force_openai_fast: false,
+  force_openai_ultrafast: false,
   free_openai_fast: false,
+  free_openai_ultrafast: false,
   model_pricing: [] as PricingFormEntry[],
   // 图片生成计费配置
   allow_image_generation: false,
-  image_count_billing: false,
   allow_batch_image_generation: false,
+  image_count_billing: false,
   image_rate_independent: false,
   image_rate_multiplier: 1,
   batch_image_discount_multiplier: 0.5,
@@ -5559,9 +5523,6 @@ const editForm = reactive({
   profit_safety_buffer_percent: 0,
   // Claude Code 客户端限制（仅 anthropic 平台使用）
   claude_code_only: false,
-  codex_cli_only: false,
-  block_subagents: false,
-  stream_only: false,
   fallback_group_id: null as number | null,
   fallback_group_id_on_invalid_request: null as number | null,
   // OpenAI Messages 调度配置（仅 openai 平台使用）
@@ -5575,6 +5536,10 @@ const editForm = reactive({
   // 账号过滤控制（OpenAI/Antigravity 平台）
   require_oauth_only: false,
   require_privacy_set: false,
+  // 仅允许流式请求
+  stream_only: false,
+  codex_cli_only: false,
+  block_subagents: false,
   // 模型路由开关
   model_routing_enabled: false,
   // 支持的模型系列（仅 antigravity 平台）
@@ -5594,6 +5559,7 @@ type ImagePricingFormState = {
   platform: GroupPlatform;
   allow_image_generation: boolean;
   allow_batch_image_generation: boolean;
+  image_count_billing: boolean;
   rate_multiplier: number;
   image_rate_independent: boolean;
   image_rate_multiplier: number;
@@ -5737,13 +5703,15 @@ const editWebSearchFinalPricePreview = computed(() =>
   buildWebSearchFinalPricePreview(editForm),
 );
 
-const canConfigureImageCountBilling = (form: Pick<ImagePricingFormState, "platform" | "allow_image_generation">) =>
-  form.allow_image_generation && (form.platform === "openai" || form.platform === "composite");
-
 const resetDisabledBatchImagePricing = (
   form: Pick<
     ImagePricingFormState,
-    "platform" | "allow_image_generation" | "allow_batch_image_generation" | "batch_image_discount_multiplier" | "batch_image_hold_multiplier"
+    | "platform"
+    | "allow_image_generation"
+    | "allow_batch_image_generation"
+    | "image_count_billing"
+    | "batch_image_discount_multiplier"
+    | "batch_image_hold_multiplier"
   >,
 ) => {
   if (form.platform !== "gemini" || !form.allow_image_generation) {
@@ -5752,6 +5720,12 @@ const resetDisabledBatchImagePricing = (
   if (!form.allow_batch_image_generation) {
     form.batch_image_discount_multiplier = 0.5;
     form.batch_image_hold_multiplier = 0.6;
+  }
+  if (
+    !form.allow_image_generation ||
+    (form.platform !== "composite" && form.platform !== "openai")
+  ) {
+    form.image_count_billing = false;
   }
 };
 
@@ -5942,7 +5916,6 @@ const loadCapacitySummary = async () => {
   }
 };
 
-let searchTimeout: ReturnType<typeof setTimeout>;
 const handleSearchFocus = (event: FocusEvent) => {
   const input = event.target as HTMLInputElement;
   const topInset = parseFloat(getComputedStyle(input).scrollMarginTop) || 0;
@@ -5952,6 +5925,7 @@ const handleSearchFocus = (event: FocusEvent) => {
   }
 };
 
+let searchTimeout: ReturnType<typeof setTimeout>;
 const handleSearch = () => {
   clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => {
@@ -5994,18 +5968,14 @@ const closeCreateModal = () => {
   createForm.i18n = {};
   createForm.platform = "anthropic";
   createForm.rate_multiplier = 1.0;
-  createForm.billing_surcharge_override_enabled = false;
-  createForm.billing_surcharge_enabled = false;
-  createForm.billing_surcharge_mode = "none";
-  createForm.billing_surcharge_value = 0;
   createForm.is_exclusive = false;
   createForm.subscription_type = "standard";
   createForm.daily_limit_usd = null;
   createForm.weekly_limit_usd = null;
   createForm.monthly_limit_usd = null;
   createForm.allow_image_generation = false;
-  createForm.image_count_billing = false;
   createForm.allow_batch_image_generation = false;
+  createForm.image_count_billing = false;
   createForm.image_rate_independent = false;
   createForm.image_rate_multiplier = 1;
   createForm.batch_image_discount_multiplier = 0.5;
@@ -6021,8 +5991,11 @@ const closeCreateModal = () => {
   createForm.video_model_prices = createVideoModelPricesForm();
   createForm.long_context_pricing_enabled = true;
   createForm.force_openai_fast = false;
+  createForm.force_openai_ultrafast = false;
   createForm.free_openai_fast = false;
+  createForm.free_openai_ultrafast = false;
   createForm.model_pricing = [];
+  createToolPrices.value = {};
   createForm.web_search_price_per_call = null;
   createForm.search_price_per_1k = null;
   createForm.audio_realtime_price_per_min = null;
@@ -6035,9 +6008,6 @@ const closeCreateModal = () => {
   createForm.profit_control_enabled = false;
   createForm.profit_min_margin_percent = 0;
   createForm.profit_safety_buffer_percent = 0;
-  createForm.codex_cli_only = false;
-  createForm.block_subagents = false;
-  createForm.stream_only = false;
   createForm.claude_code_only = false;
   createForm.fallback_group_id = null;
   createForm.fallback_group_id_on_invalid_request = null;
@@ -6045,6 +6015,9 @@ const closeCreateModal = () => {
   createForm.allow_live = false;
   createForm.require_oauth_only = false;
   createForm.require_privacy_set = false;
+  createForm.stream_only = false;
+  createForm.codex_cli_only = false;
+  createForm.block_subagents = false;
   createForm.supported_model_scopes = ["claude", "gemini_text", "gemini_image"];
   createForm.mcp_xml_inject = true;
   createForm.copy_accounts_from_group_ids = [];
@@ -6084,16 +6057,6 @@ const normalizeRateMultiplier = (
   }
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 1;
-};
-
-const normalizeSurchargeValue = (
-  value: number | string | null | undefined,
-): number => {
-  if (value === null || value === undefined || value === "") {
-    return 0;
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 };
 
 // 利润控制表单辅助（换算与校验逻辑见 groupsProfitControl.ts，便于单测）。
@@ -6160,13 +6123,22 @@ const handleCreateGroup = async () => {
         createForm.platform,
         createForm.force_openai_fast,
       ),
+      force_openai_ultrafast: normalizeGroupOpenAIFast(
+        createForm.platform,
+        createForm.force_openai_ultrafast,
+      ),
       free_openai_fast: normalizeGroupOpenAIFast(
         createForm.platform,
         createForm.free_openai_fast,
       ),
+      free_openai_ultrafast: normalizeGroupOpenAIFast(
+        createForm.platform,
+        createForm.free_openai_ultrafast,
+      ),
       model_pricing: groupPricingToAPI(
         createForm.model_pricing,
         createForm.platform,
+        createToolPrices.value,
       ),
       daily_limit_usd: normalizeOptionalLimit(
         createForm.daily_limit_usd as number | string | null,
@@ -6219,13 +6191,9 @@ const handleCreateGroup = async () => {
     requestData.daily_limit_usd = emptyToNull(requestData.daily_limit_usd);
     requestData.weekly_limit_usd = emptyToNull(requestData.weekly_limit_usd);
     requestData.monthly_limit_usd = emptyToNull(requestData.monthly_limit_usd);
-    requestData.billing_surcharge_value = normalizeSurchargeValue(
-      requestData.billing_surcharge_value,
-    );
     requestData.image_rate_multiplier = normalizeRateMultiplier(
       requestData.image_rate_multiplier,
     );
-    requestData.image_count_billing = canConfigureImageCountBilling(requestData) && requestData.image_count_billing;
     resetDisabledBatchImagePricing(requestData);
     requestData.batch_image_discount_multiplier = normalizeRateMultiplier(
       requestData.batch_image_discount_multiplier,
@@ -6304,11 +6272,6 @@ const handleEdit = async (group: AdminGroup) => {
   );
   editForm.platform = group.platform;
   editForm.rate_multiplier = group.rate_multiplier;
-  editForm.billing_surcharge_override_enabled =
-    group.billing_surcharge_override_enabled ?? false;
-  editForm.billing_surcharge_enabled = group.billing_surcharge_enabled ?? false;
-  editForm.billing_surcharge_mode = group.billing_surcharge_mode ?? "none";
-  editForm.billing_surcharge_value = group.billing_surcharge_value ?? 0;
   editForm.is_exclusive = group.is_exclusive;
   editForm.status = group.status;
   editForm.subscription_type = group.subscription_type || "standard";
@@ -6318,12 +6281,16 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.long_context_pricing_enabled =
     group.long_context_pricing_enabled ?? true;
   editForm.force_openai_fast = group.force_openai_fast ?? false;
+  editForm.force_openai_ultrafast = group.force_openai_ultrafast ?? false;
   editForm.free_openai_fast = group.free_openai_fast ?? false;
-  editForm.model_pricing = groupPricingFromAPI(group.model_pricing);
+  editForm.free_openai_ultrafast = group.free_openai_ultrafast ?? false;
+  const { generic, tools } = splitDeepseekToolPrices(group.platform, group.model_pricing ?? []);
+  editForm.model_pricing = groupPricingFromAPI(generic);
+  editToolPrices.value = tools;
   editForm.allow_image_generation = group.allow_image_generation ?? false;
-  editForm.image_count_billing = canConfigureImageCountBilling(editForm) && (group.image_count_billing ?? false);
   editForm.allow_batch_image_generation =
     group.allow_batch_image_generation ?? false;
+  editForm.image_count_billing = group.image_count_billing ?? false;
   editForm.image_rate_independent = group.image_rate_independent ?? false;
   editForm.image_rate_multiplier = group.image_rate_multiplier ?? 1;
   editForm.batch_image_discount_multiplier =
@@ -6356,9 +6323,6 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.profit_safety_buffer_percent = decimalToPercent(
     group.profit_safety_buffer ?? 0,
   );
-  editForm.codex_cli_only = group.codex_cli_only ?? false;
-  editForm.block_subagents = group.block_subagents ?? false;
-  editForm.stream_only = group.stream_only ?? false;
   editForm.claude_code_only = group.claude_code_only || false;
   editForm.fallback_group_id = group.fallback_group_id;
   editForm.fallback_group_id_on_invalid_request =
@@ -6377,6 +6341,9 @@ const handleEdit = async (group: AdminGroup) => {
     messagesDispatchFormState.exact_model_mappings;
   editForm.require_oauth_only = group.require_oauth_only ?? false;
   editForm.require_privacy_set = group.require_privacy_set ?? false;
+  editForm.stream_only = group.stream_only ?? false;
+  editForm.codex_cli_only = group.codex_cli_only ?? false;
+  editForm.block_subagents = group.block_subagents ?? false;
   editForm.model_routing_enabled = group.model_routing_enabled || false;
   editForm.supported_model_scopes = group.supported_model_scopes || [
     "claude",
@@ -6456,8 +6423,11 @@ const closeEditModal = () => {
   editForm.video_model_prices = createVideoModelPricesForm();
   editForm.long_context_pricing_enabled = true;
   editForm.force_openai_fast = false;
+  editForm.force_openai_ultrafast = false;
   editForm.free_openai_fast = false;
+  editForm.free_openai_ultrafast = false;
   editForm.model_pricing = [];
+  editToolPrices.value = {};
   editForm.web_search_price_per_call = null;
   editForm.search_price_per_1k = null;
   editForm.audio_realtime_price_per_min = null;
@@ -6516,13 +6486,22 @@ const handleUpdateGroup = async () => {
         editForm.platform,
         editForm.force_openai_fast,
       ),
+      force_openai_ultrafast: normalizeGroupOpenAIFast(
+        editForm.platform,
+        editForm.force_openai_ultrafast,
+      ),
       free_openai_fast: normalizeGroupOpenAIFast(
         editForm.platform,
         editForm.free_openai_fast,
       ),
+      free_openai_ultrafast: normalizeGroupOpenAIFast(
+        editForm.platform,
+        editForm.free_openai_ultrafast,
+      ),
       model_pricing: groupPricingToAPI(
         editForm.model_pricing,
         editForm.platform,
+        editToolPrices.value,
       ),
       daily_limit_usd: normalizeOptionalLimit(
         editForm.daily_limit_usd as number | string | null,
@@ -6588,13 +6567,9 @@ const handleUpdateGroup = async () => {
     payload.daily_limit_usd = emptyToNull(payload.daily_limit_usd);
     payload.weekly_limit_usd = emptyToNull(payload.weekly_limit_usd);
     payload.monthly_limit_usd = emptyToNull(payload.monthly_limit_usd);
-    payload.billing_surcharge_value = normalizeSurchargeValue(
-      payload.billing_surcharge_value,
-    );
     payload.image_rate_multiplier = normalizeRateMultiplier(
       payload.image_rate_multiplier,
     );
-    payload.image_count_billing = canConfigureImageCountBilling(payload) && payload.image_count_billing;
     resetDisabledBatchImagePricing(payload);
     payload.batch_image_discount_multiplier = normalizeRateMultiplier(
       payload.batch_image_discount_multiplier,
@@ -6691,6 +6666,11 @@ const handleRPMOverrides = (group: AdminGroup) => {
   showRPMOverridesModal.value = true;
 };
 
+const handleUserDeniedModels = (group: AdminGroup) => {
+  userDeniedModelsGroup.value = group;
+  showUserDeniedModelsModal.value = true;
+};
+
 const handleDuplicate = async (group: AdminGroup) => {
   if (duplicatingGroupIds.has(group.id)) return;
 
@@ -6720,7 +6700,7 @@ const formatCompositeEndpoint = (endpoint: CompositeRouteEndpoint) =>
 
 const formatCompositePlatform = (platform: string) => {
   if (!platform) return "—";
-  return t(`admin.groups.platforms.${platform}`);
+  return t(`admin.groups.platforms.${platform}`, platformLabel(platform));
 };
 
 const compositeRouteSourceLabel = (source: string) => {
@@ -6980,9 +6960,7 @@ watch(
       createForm.require_oauth_only = false;
       createForm.require_privacy_set = false;
     }
-    if (!canConfigureImageCountBilling(createForm)) {
-      createForm.image_count_billing = false;
-    }
+    createForm.allow_image_generation = defaultAllowImageGenerationForPlatform(newVal);
     resetDisabledBatchImagePricing(createForm);
     resetModelAllowlistState(createModelAllowlistState);
     loadModelAllowlistCandidates("create", 0, newVal);
@@ -6992,9 +6970,6 @@ watch(
 watch(
   () => createForm.allow_image_generation,
   () => {
-    if (!canConfigureImageCountBilling(createForm)) {
-      createForm.image_count_billing = false;
-    }
     resetDisabledBatchImagePricing(createForm);
   },
 );
@@ -7043,9 +7018,6 @@ watch(
       editForm.require_oauth_only = false;
       editForm.require_privacy_set = false;
     }
-    if (!canConfigureImageCountBilling(editForm)) {
-      editForm.image_count_billing = false;
-    }
     resetDisabledBatchImagePricing(editForm);
     if (editingGroup.value) {
       resetModelAllowlistState(editModelAllowlistState, editForm.platform === editingGroup.value.platform ? editingGroup.value.model_allowlist : undefined);
@@ -7057,9 +7029,6 @@ watch(
 watch(
   () => editForm.allow_image_generation,
   () => {
-    if (!canConfigureImageCountBilling(editForm)) {
-      editForm.image_count_billing = false;
-    }
     resetDisabledBatchImagePricing(editForm);
   },
 );

@@ -11,6 +11,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -39,26 +40,24 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 	defaultMappedModel string,
 ) (*OpenAIForwardResult, error) {
 	startTime := time.Now()
+	SetActualOpenAIUpstreamEndpoint(c, "/v1/messages")
 
 	body, _ = apicompat.ApplyCodexLegacyContext(ctx, body)
 
 	// 1. Lower Codex client-side tools to function tools understood by Anthropic.
 	adaptedBody, clientToolMapping, err := adaptResponsesClientToolsForAnthropic(body)
 	if err != nil {
-		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", "Failed to adapt request tools")
-		return nil, fmt.Errorf("adapt responses client tools: %w", err)
+		return nil, rejectGatewayRequest(c, writeResponsesError, "Failed to adapt request tools", fmt.Errorf("adapt responses client tools: %w", err))
 	}
 
 	// 2. Parse Responses request
 	var responsesReq apicompat.ResponsesRequest
 	if err := json.Unmarshal(adaptedBody, &responsesReq); err != nil {
-		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
-		return nil, fmt.Errorf("parse responses request: %w", err)
+		return nil, rejectGatewayRequest(c, writeResponsesError, "Failed to parse request body", fmt.Errorf("parse responses request: %w", err))
 	}
 	originalModel := responsesReq.Model
 	if strings.TrimSpace(originalModel) == "" {
-		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
-		return nil, fmt.Errorf("missing model in request")
+		return nil, rejectGatewayRequest(c, writeResponsesError, "model is required", fmt.Errorf("missing model in request"))
 	}
 	clientStream := responsesReq.Stream
 
@@ -67,14 +66,12 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 	billingModel := resolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := normalizeOpenAIModelForUpstream(account, billingModel)
 	if err := validateClaude55Request(body, upstreamModel); err != nil {
-		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
+		return nil, rejectGatewayRequest(c, writeResponsesError, err.Error(), err)
 	}
 	responsesReq.Model = upstreamModel
-	anthropicReq, err := apicompat.ResponsesToAnthropicRequest(&responsesReq)
+	anthropicReq, err := apicompat.ResponsesToAnthropicRequestWithOptions(&responsesReq, apicompat.ResponsesToAnthropicOptions{StrictMedia: true, PreserveFileIDs: supportsDeepSeekFileIDs(account)})
 	if err != nil {
-		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, fmt.Errorf("convert responses to anthropic: %w", err)
+		return nil, rejectGatewayRequest(c, writeResponsesError, err.Error(), fmt.Errorf("convert responses to anthropic: %w", err))
 	}
 
 	// 5. Force upstream streaming（客户端原始终决定响应格式；
@@ -121,9 +118,11 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 		return nil, fmt.Errorf("build upstream request: %w", err)
 	}
 	// Bill the Anthropic effort actually sent upstream (for example xhigh → max).
-	reasoningEffort := NormalizeClaudeOutputEffort(gjson.GetBytes(forwardedBody, "output_config.effort").String())
-	reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, forwardedBody, upstreamModel)
+	reasoningEffort := nativeMessagesUsageEffort(account, forwardedBody, upstreamModel)
 
+	if _, err := s.admitOpenAITurn(ctx, c, account, upstreamModel, forwardedBody); err != nil {
+		return nil, err
+	}
 	resp, err := s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 	if err != nil {
 		return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, true)
@@ -140,9 +139,9 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 	}
 
 	if clientStream {
-		return s.handleResponsesStreamingFromNativeAnthropic(resp, c, originalModel, billingModel, upstreamModel, reasoningEffort, startTime, clientToolMapping)
+		return s.handleResponsesStreamingFromNativeAnthropic(resp, c, originalModel, billingModel, upstreamModel, reasoningEffort, startTime, clientToolMapping, account)
 	}
-	return s.handleResponsesBufferedFromNativeAnthropic(resp, c, originalModel, billingModel, upstreamModel, reasoningEffort, startTime, clientToolMapping)
+	return s.handleResponsesBufferedFromNativeAnthropic(resp, c, originalModel, billingModel, upstreamModel, reasoningEffort, startTime, clientToolMapping, account)
 }
 
 // handleResponsesBufferedFromNativeAnthropic reads Anthropic SSE events, assembles
@@ -156,9 +155,13 @@ func (s *OpenAIGatewayService) handleResponsesBufferedFromNativeAnthropic(
 	reasoningEffort *string,
 	startTime time.Time,
 	clientToolMapping apicompat.ResponsesClientToolMapping,
+	accounts ...*Account,
 ) (*OpenAIForwardResult, error) {
-	observer := beginUpstreamResponseModelObservation(c)
 	requestID := resp.Header.Get("x-request-id")
+	var account *Account
+	if len(accounts) > 0 {
+		account = accounts[0]
+	}
 
 	streamStatus := newAnthropicCompatStream(s.cfg, c, resp, "native anthropic adapter", requestID)
 	defer streamStatus.stop()
@@ -170,9 +173,7 @@ func (s *OpenAIGatewayService) handleResponsesBufferedFromNativeAnthropic(
 			Usage: claudeUsageToOpenAIUsage(&usage), UsageUnavailable: !streamStatus.usageSeen, Model: originalModel, BillingModel: billingModel,
 			UpstreamModel: upstreamModel, UpstreamEndpoint: "/v1/messages", ReasoningEffort: reasoningEffort,
 			Stream: false, ClientDisconnect: streamStatus.clientDisconnected, Duration: time.Since(startTime)}
-		result.UpstreamResponseModel = observer.Model()
-		result.UpstreamResponseModelConflict = observer.Conflict()
-		result.UpstreamResponseServiceTier = observer.ServiceTier()
+		applyObservedUpstreamResponseModel(c, result)
 		return result
 	}
 
@@ -180,17 +181,19 @@ func (s *OpenAIGatewayService) handleResponsesBufferedFromNativeAnthropic(
 	for {
 		event, payload, ok := streamStatus.nextEvent()
 		if !ok {
+			if !streamStatus.clientDisconnected {
+				if resetErr, handled := handleOpenAIHTTP2PeerReset(c, account, requestID, streamStatus.readErr); handled {
+					return resultWithUsage(), resetErr
+				}
+			}
 			break
 		}
-		observer.ObserveAnthropic([]byte(payload))
+		observeAnthropicUpstreamResponseModel(c, []byte(payload))
 
-		streamStatus.observe(&event, payload)
 		if event.Type == "error" {
-			if streamStatus.clientDisconnected {
-				return resultWithUsage(), streamStatus.failure().err
-			}
-			return resultWithUsage(), writeNativeAnthropicSemanticFailure(c, []byte(payload), nil)
+			return resultWithUsage(), writeNativeAnthropicSemanticFailure(c, []byte(payload), originalModel)
 		}
+		streamStatus.observe(&event, payload)
 		if event.Type == "message_stop" {
 			continue
 		}
@@ -278,9 +281,7 @@ func (s *OpenAIGatewayService) handleResponsesBufferedFromNativeAnthropic(
 		Stream:           false,
 		Duration:         time.Since(startTime),
 	}
-	result.UpstreamResponseModel = observer.Model()
-	result.UpstreamResponseModelConflict = observer.Conflict()
-	result.UpstreamResponseServiceTier = observer.ServiceTier()
+	applyObservedUpstreamResponseModel(c, result)
 	if err := anthropicBufferedWriteFailure(c, streamStatus, renderErrorsBefore); err != nil {
 		result.ClientDisconnect = true
 		return result, err
@@ -299,9 +300,13 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 	reasoningEffort *string,
 	startTime time.Time,
 	clientToolMapping apicompat.ResponsesClientToolMapping,
+	accounts ...*Account,
 ) (*OpenAIForwardResult, error) {
-	observer := beginUpstreamResponseModelObservation(c)
 	requestID := resp.Header.Get("x-request-id")
+	var account *Account
+	if len(accounts) > 0 {
+		account = accounts[0]
+	}
 
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
@@ -340,9 +345,7 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 			FirstTokenMs:     firstTokenMs,
 			ClientDisconnect: streamStatus.clientDisconnected,
 		}
-		result.UpstreamResponseModel = observer.Model()
-		result.UpstreamResponseModelConflict = observer.Conflict()
-		result.UpstreamResponseServiceTier = observer.ServiceTier()
+		applyObservedUpstreamResponseModel(c, result)
 		return result
 	}
 
@@ -401,19 +404,22 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 	for {
 		event, payload, ok := streamStatus.nextEvent()
 		if !ok {
+			if !streamStatus.clientDisconnected {
+				if resetErr, handled := handleOpenAIHTTP2PeerReset(c, account, requestID, streamStatus.readErr); handled {
+					return resultWithUsage(), resetErr
+				}
+			}
 			break
 		}
-		observer.ObserveAnthropic([]byte(payload))
+		observeAnthropicUpstreamResponseModel(c, []byte(payload))
 
-		streamStatus.observe(&event, payload)
 		if event.Type == "error" {
 			if streamStatus.clientDisconnected {
-				return resultWithUsage(), streamStatus.failure().err
+				return resultWithUsage(), errors.New("upstream semantic stream failure")
 			}
-			return resultWithUsage(), writeNativeAnthropicSemanticFailure(c, []byte(payload), func(failure *anthropicCompatStreamFailure) {
-				writeAnthropicCompatResponsesStreamFailure(c, state, clientToolRestorer, failure)
-			})
+			return resultWithUsage(), writeNativeAnthropicSemanticFailure(c, []byte(payload), originalModel)
 		}
+		streamStatus.observe(&event, payload)
 		if event.Type == "message_stop" {
 			continue
 		}

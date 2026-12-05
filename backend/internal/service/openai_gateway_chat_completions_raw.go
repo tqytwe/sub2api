@@ -1,10 +1,7 @@
 package service
 
 import (
-	"github.com/Wei-Shaw/sub2api/internal/requestledger"
-
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +10,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/Wei-Shaw/sub2api/internal/util/responseheaders"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -64,22 +62,40 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	body []byte,
 	defaultMappedModel string,
 ) (*OpenAIForwardResult, error) {
-	startTime := time.Now()
+	return s.forwardAsRawChatCompletionsWithStartTime(ctx, c, account, body, defaultMappedModel, requesttiming.Now(ctx))
+}
+
+func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
+	ctx context.Context,
+	c *gin.Context,
+	account *Account,
+	body []byte,
+	defaultMappedModel string,
+	startTime time.Time,
+) (result *OpenAIForwardResult, resultErr error) {
 
 	// 1. Parse minimal fields needed for routing/billing
 	originalModel := gjson.GetBytes(body, "model").String()
 	if originalModel == "" {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
-		return nil, fmt.Errorf("missing model in request")
+		return nil, rejectGatewayRequest(c, writeChatCompletionsError, "model is required", fmt.Errorf("missing model in request"))
 	}
+	// Raw Chat Completions deliberately keeps draining after the client has
+	// disconnected so upstream usage can still be reconciled. Use a detached
+	// control-plane context for the pre-send admission as well; otherwise a
+	// client cancellation would prevent the request from reaching the same
+	// drain path that existed before admission was added.
+	latest, admissionErr := s.admitOpenAITurn(context.WithoutCancel(ctx), c, account, originalModel)
+	if admissionErr != nil {
+		return nil, admissionErr
+	}
+	account = latest
 	clientStream := gjson.GetBytes(body, "stream").Bool()
 
 	// 2. Resolve model mapping (same as ForwardAsChatCompletions)
 	billingModel := resolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := normalizeOpenAIModelForUpstream(account, billingModel)
-	if err := validateGPT61SolCompatRequest(body, upstreamModel); err != nil {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
+	if err := validateGPT61CompatRequest(body, upstreamModel); err != nil {
+		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
 	}
 	SetOpsUpstreamModel(c, upstreamModel)
 	grokCacheIdentity := ""
@@ -88,15 +104,13 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 		// anchored to the client's stable conversation prefix.
 		grokCacheIdentity = resolveGrokCacheIdentity(c, body, "", upstreamModel)
 	}
-	if openai.IsGPT61SolModelSpelling(upstreamModel) && (len(gjson.GetBytes(body, "tools").Array()) > 0 || len(gjson.GetBytes(body, "functions").Array()) > 0) {
-		err := fmt.Errorf("gpt-6.1-sol requires Responses for tool calls; this account only supports Chat Completions")
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
+	if openai.RequiresResponsesForToolCalls(upstreamModel) && (len(gjson.GetBytes(body, "tools").Array()) > 0 || len(gjson.GetBytes(body, "functions").Array()) > 0) {
+		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", normalizeKnownOpenAICodexModel(upstreamModel))
+		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
 	}
 	if openai.IsGPT6SolOrLunaModelSpelling(upstreamModel) && (len(gjson.GetBytes(body, "tools").Array()) > 0 || len(gjson.GetBytes(body, "functions").Array()) > 0) && gjson.GetBytes(body, "reasoning_effort").String() != "none" {
 		err := fmt.Errorf("%s requires Responses for tool calls with reasoning; this account only supports Chat Completions. Use reasoning_effort=none or a Responses-capable account", upstreamModel)
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
+		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
 	}
 	// 3. Rewrite model in body (no protocol conversion)
 	upstreamBody := body
@@ -194,8 +208,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	}
 	upstreamBody, err = normalizeStrictChatDeveloperRoles(account, targetURL, upstreamBody)
 	if err != nil {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
+		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
 	}
 	upstreamBody, err = normalizeMistralChatRequest(account, upstreamBody)
 	if err != nil {
@@ -211,7 +224,13 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	// the outbound request (for example GLM xhigh is forwarded as max).
 	reasoningEffort := extractOpenAIReasoningEffortFromBody(upstreamBody, upstreamModel, billingModel, originalModel)
 	reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, upstreamBody, upstreamModel)
-	resp, err := s.sendCCUpstreamRequest(ctx, c, account, targetURL, upstreamBody, clientStream, token, customUA, grokCacheIdentity, originalModel)
+	forwardBoundary := requesttiming.Now(ctx)
+	defer func() {
+		if result != nil {
+			applyOpenAIQueueTiming(result, openAIIngressStart(ctx), forwardBoundary, startTime, "http_ingress_raw_chat", "first_forward_including_admission")
+		}
+	}()
+	resp, err := s.sendCCUpstreamRequest(ctx, c, account, targetURL, upstreamBody, clientStream, token, customUA, grokCacheIdentity)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +245,6 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 				kind = "failover"
 			}
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
-				LedgerReceipt:      requestledger.ResponseReceipt(resp),
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
 				Platform:           account.Platform,
@@ -236,11 +254,12 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 				UpstreamRequestID:  firstNonEmpty(resp.Header.Get("x-request-id"), resp.Header.Get("xai-request-id")),
 				Kind:               kind,
 				Message:            upstreamMsg,
+				Detail:             s.opsUpstreamErrorDetail(respBody),
 			})
 			s.handleGrokAccountUpstreamError(withGrokTeamRateLimitModel(ctx, upstreamModel), account, resp.StatusCode, resp.Header, respBody)
 			if s.shouldFailoverGrokUpstreamError(resp.StatusCode, respBody) {
 				retryable, retryDelay, retryDeadline, retryMax := grokSameAccountRetryMetadata(account, resp.StatusCode, respBody)
-				return nil, &UpstreamFailoverError{
+				return nil, (&UpstreamFailoverError{
 					StatusCode:               resp.StatusCode,
 					ResponseBody:             respBody,
 					ResponseHeaders:          resp.Header.Clone(),
@@ -249,7 +268,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 					SameAccountRetryDelay:    retryDelay,
 					SameAccountRetryDeadline: retryDeadline,
 					SameAccountRetryMax:      retryMax,
-				}
+				}).WithGrokForbiddenPolicy(account)
 			}
 			return s.handleChatCompletionsErrorResponse(resp, c, account, billingModel)
 		}
@@ -264,7 +283,6 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	}
 
 	// 8. Forward response
-	var result *OpenAIForwardResult
 	var forwardErr error
 	if clientStream {
 		result, forwardErr = s.streamRawChatCompletions(c, resp, account, originalModel, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime, len(body))
@@ -314,15 +332,31 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	}
 	requestID := resp.Header.Get("x-request-id")
 	writeStreamHeaders := s.newStreamHeaderWriter(c, resp.Header)
-	scanner := s.newUpstreamSSEScanner(resp.Body)
 
 	var usage OpenAIUsage
 	var firstTokenMs *int
 	clientDisconnected := false
 	clientOutputStarted := false
+	flushPending := false
+	flushToClient := func() {
+		if flushPending && !clientDisconnected && clientOutputStarted {
+			c.Writer.Flush()
+		}
+		flushPending = false
+	}
+	scanner := newDeepSeekChatSSEPrefixScanner(
+		s.newUpstreamSSEScanner(&flushBeforeUpstreamRead{r: resp.Body, flush: flushToClient}), account, upstreamModel,
+	)
 	pendingLines := make([]string, 0, 8)
 	refusalDetector := newOpenAIChatSilentRefusalDetector(requestBodyLen)
 	var terminal openAIRawStreamTerminalState
+	var regionalUsagePayload []byte
+	var normalizationErr error
+	semanticFailure := false
+	var pendingErrorLines []string
+	var pendingErrorData []string
+	pendingErrorBytes := 0
+	stagingError := false
 
 	writeLine := func(line string) {
 		if clientDisconnected {
@@ -356,11 +390,63 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		}
 	}
 
-	var normalizationErr error
 	for scanner.Scan() {
 		line := scanner.Text()
+		// Error frames must be complete before becoming authoritative. In
+		// particular, gjson can find an object in truncated, invalid JSON.
+		if eventType, ok := extractOpenAISSEEventLine(line); ok && eventType == "error" {
+			stagingError = true
+		}
+		if payload, ok := extractOpenAISSEDataLine(line); ok && gjson.Get(payload, "error").IsObject() {
+			stagingError = true
+		}
+		if stagingError {
+			pendingErrorLines = append(pendingErrorLines, line)
+			pendingErrorBytes += len(line)
+			if payload, ok := extractOpenAISSEDataLine(line); ok {
+				pendingErrorData = append(pendingErrorData, payload)
+			}
+			if pendingErrorBytes > openAIFirstOutputStageMaxBytes {
+				normalizationErr = errors.New("upstream error event exceeds size limit")
+				break
+			}
+			if line != "" {
+				continue
+			}
+			payload := strings.Join(pendingErrorData, "\n")
+			if gjson.Valid(payload) && (gjson.Get(payload, "error").IsObject() || gjson.Get(payload, "type").String() == "error") {
+				writeStreamHeaders()
+				for _, pending := range pendingLines {
+					if _, writeErr := c.Writer.WriteString(pending + "\n"); writeErr != nil {
+						clientDisconnected = true
+						break
+					}
+				}
+				pendingLines = nil
+				for _, pending := range pendingErrorLines {
+					if _, writeErr := c.Writer.WriteString(pending + "\n"); writeErr != nil {
+						clientDisconnected = true
+						break
+					}
+				}
+				c.Writer.Flush()
+				clientOutputStarted = true
+				semanticFailure = true
+				break
+			}
+			// Invalid error-shaped events are not terminal evidence. Discard
+			// them; a subsequent read reset must still reach classification.
+			pendingErrorLines = nil
+			pendingErrorData = nil
+			pendingErrorBytes = 0
+			stagingError = false
+			continue
+		}
+
 		if payload, ok := extractOpenAISSEDataLine(line); ok {
 			if u := extractCCStreamUsage(payload); u != nil {
+				regionalUsagePayload = []byte(payload)
+				mergeOpenAIProtectionUsageEvidence(usage, u)
 				usage = *u
 			}
 		}
@@ -372,11 +458,14 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		if payload, ok := extractOpenAISSEDataLine(line); ok {
 			trimmedPayload := strings.TrimSpace(payload)
 			terminal.ObserveDataLine(trimmedPayload)
+			if trimmedPayload == "[DONE]" && c.Request != nil {
+				regionalMeterObserveUsage(c.Request.Context(), regionalUsagePayload, "json")
+			}
 			if trimmedPayload != "[DONE]" {
 				observer.ObserveOpenAI([]byte(payload), strings.TrimSpace(gjson.Get(payload, "type").String()))
 				usageOnlyChunk := isOpenAIChatUsageOnlyStreamChunk(payload)
 				if firstTokenMs == nil && !usageOnlyChunk {
-					elapsed := int(time.Since(startTime).Milliseconds())
+					elapsed := int(requesttiming.Now(c.Request.Context()).Sub(startTime).Milliseconds())
 					firstTokenMs = &elapsed
 				}
 			}
@@ -386,16 +475,10 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 
 		line = s.replaceModelInSSELine(line, upstreamModel, originalModel)
 		writeLine(line)
-		if line == "" {
-			if !clientDisconnected && clientOutputStarted {
-				c.Writer.Flush()
-			}
-			continue
-		}
-		if !clientDisconnected && clientOutputStarted {
-			c.Writer.Flush()
-		}
+		// 不逐行 flush：scanner 下次向上游读取前统一 flush（见 flushBeforeUpstreamRead）。
+		flushPending = true
 	}
+	flushToClient()
 
 	resultWithUsage := func() *OpenAIForwardResult {
 		return &OpenAIForwardResult{
@@ -411,17 +494,17 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			ReasoningEffort:               reasoningEffort,
 			ServiceTier:                   resolvedOpenAIUpstreamServiceTier(c, serviceTier),
 			Stream:                        true,
-			Duration:                      time.Since(startTime),
+			ClientDisconnect:              clientDisconnected,
+			Duration:                      requesttiming.Now(c.Request.Context()).Sub(startTime),
 			FirstTokenMs:                  firstTokenMs,
 		}
 	}
 
 	if normalizationErr != nil {
-		receipt := requestledger.ResponseReceipt(resp)
 		if !clientOutputStarted {
-			return nil, newOpenAIRawStreamTruncatedFailoverError(receipt, c, account, requestID, normalizationErr)
+			return nil, newOpenAIRawStreamTruncatedFailoverError(c, account, requestID, normalizationErr)
 		}
-		recordOpenAIRawStreamTruncation(receipt, c, account, requestID, normalizationErr, "http_error")
+		recordOpenAIRawStreamTruncation(c, account, requestID, normalizationErr, "http_error")
 		return resultWithUsage(), newOpenAIUpstreamStreamReadError(normalizationErr)
 	}
 	scanErr := scanner.Err()
@@ -437,6 +520,16 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	clientAborted := clientDisconnected ||
 		errors.Is(scanErr, context.Canceled) ||
 		errors.Is(scanErr, context.DeadlineExceeded)
+
+	if semanticFailure && clientOutputStarted {
+		MarkResponseCommitted(c)
+		return resultWithUsage(), errors.New("upstream response failed")
+	}
+	if !clientAborted && !terminal.Terminated() {
+		if resetErr, handled := handleOpenAIHTTP2PeerReset(c, account, requestID, scanErr); handled {
+			return resultWithUsage(), resetErr
+		}
+	}
 
 	// 上游在任何终止信号之前结束：连接被 reset（scanErr != nil）或干净 EOF。
 	// 两者都不能再记成功——此前统一返回 nil error，把上游截断伪装成
@@ -456,17 +549,17 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		)
 		if !clientOutputStarted {
 			// 响应头尚未提交：可以透明换号重试，客户端不会看到半截流。
-			return nil, newOpenAIRawStreamTruncatedFailoverError(requestledger.ResponseReceipt(resp), c, account, requestID, cause)
+			return nil, newOpenAIRawStreamTruncatedFailoverError(c, account, requestID, cause)
 		}
 		// 已写出语义字节：无法再 failover，改为带类型的上游错误。handler 会据此
 		// 补发 SSE error 帧并把本次请求计入 SLA 失败。
-		recordOpenAIRawStreamTruncation(requestledger.ResponseReceipt(resp), c, account, requestID, cause, "http_error")
+		recordOpenAIRawStreamTruncation(c, account, requestID, cause, "http_error")
 		return resultWithUsage(), newOpenAIUpstreamStreamReadError(cause)
 	}
 
 	if scanErr == nil && !clientDisconnected && !clientOutputStarted {
 		if refusalDetector.IsSilentRefusal() {
-			return nil, newOpenAISilentRefusalFailoverError(requestledger.ResponseReceipt(resp), c, account, requestID)
+			return nil, newOpenAISilentRefusalFailoverError(c, account, requestID)
 		}
 		if len(pendingLines) > 0 {
 			writeStreamHeaders()
@@ -545,6 +638,9 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 
 	respBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
 	if err != nil {
+		if resetErr, handled := handleOpenAIHTTP2PeerReset(c, account, resp.Header.Get("x-request-id"), err); handled {
+			return nil, resetErr
+		}
 		if !errors.Is(err, ErrUpstreamResponseBodyTooLarge) {
 			writeChatCompletionsError(c, http.StatusBadGateway, "api_error", "Failed to read upstream response")
 		}
@@ -555,6 +651,9 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		observer = beginUpstreamResponseModelObservation(c)
 	}
 	observer.ObserveOpenAI(respBody, strings.TrimSpace(gjson.GetBytes(respBody, "type").String()))
+	if c.Request != nil {
+		regionalMeterObserveUsage(c.Request.Context(), respBody, "json")
+	}
 
 	var usage OpenAIUsage
 	if parsedUsage, ok := extractOpenAIUsageFromJSONBytes(respBody); ok {
@@ -563,7 +662,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	responseModel := gjson.GetBytes(respBody, "model").String()
 	if requiresBillableGrokChatUsage(account, billingModel, upstreamModel, responseModel) && !hasBillableGrokChatUsage(usage) {
 		upstreamRequestID := firstNonEmpty(requestID, resp.Header.Get("xai-request-id"))
-		return nil, newGrokMissingUsageFailoverError(requestledger.ResponseReceipt(resp), c, account, upstreamRequestID)
+		return nil, newGrokMissingUsageFailoverError(c, account, upstreamRequestID)
 	}
 	respBody, err = normalizeMistralChatResponse(account, respBody, false)
 	if err != nil {
@@ -573,15 +672,14 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	respBody = applyRawChatCompletionsReasoningCompatResponse(account, respBody)
 	respBody = s.replaceModelInResponseBody(respBody, upstreamModel, originalModel)
 
-	if err := validateRawChatCompletionsJSONResponse(respBody); err != nil {
-		message := rawChatCompletionsInvalidUpstreamMessage(respBody)
-		return nil, s.newRawChatCompletionsInvalidUpstreamFailoverError(c, resp, account, respBody, message)
-	}
-
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	}
-	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		c.Writer.Header().Set("Content-Type", ct)
+	} else {
+		c.Writer.Header().Set("Content-Type", "application/json")
+	}
 	c.Writer.WriteHeader(http.StatusOK)
 	_, _ = c.Writer.Write(respBody)
 
@@ -598,86 +696,8 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		ReasoningEffort:               reasoningEffort,
 		ServiceTier:                   resolvedOpenAIUpstreamServiceTier(c, serviceTier),
 		Stream:                        false,
-		Duration:                      time.Since(startTime),
+		Duration:                      requesttiming.Now(c.Request.Context()).Sub(startTime),
 	}, nil
-}
-
-func validateRawChatCompletionsJSONResponse(body []byte) error {
-	if !gjson.ValidBytes(body) {
-		return fmt.Errorf("invalid raw chat completions response: non-json body")
-	}
-	root := gjson.ParseBytes(body)
-	if !root.IsObject() {
-		return fmt.Errorf("invalid raw chat completions response: non-object body")
-	}
-	choices := gjson.GetBytes(body, "choices")
-	if !choices.Exists() || !choices.IsArray() {
-		return fmt.Errorf("invalid raw chat completions response: missing choices")
-	}
-	return nil
-}
-
-func rawChatCompletionsInvalidUpstreamMessage(body []byte) string {
-	if bodyHasSSEFraming(body) {
-		return "Upstream returned a streaming response to a non-streaming request"
-	}
-	return "Upstream returned an invalid Chat Completions response"
-}
-
-func (s *OpenAIGatewayService) newRawChatCompletionsInvalidUpstreamFailoverError(
-	c *gin.Context,
-	resp *http.Response,
-	account *Account,
-	_ []byte,
-	message string,
-) *UpstreamFailoverError {
-	message = sanitizeUpstreamErrorMessage(strings.TrimSpace(message))
-	if message == "" {
-		message = "Upstream returned an invalid Chat Completions response"
-	}
-	upstreamRequestID := ""
-	headers := http.Header{}
-	if resp != nil {
-		headers = resp.Header.Clone()
-		upstreamRequestID = strings.TrimSpace(resp.Header.Get("x-request-id"))
-	}
-
-	accountID := int64(0)
-	accountName := ""
-	platform := PlatformOpenAI
-	if account != nil {
-		accountID = account.ID
-		accountName = account.Name
-		platform = account.Platform
-	}
-
-	// Malformed 200 bodies are not trusted error payloads. Keep client and ops
-	// details generic so upstream text cannot leak API keys or private routing data.
-	detail := ""
-	setOpsUpstreamError(c, http.StatusBadGateway, message, detail)
-	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
-		LedgerReceipt:      requestledger.ResponseReceipt(resp),
-		Platform:           platform,
-		AccountID:          accountID,
-		AccountName:        accountName,
-		UpstreamStatusCode: http.StatusBadGateway,
-		UpstreamRequestID:  upstreamRequestID,
-		Kind:               "failover",
-		Message:            message,
-		Detail:             detail,
-	})
-
-	body, _ := json.Marshal(gin.H{
-		"error": gin.H{
-			"type":    "upstream_error",
-			"message": message,
-		},
-	})
-	return &UpstreamFailoverError{
-		StatusCode:      http.StatusBadGateway,
-		ResponseBody:    body,
-		ResponseHeaders: headers,
-	}
 }
 
 // buildOpenAIChatCompletionsURL 拼接上游 Chat Completions 端点 URL。

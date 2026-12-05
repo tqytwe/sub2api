@@ -12,6 +12,18 @@ const groupCodexFrameCheckKey = "group_codex_frame_check"
 
 type groupCodexFrameCheck func(body []byte, headersOnly bool) service.CodexClientRestrictionDetectionResult
 
+func groupCodexClientPolicy(c *gin.Context, settings *service.SettingService, headersOnly bool) service.CodexRestrictionPolicy {
+	policy := service.CodexRestrictionPolicy{EngineFingerprintSignals: openai.DefaultEngineFingerprintSignals}
+	if settings != nil {
+		policy = settings.GetCodexRestrictionPolicy(c.Request.Context())
+	}
+	if headersOnly {
+		// Discovery and WS handshakes lack a generation body. WS checks the original create frame later.
+		policy.EngineFingerprintSignals = nil
+	}
+	return policy
+}
+
 // GroupCodexCLIOnly checks employee requests after API key authentication and
 // before composite routing, account selection or upstream header normalization.
 // Admin account tests, IQ tests and quality judging use internal service calls;
@@ -19,51 +31,25 @@ type groupCodexFrameCheck func(body []byte, headersOnly bool) service.CodexClien
 func GroupCodexCLIOnly(settings *service.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		key, ok := GetAPIKeyFromContext(c)
-		if !ok || key == nil || c.Request == nil {
+		if !ok || key == nil || key.Group == nil || !key.Group.CodexCLIOnly || c.Request == nil {
 			c.Next()
 			return
 		}
 		// Preserve the authenticated employee group across composite routing.
-		websocket := isResponsesWebSocketRoute(c)
-		if !websocket && (key.Group == nil || !key.Group.CodexCLIOnly) {
-			c.Next()
-			return
-		}
-		var group *service.Group
-		if key.Group != nil && (!websocket || !hasDeferredAPIKeyRequestGroup(c)) {
-			snapshot := *key.Group
-			group = &snapshot
-		}
+		group := *key.Group
 		// WS forwarding can add upstream headers between turns. Always identify
 		// the employee using the headers received at ingress.
 		clientContext := c.Copy()
 		clientContext.Request = c.Request.Clone(c.Request.Context())
 		check := groupCodexFrameCheck(func(body []byte, headersOnly bool) service.CodexClientRestrictionDetectionResult {
-			if group == nil {
-				selected, _ := GetAPIKeyFromContext(c)
-				if selected != nil && selected.Group != nil {
-					snapshot := *selected.Group
-					group = &snapshot
-				}
-			}
-			policy := service.CodexRestrictionPolicy{EngineFingerprintSignals: openai.DefaultEngineFingerprintSignals}
-			if settings != nil {
-				policy = settings.GetCodexRestrictionPolicy(c.Request.Context())
-			}
-			if headersOnly {
-				// Discovery requests and WS handshakes have no generation body.
-				// WS fingerprints are checked on the original response.create frame.
-				policy.EngineFingerprintSignals = nil
-			}
-			return service.DetectCodexGroupClient(clientContext, group, policy, body)
+			policy := groupCodexClientPolicy(c, settings, headersOnly)
+			return service.DetectCodexGroupClient(clientContext, &group, policy, body)
 		})
 
 		var body []byte
 		headersOnly := c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead || c.Request.Method == http.MethodDelete
-		if websocket {
+		if isResponsesWebSocketRoute(c) {
 			c.Set(groupCodexFrameCheckKey, check)
-			c.Next()
-			return
 		} else if !headersOnly {
 			var readOK bool
 			body, readOK = readAdmissionRequestBody(c)
@@ -72,7 +58,7 @@ func GroupCodexCLIOnly(settings *service.SettingService) gin.HandlerFunc {
 			}
 		}
 		result := check(body, headersOnly)
-		if result.Enabled && !result.Matched {
+		if !result.Matched {
 			markGroupCodexRejected(c)
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": gin.H{
 				"type": "permission_error", "code": "codex_client_required", "message": GroupCodexClientMessage(result),
@@ -91,7 +77,7 @@ func CheckGroupCodexClientFrame(c *gin.Context, body []byte) service.CodexClient
 		if value, ok := c.Get(groupCodexFrameCheckKey); ok {
 			if check, ok := value.(groupCodexFrameCheck); ok {
 				result := check(body, false)
-				if result.Enabled && !result.Matched {
+				if !result.Matched {
 					markGroupCodexRejected(c)
 				}
 				return result
