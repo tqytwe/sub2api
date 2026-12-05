@@ -95,18 +95,6 @@ async function save(){
  saving.value=true;error.value='';consent.value=false
  try{const result=await aiOpsFoundationAPI.save(p);if(alive){editingPolicy.value=result;saved.value=true;await loadMeta()}}catch{if(alive){policyReadFailed.value=true;error.value=t('aiOpsFoundation.saveUnknown')}}finally{if(alive)saving.value=false}
 }
-onMounted(async () => {
- if (!auth.isAdmin) return
- controller = new AbortController()
- const signal = controller.signal
- await loadMeta(signal)
- if (!alive || signal.aborted) return
- try {
-  const list = await getAll(undefined, signal)
-  if (alive && !signal.aborted) groups.value = list
- } catch {
-  if (alive && !signal.aborted) error.value = t('aiOpsFoundation.failed')
- }
-})
+onMounted(async()=>{if(!auth.isAdmin)return;controller=new AbortController();const signal=controller.signal;await loadMeta(signal);try{const list=await getAll(undefined,signal);if(alive&&!signal.aborted)groups.value=list}catch{if(alive&&!signal.aborted)error.value=t('aiOpsFoundation.failed')}})
 onBeforeUnmount(()=>{alive=false;controller?.abort()})
 </script>

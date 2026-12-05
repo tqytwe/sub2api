@@ -17,19 +17,7 @@ import (
 // upgrade never opts a deployment into production account modifications.
 func (s *OpsService) AIOpsControlEnabled() bool {
 	return s != nil && os.Getenv("SUB2API_AI_OPS_CONTROL_ENABLED") == "true" &&
-		s.aiOpsFullDeployment()
-}
-
-// Regional auth and scheduler snapshots identify replica deployments. A role
-// typo is also ineligible for account modifications.
-func (s *OpsService) aiOpsFullDeployment() bool {
-	if s.cfg == nil {
-		return true
-	}
-	runtime := s.cfg.Runtime
-	role := strings.TrimSpace(runtime.Role)
-	return (role == "" || role == config.RuntimeRoleFull) &&
-		strings.TrimSpace(runtime.RegionalSchedulerFile) == "" && strings.TrimSpace(runtime.RegionalAuthFile) == ""
+		(s.cfg == nil || (s.cfg.Runtime.Role != config.RuntimeRoleGateway && s.cfg.Runtime.RegionalSchedulerFile == ""))
 }
 
 func (s *OpsService) AIOpsRepository() (AIOpsRepository, error) {
@@ -47,7 +35,7 @@ func (s *OpsService) AIOpsRepository() (AIOpsRepository, error) {
 // actions. The repository serializes globally across full instances and fences
 // each write against current policy, capacity, account and action ownership.
 func (s *OpsService) StartAIOpsController(ctx context.Context) {
-	if s == nil || !s.aiOpsFullDeployment() {
+	if s == nil || (s.cfg != nil && (s.cfg.Runtime.Role == config.RuntimeRoleGateway || s.cfg.Runtime.RegionalSchedulerFile != "")) {
 		return
 	}
 	repo, err := s.AIOpsRepository()
@@ -120,7 +108,7 @@ func (s *OpsService) StopAIOpsController() {
 	s.aiOpsProbeWG.Wait()
 	s.aiOpsMu.Lock()
 	if s.aiOpsDone == done {
-		s.aiOpsCancel, s.aiOpsDone, s.aiOpsContext = nil, nil, nil
+		s.aiOpsCancel, s.aiOpsDone = nil, nil
 	}
 	s.aiOpsMu.Unlock()
 }
