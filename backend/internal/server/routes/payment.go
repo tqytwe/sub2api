@@ -32,7 +32,6 @@ func RegisterPaymentRoutes(
 	jwtAuth middleware.JWTAuthMiddleware,
 	adminAuth middleware.AdminAuthMiddleware,
 	auditLog middleware.AuditLogMiddleware,
-	stepUpAuth middleware.StepUpAuthMiddleware,
 	settingService *service.SettingService,
 	panelRateLimiter *middleware.PanelRateLimiter,
 	redisClient *redis.Client,
@@ -44,11 +43,14 @@ func RegisterPaymentRoutes(
 	// 面板全局按用户限流
 	authenticated.Use(panelRateLimiter.Global())
 	{
+		authenticated.GET("/coupons", paymentHandler.ListMyCoupons)
+		authenticated.GET("/coupons/usage", paymentHandler.ListMyCouponUsage)
+		authenticated.POST("/coupons/:id/quote", paymentHandler.QuoteCoupon)
 		authenticated.GET("/config", paymentHandler.GetPaymentConfig)
 		authenticated.GET("/checkout-info", paymentHandler.GetCheckoutInfo)
 		authenticated.GET("/plans", paymentHandler.GetPlans)
 		authenticated.GET("/limits", paymentHandler.GetLimits)
-		authenticated.POST("/coupons/quote", paymentHandler.QuoteCouponPayment)
+		authenticated.GET("/crypto/:out_trade_no", paymentHandler.GetCryptoCheckout)
 
 		orders := authenticated.Group("/orders")
 		{
@@ -84,11 +86,11 @@ func RegisterPaymentRoutes(
 		// EasyPay sends GET callbacks with query params
 		webhook.GET("/easypay", webhookHandler.EasyPayNotify)
 		webhook.POST("/easypay", webhookHandler.EasyPayNotify)
+		webhook.POST("/bepusdt", webhookHandler.BEpusdtNotify)
 		webhook.POST("/alipay", webhookHandler.AlipayNotify)
 		webhook.POST("/wxpay", webhookHandler.WxpayNotify)
 		webhook.POST("/stripe", webhookHandler.StripeWebhook)
 		webhook.POST("/airwallex", webhookHandler.AirwallexWebhook)
-		webhook.POST("/bepusdt", webhookHandler.BepusdtWebhook)
 	}
 
 	// --- Admin payment endpoints (admin auth) ---
@@ -97,6 +99,14 @@ func RegisterPaymentRoutes(
 	adminGroup.Use(panelRateLimiter.Global())
 	adminGroup.Use(gin.HandlerFunc(auditLog))
 	adminGroup.Use(middleware.AdminComplianceGuard(settingService))
+	coupons := adminGroup.Group("/coupons")
+	coupons.GET("/templates", adminPaymentHandler.ListCouponTemplates)
+	coupons.POST("/templates", adminPaymentHandler.SaveCouponTemplate)
+	coupons.PUT("/templates/:id", adminPaymentHandler.SaveCouponTemplate)
+	coupons.POST("/issue", adminPaymentHandler.IssueCoupons)
+	coupons.GET("", adminPaymentHandler.ListCoupons)
+	coupons.GET("/usage", adminPaymentHandler.ListCouponUsage)
+	coupons.POST("/:id/revoke", adminPaymentHandler.RevokeCoupon)
 	{
 		// Dashboard
 		adminGroup.GET("/dashboard", adminPaymentHandler.GetDashboard)
@@ -104,8 +114,18 @@ func RegisterPaymentRoutes(
 		// Config
 		adminGroup.GET("/config", adminPaymentHandler.GetConfig)
 		adminGroup.PUT("/config", adminPaymentHandler.UpdateConfig)
-		adminGroup.GET("/play-billing/config", adminPaymentHandler.GetPlayBillingConfig)
-		adminGroup.PUT("/play-billing/config", adminPaymentHandler.UpdatePlayBillingConfig)
+
+		// Built-in collection management uses the existing administrator guard.
+		collection := adminGroup.Group("/bepusdt")
+		collection.GET("", adminPaymentHandler.GetBEpusdt)
+		collection.POST("/nodes/check", adminPaymentHandler.CheckBEpusdtNodes)
+		collection.PUT("/settings", adminPaymentHandler.SaveBEpusdtSettings)
+		collection.POST("/wallets", adminPaymentHandler.SaveBEpusdtWallet)
+		collection.PUT("/wallets/:id", adminPaymentHandler.SaveBEpusdtWallet)
+		collection.DELETE("/wallets/:id", adminPaymentHandler.DeleteBEpusdtWallet)
+		collection.POST("/rates/sync", adminPaymentHandler.SyncBEpusdtRates)
+		collection.POST("/rates", adminPaymentHandler.SaveBEpusdtRate)
+		collection.PUT("/rate-policy", adminPaymentHandler.SaveBEpusdtRatePolicy)
 
 		// Orders
 		adminOrders := adminGroup.Group("/orders")
@@ -114,7 +134,6 @@ func RegisterPaymentRoutes(
 			adminOrders.GET("/:id", adminPaymentHandler.GetOrderDetail)
 			adminOrders.POST("/:id/cancel", adminPaymentHandler.CancelOrder)
 			adminOrders.POST("/:id/retry", adminPaymentHandler.RetryFulfillment)
-			adminOrders.POST("/:id/manual-confirm", gin.HandlerFunc(stepUpAuth), adminPaymentHandler.ManualConfirmPayment)
 			adminOrders.POST("/:id/refund", adminPaymentHandler.ProcessRefund)
 			adminOrders.POST("/:id/refund/query", adminPaymentHandler.QueryAndFinalizeRefund)
 		}
@@ -127,11 +146,6 @@ func RegisterPaymentRoutes(
 			plans.PUT("/:id", adminPaymentHandler.UpdatePlan)
 			plans.DELETE("/:id", adminPaymentHandler.DeletePlan)
 		}
-
-		adminGroup.GET("/storefront", adminPaymentHandler.GetStorefrontConfig)
-		adminGroup.PUT("/storefront", adminPaymentHandler.UpdateStorefrontConfig)
-		adminGroup.GET("/api-onboarding", adminPaymentHandler.GetAPIOnboardingConfig)
-		adminGroup.PUT("/api-onboarding", adminPaymentHandler.UpdateAPIOnboardingConfig)
 
 		// Provider Instances
 		providers := adminGroup.Group("/providers")
