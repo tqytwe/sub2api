@@ -9,16 +9,13 @@ import (
 
 // CustomMenuItem represents a user-configured custom menu entry.
 type CustomMenuItem struct {
-	ID             string `json:"id"`
-	Label          string `json:"label"`
-	LabelZh        string `json:"label_zh,omitempty"`
-	LabelEn        string `json:"label_en,omitempty"`
-	IconSVG        string `json:"icon_svg"`
-	URL            string `json:"url"`
-	PageSlug       string `json:"page_slug,omitempty"`
-	Visibility     string `json:"visibility"` // "user" or "admin"
-	SortOrder      int    `json:"sort_order"`
-	HideOpenButton bool   `json:"hide_open_button,omitempty"`
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	IconSVG    string `json:"icon_svg"`
+	URL        string `json:"url"`
+	PageSlug   string `json:"page_slug,omitempty"`
+	Visibility string `json:"visibility"` // "user" or "admin"
+	SortOrder  int    `json:"sort_order"`
 }
 
 // CustomEndpoint represents an admin-configured API endpoint for quick copy.
@@ -30,48 +27,40 @@ type CustomEndpoint struct {
 
 // SystemSettings represents the admin settings API response payload.
 type SystemSettings struct {
-	OpenAICodexTicketHarvestScope       service.CodexTicketHarvestScope `json:"openai_codex_ticket_harvest_scope"`
-	OpenAICodexTicketStrictResponse     bool                            `json:"openai_codex_ticket_strict_response,omitempty"`
-	OpenAICodexTicketCandyObservation   bool                            `json:"openai_codex_ticket_candy_observation"`
-	OpenAICodexTicketFailClosed         bool                            `json:"openai_codex_ticket_fail_closed"`
-	OpenAICodexTicketStrategy           string                          `json:"openai_codex_ticket_strategy"`
-	RegistrationEnabled                 bool                            `json:"registration_enabled"`
-	LoginRateLimitEnabled               bool                            `json:"login_rate_limit_enabled"`
-	RegistrationIPLimitEnabled          bool                            `json:"registration_ip_limit_enabled"`
-	PrismBrowserEnabled                 bool                            `json:"prism_browser_enabled"`
-	PrismBrowserBaseURL                 string                          `json:"prism_browser_base_url"`
-	PrismBrowserAPIKeyConfigured        bool                            `json:"prism_browser_api_key_configured"`
-	EmailVerifyEnabled                  bool                            `json:"email_verify_enabled"`
-	RegistrationEmailSuffixWhitelist    []string                        `json:"registration_email_suffix_whitelist"`
-	RegistrationEmailAliasBlockEnabled  bool                            `json:"registration_email_alias_block_enabled"`
-	RegistrationEmailDomainQuotaEnabled bool                            `json:"registration_email_domain_quota_enabled"`
-	PromoCodeEnabled                    bool                            `json:"promo_code_enabled"`
-	PasswordResetEnabled                bool                            `json:"password_reset_enabled"`
-	FrontendURL                         string                          `json:"frontend_url"`
-	InvitationCodeEnabled               bool                            `json:"invitation_code_enabled"`
-	TotpEnabled                         bool                            `json:"totp_enabled"`                   // TOTP 双因素认证
-	TotpEncryptionKeyConfigured         bool                            `json:"totp_encryption_key_configured"` // TOTP 加密密钥是否已配置
-	PasskeyEnabled                      bool                            `json:"passkey_enabled"`
-	PasskeyConfigured                   bool                            `json:"passkey_configured"`
-	PasskeyRPID                         string                          `json:"passkey_rp_id"`
-	PasskeyRPOrigins                    []string                        `json:"passkey_rp_origins"`
-	SessionBindingEnabled               bool                            `json:"session_binding_enabled"`  // 会话 IP/UA 绑定
-	StepUpEnabled                       bool                            `json:"step_up_enabled"`          // 敏感操作 step-up 2FA
-	AuditLogRetentionDays               int                             `json:"audit_log_retention_days"` // 审计日志保留天数
-	LoginAgreementEnabled               bool                            `json:"login_agreement_enabled"`
-	LoginAgreementMode                  string                          `json:"login_agreement_mode"`
-	LoginAgreementUpdatedAt             string                          `json:"login_agreement_updated_at"`
-	LoginAgreementDocuments             []LoginAgreementDocument        `json:"login_agreement_documents"`
+	RegistrationEnabled                 bool                     `json:"registration_enabled"`
+	EmailVerifyEnabled                  bool                     `json:"email_verify_enabled"`
+	RegistrationEmailSuffixWhitelist    []string                 `json:"registration_email_suffix_whitelist"`
+	RegistrationEmailDomainQuotaEnabled bool                     `json:"registration_email_domain_quota_enabled"`
+	RegistrationIPLimitEnabled          bool                     `json:"registration_ip_limit_enabled"`
+	RegistrationEmailAliasBlockEnabled  bool                     `json:"registration_email_alias_block_enabled"`
+	LoginRateLimitEnabled               bool                     `json:"login_rate_limit_enabled"`
+	PromoCodeEnabled                    bool                     `json:"promo_code_enabled"`
+	PasswordResetEnabled                bool                     `json:"password_reset_enabled"`
+	FrontendURL                         string                   `json:"frontend_url"`
+	InvitationCodeEnabled               bool                     `json:"invitation_code_enabled"`
+	TotpEnabled                         bool                     `json:"totp_enabled"`                   // TOTP 双因素认证
+	TotpEncryptionKeyConfigured         bool                     `json:"totp_encryption_key_configured"` // TOTP 加密密钥是否已配置
+	PasskeyEnabled                      bool                     `json:"passkey_enabled"`
+	PasskeyConfigured                   bool                     `json:"passkey_configured"`
+	PasskeyRPID                         string                   `json:"passkey_rp_id"`
+	PasskeyRPOrigins                    []string                 `json:"passkey_rp_origins"`
+	SessionBindingEnabled               bool                     `json:"session_binding_enabled"`  // 会话 IP/UA 绑定
+	StepUpEnabled                       bool                     `json:"step_up_enabled"`          // 敏感操作 step-up 2FA
+	AuditLogRetentionDays               int                      `json:"audit_log_retention_days"` // 审计日志保留天数
+	LoginAgreementEnabled               bool                     `json:"login_agreement_enabled"`
+	LoginAgreementMode                  string                   `json:"login_agreement_mode"`
+	LoginAgreementUpdatedAt             string                   `json:"login_agreement_updated_at"`
+	LoginAgreementDocuments             []LoginAgreementDocument `json:"login_agreement_documents"`
 
 	SMTPHost               string `json:"smtp_host"`
 	SMTPPort               int    `json:"smtp_port"`
 	SMTPUsername           string `json:"smtp_username"`
 	SMTPPasswordConfigured bool   `json:"smtp_password_configured"`
+	EmailProvider          string `json:"email_provider"`
+	ResendAPIKeyConfigured bool   `json:"resend_api_key_configured"`
 	SMTPFrom               string `json:"smtp_from_email"`
 	SMTPFromName           string `json:"smtp_from_name"`
 	SMTPUseTLS             bool   `json:"smtp_use_tls"`
-	EmailProvider          string `json:"email_provider"`
-	ResendAPIKeyConfigured bool   `json:"resend_api_key_configured"`
 
 	TurnstileEnabled                       bool     `json:"turnstile_enabled"`
 	TurnstileSiteKey                       string   `json:"turnstile_site_key"`
@@ -164,21 +153,25 @@ type SystemSettings struct {
 	GoogleOAuthRedirectURL            string `json:"google_oauth_redirect_url"`
 	GoogleOAuthFrontendRedirectURL    string `json:"google_oauth_frontend_redirect_url"`
 
-	SiteName                    string           `json:"site_name"`
-	SiteLogo                    string           `json:"site_logo"`
-	SiteSubtitle                string           `json:"site_subtitle"`
-	APIBaseURL                  string           `json:"api_base_url"`
-	ContactInfo                 string           `json:"contact_info"`
-	DocURL                      string           `json:"doc_url"`
-	HomeContent                 string           `json:"home_content"`
-	CompactHomeEnabled          bool             `json:"compact_home_enabled"`
-	HideCcsImportButton         bool             `json:"hide_ccs_import_button"`
-	PurchaseSubscriptionEnabled bool             `json:"purchase_subscription_enabled"`
-	PurchaseSubscriptionURL     string           `json:"purchase_subscription_url"`
-	TableDefaultPageSize        int              `json:"table_default_page_size"`
-	TablePageSizeOptions        []int            `json:"table_page_size_options"`
-	CustomMenuItems             []CustomMenuItem `json:"custom_menu_items"`
-	CustomEndpoints             []CustomEndpoint `json:"custom_endpoints"`
+	SiteName                    string                       `json:"site_name"`
+	SiteLogo                    string                       `json:"site_logo"`
+	SiteSubtitle                string                       `json:"site_subtitle"`
+	APIBaseURL                  string                       `json:"api_base_url"`
+	ContactInfo                 string                       `json:"contact_info"`
+	DocURL                      string                       `json:"doc_url"`
+	SupportContact              service.SupportContactConfig `json:"support_contact"`
+	APIOnboarding               service.APIOnboardingConfig  `json:"api_onboarding"`
+	HomeContent                 string                       `json:"home_content"`
+	CompactHomeEnabled          bool                         `json:"compact_home_enabled"`
+	HideCcsImportButton         bool                         `json:"hide_ccs_import_button"`
+	PurchaseSubscriptionEnabled bool                         `json:"purchase_subscription_enabled"`
+	SubscriptionEnabled         bool                         `json:"subscription_enabled"`
+	APIKeyMultiGroupEnabled     bool                         `json:"api_key_multi_group_enabled"`
+	PurchaseSubscriptionURL     string                       `json:"purchase_subscription_url"`
+	TableDefaultPageSize        int                          `json:"table_default_page_size"`
+	TablePageSizeOptions        []int                        `json:"table_page_size_options"`
+	CustomMenuItems             []CustomMenuItem             `json:"custom_menu_items"`
+	CustomEndpoints             []CustomEndpoint             `json:"custom_endpoints"`
 
 	DefaultConcurrency           int                          `json:"default_concurrency"`
 	DefaultBalance               float64                      `json:"default_balance"`
@@ -217,31 +210,25 @@ type SystemSettings struct {
 	BackendModeEnabled bool `json:"backend_mode_enabled"`
 
 	// Gateway forwarding behavior
-	OpenAITTFTMode                          string   `json:"openai_ttft_mode"`
-	EnableFingerprintUnification            bool     `json:"enable_fingerprint_unification"`
-	EnableMetadataPassthrough               bool     `json:"enable_metadata_passthrough"`
-	EnableCCHSigning                        bool     `json:"enable_cch_signing"`
-	EnableClaudeOAuthSystemPromptInjection  bool     `json:"enable_claude_oauth_system_prompt_injection"`
-	ClaudeOAuthSystemPrompt                 string   `json:"claude_oauth_system_prompt"`
-	ClaudeOAuthSystemPromptBlocks           string   `json:"claude_oauth_system_prompt_blocks"`
-	EnableAnthropicCacheTTL1hInjection      bool     `json:"enable_anthropic_cache_ttl_1h_injection"`
-	RewriteMessageCacheControl              bool     `json:"rewrite_message_cache_control"`
-	EnableClientDatelineNormalization       bool     `json:"enable_client_dateline_normalization"`
-	AntigravityUserAgentVersion             string   `json:"antigravity_user_agent_version"`
-	OpenAICodexUserAgent                    string   `json:"openai_codex_user_agent"`
-	OpenAICodexClientVersion                string   `json:"openai_codex_client_version"`
-	OpenAICodexClientVersionSynced          string   `json:"openai_codex_client_version_synced"`
-	OpenAICodexVersionAutoSyncEnabled       bool     `json:"openai_codex_version_auto_sync_enabled"`
-	OpenAIRequestTimezoneEnabled            bool     `json:"openai_request_timezone_enabled"`
-	OpenAIRequestTimezoneAuto               bool     `json:"openai_request_timezone_auto"`
-	OpenAICodexTicketEnabled                bool     `json:"openai_codex_ticket_enabled"`
-	OpenAICodexTicketHarvestProxyURL        string   `json:"openai_codex_ticket_harvest_proxy_url"`
-	OpenAICodexTicketStaticProxyURL         string   `json:"openai_codex_ticket_static_proxy_url,omitempty"`
-	OpenAICodexTicketHarvestProxyConfigured bool     `json:"openai_codex_ticket_harvest_proxy_configured"`
-	OpenAICodexTicketModels                 []string `json:"openai_codex_ticket_models"`
-	ClaudeCodeClientVersion                 string   `json:"claude_code_client_version"`
-	ClaudeCodeClientVersionSynced           string   `json:"claude_code_client_version_synced"`
-	ClaudeCodeVersionAutoSyncEnabled        bool     `json:"claude_code_version_auto_sync_enabled"`
+	OpenAITTFTMode                         string `json:"openai_ttft_mode"`
+	EnableFingerprintUnification           bool   `json:"enable_fingerprint_unification"`
+	EnableMetadataPassthrough              bool   `json:"enable_metadata_passthrough"`
+	EnableCCHSigning                       bool   `json:"enable_cch_signing"`
+	EnableClaudeOAuthSystemPromptInjection bool   `json:"enable_claude_oauth_system_prompt_injection"`
+	ClaudeOAuthSystemPrompt                string `json:"claude_oauth_system_prompt"`
+	ClaudeOAuthSystemPromptBlocks          string `json:"claude_oauth_system_prompt_blocks"`
+	EnableAnthropicCacheTTL1hInjection     bool   `json:"enable_anthropic_cache_ttl_1h_injection"`
+	RewriteMessageCacheControl             bool   `json:"rewrite_message_cache_control"`
+	EnableClientDatelineNormalization      bool   `json:"enable_client_dateline_normalization"`
+	AntigravityUserAgentVersion            string `json:"antigravity_user_agent_version"`
+	OpenAICodexUserAgent                   string `json:"openai_codex_user_agent"`
+	OpenAICodexClientVersion               string `json:"openai_codex_client_version"`
+	OpenAICodexClientVersionSynced         string `json:"openai_codex_client_version_synced"`
+	OpenAICodexVersionAutoSyncEnabled      bool   `json:"openai_codex_version_auto_sync_enabled"`
+	OpenAIRequestTimezoneEnabled           bool   `json:"openai_request_timezone_enabled"`
+	ClaudeCodeClientVersion                string `json:"claude_code_client_version"`
+	ClaudeCodeClientVersionSynced          string `json:"claude_code_client_version_synced"`
+	ClaudeCodeVersionAutoSyncEnabled       bool   `json:"claude_code_version_auto_sync_enabled"`
 
 	// codex_cli_only 加固
 	MinCodexVersion                      string `json:"min_codex_version"`
@@ -288,6 +275,9 @@ type SystemSettings struct {
 	OpenAIAdvancedSchedulerEffectiveWeightUpstreamCost     string   `json:"openai_advanced_scheduler_effective_weight_upstream_cost"`
 	OpenAIAdvancedSchedulerEffectiveWeightPreviousResponse string   `json:"openai_advanced_scheduler_effective_weight_previous_response"`
 	OpenAIAdvancedSchedulerEffectiveWeightSessionSticky    string   `json:"openai_advanced_scheduler_effective_weight_session_sticky"`
+	BillingSurchargeEnabled                                bool     `json:"billing_surcharge_enabled"`
+	BillingSurchargeMode                                   string   `json:"billing_surcharge_mode"`
+	BillingSurchargeValue                                  float64  `json:"billing_surcharge_value"`
 
 	// Payment configuration
 	PaymentEnabled                   bool     `json:"payment_enabled"`
@@ -324,6 +314,9 @@ type SystemSettings struct {
 	PaymentAlipayMobilePrecreateDeepLink bool `json:"payment_alipay_mobile_precreate_deep_link"`
 
 	// 余额、订阅到期与账号限额通知
+	BalanceForecastEnabled          bool               `json:"balance_forecast_enabled"`
+	BalanceForecastThresholdHours   float64            `json:"balance_forecast_threshold_hours"`
+	BalanceForecastMaxNotifications int                `json:"balance_forecast_max_notifications"`
 	BalanceLowNotifyEnabled         bool               `json:"balance_low_notify_enabled"`
 	BalanceLowNotifyThreshold       float64            `json:"balance_low_notify_threshold"`
 	BalanceLowNotifyRechargeURL     string             `json:"balance_low_notify_recharge_url"`
@@ -332,7 +325,6 @@ type SystemSettings struct {
 	AccountQuotaNotifyEmails        []NotifyEmailEntry `json:"account_quota_notify_emails"`
 
 	// Channel Monitor feature switch
-	ExcelBPSEnabled                      bool   `json:"excel_bps_enabled"`
 	ChannelMonitorEnabled                bool   `json:"channel_monitor_enabled"`
 	ChannelMonitorMode                   string `json:"channel_monitor_mode"`
 	ChannelMonitorDefaultIntervalSeconds int    `json:"channel_monitor_default_interval_seconds"`
@@ -341,24 +333,31 @@ type SystemSettings struct {
 	ChannelMonitorHideUserRanking        bool   `json:"channel_monitor_hide_user_ranking"`
 
 	// Grok model mapping policy (admin settings; empty account mapping falls back to these).
-	GrokDefaultTextModel                 string `json:"grok_default_text_model"`
-	GrokCrossClientModelMapEnabled       bool   `json:"grok_cross_client_model_map_enabled"`
-	GrokDefaultBaseURLMode               string `json:"grok_default_base_url_mode"`
-	GrokVideoSourceURLEnabled            bool   `json:"grok_video_source_url_enabled"`
-	OpenAI409OmitEncryptedHistoryEnabled bool   `json:"openai_409_omit_encrypted_history_enabled"`
-	OpenAI400OmitEncryptedHistoryEnabled bool   `json:"openai_400_omit_encrypted_history_enabled"`
+	GrokDefaultTextModel                 string         `json:"grok_default_text_model"`
+	GrokCrossClientModelMapEnabled       bool           `json:"grok_cross_client_model_map_enabled"`
+	GrokDefaultBaseURLMode               string         `json:"grok_default_base_url_mode"`
+	AccountSchedulingThresholds          map[string]int `json:"account_scheduling_thresholds"`
+	GrokVideoSourceURLEnabled            bool           `json:"grok_video_source_url_enabled"`
+	ExcelBPSImageMode                    string         `json:"excel_bps_image_mode"`
+	ExcelBPSImageRelayEnabled            bool           `json:"excel_bps_image_relay_enabled"`
+	ExcelBPSImageBaseURL                 string         `json:"excel_bps_image_base_url"`
+	ExcelBPSImageBodyLimitMiB            int            `json:"excel_bps_image_body_limit_mib"`
+	ExcelBPSImageBudgetMiB               int            `json:"excel_bps_image_budget_mib"`
+	ExcelBPSImageMaxRequests             int            `json:"excel_bps_image_max_requests"`
+	ExcelBPSImageMaxImageMiB             int            `json:"excel_bps_image_max_image_mib"`
+	ExcelBPSImageMaxImages               int            `json:"excel_bps_image_max_images"`
+	ExcelBPSImageLimitPolicy             string         `json:"excel_bps_image_limit_policy"`
+	ExcelBPSImageWarningRemaining        int            `json:"excel_bps_image_warning_remaining"`
+	ExcelBPSImageCompactReserve          int            `json:"excel_bps_image_compact_reserve"`
+	ExcelBPSImageMaxTotalMiB             int            `json:"excel_bps_image_max_total_mib"`
+	ExcelBPSImageStorageMiB              int            `json:"excel_bps_image_storage_mib"`
+	ExcelBPSImageStorageEntries          int            `json:"excel_bps_image_storage_entries"`
+	ExcelBPSImageTTLMinutes              int            `json:"excel_bps_image_ttl_minutes"`
+	OpenAI409OmitEncryptedHistoryEnabled bool           `json:"openai_409_omit_encrypted_history_enabled"`
+	OpenAI400OmitEncryptedHistoryEnabled bool           `json:"openai_400_omit_encrypted_history_enabled"`
 
 	// Available Channels feature switch (user-facing aggregate view)
 	AvailableChannelsEnabled bool `json:"available_channels_enabled"`
-
-	// Pelican showcase (user-facing gallery of scheduled Pelican HTML results)
-	PelicanShowcaseEnabled bool                          `json:"pelican_showcase_enabled"`
-	PelicanShowcase        service.PelicanShowcaseConfig `json:"pelican_showcase_config"`
-
-	// Subscription feature switch: gates the whole user-facing subscription surface
-	// (sidebar entries, purchase-page subscription tab, header badge, /subscriptions route).
-	SubscriptionEnabled     bool `json:"subscription_enabled"`
-	APIKeyMultiGroupEnabled bool `json:"api_key_multi_group_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
 	ModelPlazaEnabled       bool                               `json:"model_plaza_enabled"`
@@ -376,13 +375,21 @@ type SystemSettings struct {
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 
 	// cyber 会话屏蔽开关 + TTL
-	CyberSessionBlockEnabled          bool   `json:"cyber_session_block_enabled"`
-	CyberSessionBlockTTLSeconds       int    `json:"cyber_session_block_ttl_seconds"`
-	CyberSessionIdentityStrictEnabled bool   `json:"cyber_session_identity_strict_enabled"`
-	CyberPolicyUserAllowlist          string `json:"cyber_policy_user_allowlist"`
+	CyberSessionBlockEnabled    bool   `json:"cyber_session_block_enabled"`
+	CyberPolicyUserAllowlist    string `json:"cyber_policy_user_allowlist"`
+	CyberSessionBlockTTLSeconds int    `json:"cyber_session_block_ttl_seconds"`
 
 	// Affiliate (邀请返利) feature switch
 	AffiliateEnabled bool `json:"affiliate_enabled"`
+
+	PublicModelsEnabled  bool `json:"public_models_enabled"`
+	ImageStudioEnabled   bool `json:"image_studio_enabled"`
+	NextChatEnabled      bool `json:"nextchat_enabled"`
+	PlayCheckinEnabled   bool `json:"play_checkin_enabled"`
+	PlayArenaEnabled     bool `json:"play_arena_enabled"`
+	PlayBlindboxEnabled  bool `json:"play_blindbox_enabled"`
+	PlayQuizEnabled      bool `json:"play_quiz_enabled"`
+	PlayAgentTeamEnabled bool `json:"play_agent_team_enabled"`
 
 	// OpenAI fast/flex policy
 	OpenAIFastPolicySettings *OpenAIFastPolicySettings `json:"openai_fast_policy_settings,omitempty"`
@@ -390,36 +397,12 @@ type SystemSettings struct {
 	// 系统全局默认平台配额（key = platform，nil/缺省 = 不限制）
 	DefaultPlatformQuotas map[string]*service.DefaultPlatformQuotaSetting `json:"default_platform_quotas,omitempty"`
 
-	// 系统全局账号自动停调阈值（key = platform，100 = disabled）
-	AccountSchedulingThresholds map[string]int `json:"account_scheduling_thresholds,omitempty"`
-
 	// 允许终端用户在用量页查看自己的失败请求
-	ErrorRequestsBalanceMode              string `json:"error_requests_balance_mode"`
-	AllowUserViewErrorRequests            bool   `json:"allow_user_view_error_requests"`
-	UsageShowLongContextBadge             bool   `json:"usage_show_long_context_badge"`
-	UsageShowCacheRate                    bool   `json:"usage_show_cache_rate"`
-	UsageShowCacheRateToUsers             bool   `json:"usage_show_cache_rate_to_users"`
-	UsageShowUpstreamResponseModelToUsers bool   `json:"usage_show_upstream_response_model_to_users"`
-	RequestCaptureEnabled                 bool   `json:"request_capture_enabled"`
-	RequestCaptureQuotaMiB                int64  `json:"request_capture_quota_mib"`
-	RequestCaptureRetentionDays           int    `json:"request_capture_retention_days"`
-	ExcelBPSImageMode                     string `json:"excel_bps_image_mode"`
-	ExcelBPSImageRelayEnabled             bool   `json:"excel_bps_image_relay_enabled"`
-	ExcelBPSImageBaseURL                  string `json:"excel_bps_image_base_url"`
-	ExcelBPSImageBodyLimitMiB             int    `json:"excel_bps_image_body_limit_mib"`
-	ExcelBPSImageBudgetMiB                int    `json:"excel_bps_image_budget_mib"`
-	ExcelBPSImageMaxRequests              int    `json:"excel_bps_image_max_requests"`
-	ExcelBPSImageMaxImageMiB              int    `json:"excel_bps_image_max_image_mib"`
-	ExcelBPSImageMaxImages                int    `json:"excel_bps_image_max_images"`
-	ExcelBPSImageLimitPolicy              string `json:"excel_bps_image_limit_policy"`
-	ExcelBPSImageWarningRemaining         int    `json:"excel_bps_image_warning_remaining"`
-	ExcelBPSImageCompactReserve           int    `json:"excel_bps_image_compact_reserve"`
-	ExcelBPSImageMaxTotalMiB              int    `json:"excel_bps_image_max_total_mib"`
-	ExcelBPSImageStorageMiB               int    `json:"excel_bps_image_storage_mib"`
-	ExcelBPSImageStorageEntries           int    `json:"excel_bps_image_storage_entries"`
-	ExcelBPSImageTTLMinutes               int    `json:"excel_bps_image_ttl_minutes"`
-
-	SmartOpsHiddenMenuItems []string `json:"smart_ops_hidden_menu_items"`
+	AllowUserViewErrorRequests bool   `json:"allow_user_view_error_requests"`
+	ErrorRequestsBalanceMode   string `json:"error_requests_balance_mode"`
+	UsageShowCacheRate         bool   `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers  bool   `json:"usage_show_cache_rate_to_users"`
+	UsageShowLongContextBadge  bool   `json:"usage_show_long_context_badge"`
 }
 
 type DefaultSubscriptionSetting struct {
@@ -428,63 +411,65 @@ type DefaultSubscriptionSetting struct {
 }
 
 type PublicSettings struct {
-	RegistrationEnabled                 bool                     `json:"registration_enabled"`
-	EmailVerifyEnabled                  bool                     `json:"email_verify_enabled"`
-	ForceEmailOnThirdPartySignup        bool                     `json:"force_email_on_third_party_signup"`
-	RegistrationEmailSuffixWhitelist    []string                 `json:"registration_email_suffix_whitelist"`
-	RegistrationEmailDomainQuotaEnabled bool                     `json:"registration_email_domain_quota_enabled"`
-	PromoCodeEnabled                    bool                     `json:"promo_code_enabled"`
-	PasswordResetEnabled                bool                     `json:"password_reset_enabled"`
-	InvitationCodeEnabled               bool                     `json:"invitation_code_enabled"`
-	TotpEnabled                         bool                     `json:"totp_enabled"` // TOTP 双因素认证
-	PasskeyEnabled                      bool                     `json:"passkey_enabled"`
-	LoginAgreementEnabled               bool                     `json:"login_agreement_enabled"`
-	LoginAgreementMode                  string                   `json:"login_agreement_mode"`
-	LoginAgreementUpdatedAt             string                   `json:"login_agreement_updated_at"`
-	LoginAgreementRevision              string                   `json:"login_agreement_revision"`
-	LoginAgreementDocuments             []LoginAgreementDocument `json:"login_agreement_documents"`
-	TurnstileEnabled                    bool                     `json:"turnstile_enabled"`
-	TurnstileSiteKey                    string                   `json:"turnstile_site_key"`
-	TencentCaptchaEnabled               bool                     `json:"tencent_captcha_enabled"`
-	TencentCaptchaAppID                 string                   `json:"tencent_captcha_app_id"`
-	TencentCaptchaRegion                string                   `json:"tencent_captcha_region"`
-	AliyunCaptchaEnabled                bool                     `json:"aliyun_captcha_enabled"`
-	AliyunCaptchaSceneID                string                   `json:"aliyun_captcha_scene_id"`
-	AliyunCaptchaPrefix                 string                   `json:"aliyun_captcha_prefix"`
-	AliyunCaptchaRegion                 string                   `json:"aliyun_captcha_region"`
-	SiteName                            string                   `json:"site_name"`
-	SiteLogo                            string                   `json:"site_logo"`
-	SiteSubtitle                        string                   `json:"site_subtitle"`
-	APIBaseURL                          string                   `json:"api_base_url"`
-	ContactInfo                         string                   `json:"contact_info"`
-	DocURL                              string                   `json:"doc_url"`
-	HomeContent                         string                   `json:"home_content"`
-	CompactHomeEnabled                  bool                     `json:"compact_home_enabled"`
-	HideCcsImportButton                 bool                     `json:"hide_ccs_import_button"`
-	PurchaseSubscriptionEnabled         bool                     `json:"purchase_subscription_enabled"`
-	PurchaseSubscriptionURL             string                   `json:"purchase_subscription_url"`
-	TableDefaultPageSize                int                      `json:"table_default_page_size"`
-	TablePageSizeOptions                []int                    `json:"table_page_size_options"`
-	CustomMenuItems                     []CustomMenuItem         `json:"custom_menu_items"`
-	CustomEndpoints                     []CustomEndpoint         `json:"custom_endpoints"`
-	DingTalkOAuthEnabled                bool                     `json:"dingtalk_oauth_enabled"`
-	LinuxDoOAuthEnabled                 bool                     `json:"linuxdo_oauth_enabled"`
-	WeChatOAuthEnabled                  bool                     `json:"wechat_oauth_enabled"`
-	WeChatOAuthOpenEnabled              bool                     `json:"wechat_oauth_open_enabled"`
-	WeChatOAuthMPEnabled                bool                     `json:"wechat_oauth_mp_enabled"`
-	WeChatOAuthMobileEnabled            bool                     `json:"wechat_oauth_mobile_enabled"`
-	OIDCOAuthEnabled                    bool                     `json:"oidc_oauth_enabled"`
-	OIDCOAuthProviderName               string                   `json:"oidc_oauth_provider_name"`
-	GitHubOAuthEnabled                  bool                     `json:"github_oauth_enabled"`
-	GoogleOAuthEnabled                  bool                     `json:"google_oauth_enabled"`
-	BackendModeEnabled                  bool                     `json:"backend_mode_enabled"`
-	MCPEnabled                          bool                     `json:"mcp_enabled"`
-	PaymentEnabled                      bool                     `json:"payment_enabled"`
-	// PaymentBalanceDisabled mirrors the payment-config BALANCE_PAYMENT_DISABLED switch so the
-	// user shell can derive the site billing mode (recharge & subscription / recharge only /
-	// subscription only) before any authenticated checkout call.
-	PaymentBalanceDisabled bool   `json:"payment_balance_disabled"`
-	Version                string `json:"version"`
+	RegistrationEnabled                 bool                         `json:"registration_enabled"`
+	EmailVerifyEnabled                  bool                         `json:"email_verify_enabled"`
+	ForceEmailOnThirdPartySignup        bool                         `json:"force_email_on_third_party_signup"`
+	RegistrationEmailDomainQuotaEnabled bool                         `json:"registration_email_domain_quota_enabled"`
+	RegistrationEmailSuffixWhitelist    []string                     `json:"registration_email_suffix_whitelist"`
+	PromoCodeEnabled                    bool                         `json:"promo_code_enabled"`
+	PasswordResetEnabled                bool                         `json:"password_reset_enabled"`
+	InvitationCodeEnabled               bool                         `json:"invitation_code_enabled"`
+	TotpEnabled                         bool                         `json:"totp_enabled"` // TOTP 双因素认证
+	PasskeyEnabled                      bool                         `json:"passkey_enabled"`
+	LoginAgreementEnabled               bool                         `json:"login_agreement_enabled"`
+	LoginAgreementMode                  string                       `json:"login_agreement_mode"`
+	LoginAgreementUpdatedAt             string                       `json:"login_agreement_updated_at"`
+	LoginAgreementRevision              string                       `json:"login_agreement_revision"`
+	LoginAgreementDocuments             []LoginAgreementDocument     `json:"login_agreement_documents"`
+	TurnstileEnabled                    bool                         `json:"turnstile_enabled"`
+	TurnstileSiteKey                    string                       `json:"turnstile_site_key"`
+	TencentCaptchaEnabled               bool                         `json:"tencent_captcha_enabled"`
+	TencentCaptchaAppID                 string                       `json:"tencent_captcha_app_id"`
+	TencentCaptchaRegion                string                       `json:"tencent_captcha_region"`
+	AliyunCaptchaEnabled                bool                         `json:"aliyun_captcha_enabled"`
+	AliyunCaptchaSceneID                string                       `json:"aliyun_captcha_scene_id"`
+	AliyunCaptchaPrefix                 string                       `json:"aliyun_captcha_prefix"`
+	AliyunCaptchaRegion                 string                       `json:"aliyun_captcha_region"`
+	SiteName                            string                       `json:"site_name"`
+	SiteLogo                            string                       `json:"site_logo"`
+	SiteSubtitle                        string                       `json:"site_subtitle"`
+	APIBaseURL                          string                       `json:"api_base_url"`
+	ContactInfo                         string                       `json:"contact_info"`
+	DocURL                              string                       `json:"doc_url"`
+	SupportContact                      service.SupportContactConfig `json:"support_contact"`
+	APIOnboarding                       service.APIOnboardingConfig  `json:"api_onboarding"`
+	HomeContent                         string                       `json:"home_content"`
+	CompactHomeEnabled                  bool                         `json:"compact_home_enabled"`
+	HideCcsImportButton                 bool                         `json:"hide_ccs_import_button"`
+	PurchaseSubscriptionEnabled         bool                         `json:"purchase_subscription_enabled"`
+	PurchaseSubscriptionURL             string                       `json:"purchase_subscription_url"`
+	TableDefaultPageSize                int                          `json:"table_default_page_size"`
+	TablePageSizeOptions                []int                        `json:"table_page_size_options"`
+	CustomMenuItems                     []CustomMenuItem             `json:"custom_menu_items"`
+	CustomEndpoints                     []CustomEndpoint             `json:"custom_endpoints"`
+	DingTalkOAuthEnabled                bool                         `json:"dingtalk_oauth_enabled"`
+	LinuxDoOAuthEnabled                 bool                         `json:"linuxdo_oauth_enabled"`
+	WeChatOAuthEnabled                  bool                         `json:"wechat_oauth_enabled"`
+	WeChatOAuthOpenEnabled              bool                         `json:"wechat_oauth_open_enabled"`
+	WeChatOAuthMPEnabled                bool                         `json:"wechat_oauth_mp_enabled"`
+	WeChatOAuthMobileEnabled            bool                         `json:"wechat_oauth_mobile_enabled"`
+	OIDCOAuthEnabled                    bool                         `json:"oidc_oauth_enabled"`
+	OIDCOAuthProviderName               string                       `json:"oidc_oauth_provider_name"`
+	GitHubOAuthEnabled                  bool                         `json:"github_oauth_enabled"`
+	GoogleOAuthEnabled                  bool                         `json:"google_oauth_enabled"`
+	SoraClientEnabled                   bool                         `json:"sora_client_enabled"`
+	BackendModeEnabled                  bool                         `json:"backend_mode_enabled"`
+	MCPEnabled                          bool                         `json:"mcp_enabled"`
+	PaymentEnabled                      bool                         `json:"payment_enabled"`
+	PaymentBalanceDisabled              bool                         `json:"payment_balance_disabled"`
+	SubscriptionEnabled                 bool                         `json:"subscription_enabled"`
+	APIKeyMultiGroupEnabled             bool                         `json:"api_key_multi_group_enabled"`
+	Version                             string                       `json:"version"`
 	// 服务器全局时区（IANA 名称与当前 UTC 偏移，如 "Asia/Shanghai" / "+08:00"）。
 	// 高峰时段等按服务器本地时间判定的窗口，前端展示时据此标注，避免用户按浏览器本地时间误读。
 	ServerTimezone              string  `json:"server_timezone"`
@@ -494,9 +479,6 @@ type PublicSettings struct {
 	BalanceLowNotifyThreshold   float64 `json:"balance_low_notify_threshold"`
 	BalanceLowNotifyRechargeURL string  `json:"balance_low_notify_recharge_url"`
 
-	ExcelBPSEnabled     bool `json:"excel_bps_enabled"`
-	PrismBrowserEnabled bool `json:"prism_browser_enabled"`
-
 	ChannelMonitorEnabled                bool   `json:"channel_monitor_enabled"`
 	ChannelMonitorMode                   string `json:"channel_monitor_mode"`
 	ChannelMonitorDefaultIntervalSeconds int    `json:"channel_monitor_default_interval_seconds"`
@@ -505,30 +487,31 @@ type PublicSettings struct {
 	ChannelMonitorHideUserRanking        bool   `json:"channel_monitor_hide_user_ranking"`
 
 	AvailableChannelsEnabled bool `json:"available_channels_enabled"`
-	PelicanShowcaseEnabled   bool `json:"pelican_showcase_enabled"`
+	MarketplaceEnabled       bool `json:"marketplace_enabled"`
 
-	SubscriptionEnabled     bool `json:"subscription_enabled"`
-	APIKeyMultiGroupEnabled bool `json:"api_key_multi_group_enabled"`
+	PublicModelsEnabled  bool `json:"public_models_enabled"`
+	PlayCheckinEnabled   bool `json:"play_checkin_enabled"`
+	PlayArenaEnabled     bool `json:"play_arena_enabled"`
+	PlayBlindboxEnabled  bool `json:"play_blindbox_enabled"`
+	PlayQuizEnabled      bool `json:"play_quiz_enabled"`
+	PlayAgentTeamEnabled bool `json:"play_agent_team_enabled"`
+	ImageStudioEnabled   bool `json:"image_studio_enabled"`
+	NextChatEnabled      bool `json:"nextchat_enabled"`
 
 	ModelPlazaEnabled       bool `json:"model_plaza_enabled"`
 	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
 
 	SupportTicketEnabled bool `json:"support_ticket_enabled"`
-	LotteryEnabled       bool `json:"lottery_enabled"`
 
 	AffiliateEnabled bool `json:"affiliate_enabled"`
 
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
-
-	UsageShowLongContextBadge bool `json:"usage_show_long_context_badge"`
-	UsageShowCacheRate        bool `json:"usage_show_cache_rate"`
-	UsageShowCacheRateToUsers bool `json:"usage_show_cache_rate_to_users"`
-
-	// 是否向终端用户展示上游响应里声明的实际模型。默认关闭。
-	UsageShowUpstreamResponseModelToUsers bool `json:"usage_show_upstream_response_model_to_users"`
+	UsageShowCacheRate         bool `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers  bool `json:"usage_show_cache_rate_to_users"`
+	UsageShowLongContextBadge  bool `json:"usage_show_long_context_badge"`
 }
 
 type LoginAgreementDocument struct {

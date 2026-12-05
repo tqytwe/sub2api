@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-6xl space-y-6">
+    <div class="space-y-6">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
         <div
@@ -18,77 +18,28 @@
             :aria-label="t('admin.settings.title')"
           >
             <div class="settings-tabs">
-              <template v-for="tab in settingsTabs" :key="tab.key">
-                <button
-                  :id="`settings-tab-${tab.key}`"
-                  type="button"
-                  role="tab"
-                  :aria-selected="activeTab === tab.key"
-                  :tabindex="activeTab === tab.key ? 0 : -1"
-                  :class="[
-                    'settings-tab',
-                    activeTab === tab.key && 'settings-tab-active',
-                  ]"
-                  @click="selectSettingsTab(tab.key)"
-                  @keydown="handleSettingsTabKeydown($event, tab.key)"
-                >
-                  <span class="settings-tab-icon">
-                    <Icon :name="tab.icon" size="sm" />
-                  </span>
-                  <span class="settings-tab-label">{{
-                    t(`admin.settings.tabs.${tab.key}`)
-                  }}</span>
-                </button>
-                <NewFeatureBadge v-if="tab.key === 'features'" :notice-id="NEW_FEATURE_NOTICES.errorRequestInsights" :user-id="authStore.user?.id" class="settings-tab-badge" />
-                <NewFeatureBadge
-                  v-if="tab.key === 'features'"
-                  data-notice="api-key-multi-group" :notice-id="NEW_FEATURE_NOTICES.apiKeyMultiGroupPolicy"
-                  :user-id="authStore.user?.id"
-                  class="settings-tab-badge"
-                />
-                <NewFeatureBadge
-                  v-if="tab.key === 'email'"
-                  :notice-id="NEW_FEATURE_NOTICES.resendEmailProvider"
-                  :user-id="authStore.user?.id"
-                  class="settings-tab-badge"
-                />
-                <NewFeatureBadge
-                  v-if="tab.key === 'features'"
-                  :notice-id="NEW_FEATURE_NOTICES.protocolFeatureSwitches"
-                  :user-id="authStore.user?.id"
-                  class="settings-tab-badge"
-                />
-                <NewFeatureBadge
-                  v-if="tab.key === 'gateway'"
-                  :notice-id="NEW_FEATURE_NOTICES.openai409OmitEncryptedHistory"
-                  :user-id="authStore.user?.id"
-                  class="settings-tab-badge"
-                />
-                <NewFeatureBadge
-                  v-if="tab.key === 'gateway'"
-                  :notice-id="NEW_FEATURE_NOTICES.deepSeekSearch"
-                  :user-id="authStore.user?.id"
-                  class="settings-tab-badge"
-                />
-                <NewFeatureBadge
-                  v-if="tab.key === 'gateway'"
-                  :notice-id="NEW_FEATURE_NOTICES.exaSearch"
-                  :user-id="authStore.user?.id"
-                  class="settings-tab-badge"
-                />
-                <NewFeatureBadge
-                  v-if="tab.key === 'gateway'"
-                  :notice-id="NEW_FEATURE_NOTICES.serverlessIPRouting"
-                  :user-id="authStore.user?.id"
-                  class="settings-tab-badge"
-                />
-                <NewFeatureBadge
-                  v-if="tab.key === 'payment'"
-                  :notice-id="NEW_FEATURE_NOTICES.bepusdtPayment"
-                  :user-id="authStore.user?.id"
-                  class="settings-tab-badge"
-                />
-              </template>
+              <button
+                v-for="tab in settingsTabs"
+                :key="tab.key"
+                :id="`settings-tab-${tab.key}`"
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === tab.key"
+                :tabindex="activeTab === tab.key ? 0 : -1"
+                :class="[
+                  'settings-tab',
+                  activeTab === tab.key && 'settings-tab-active',
+                ]"
+                @click="selectSettingsTab(tab.key)"
+                @keydown="handleSettingsTabKeydown($event, tab.key)"
+              >
+                <span class="settings-tab-icon">
+                  <Icon :name="tab.icon" size="sm" />
+                </span>
+                <span class="settings-tab-label">{{
+                  t(`admin.settings.tabs.${tab.key}`)
+                }}</span>
+              </button>
             </div>
           </nav>
         </div>
@@ -102,7 +53,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-admin-api-key" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.adminApiKey.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -212,30 +163,20 @@
 
         <!-- Tab: Gateway -->
         <div v-show="activeTab === 'gateway'" class="space-y-6">
-          <ServerlessSettings v-if="activeTab === 'gateway'" :user-id="authStore.user?.id" />
-          <div class="card" data-testid="prism-browser-settings">
+          <div class="card" data-testid="account-performance-settings">
             <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Prism 浏览器桥</h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">账号可单独选择 Prism 模型范围。</p>
+              <h2 id="settings-section-account-performance" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t("accountPerformance.settings.title") }}</h2>
+              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t("accountPerformance.settings.description") }}</p>
             </div>
-            <div class="space-y-4 p-6">
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-600 dark:text-gray-300">适配器 Base URL</span>
-                <input v-model="form.prism_browser_base_url" class="input w-full" placeholder="http://127.0.0.1:8319/v1" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-600 dark:text-gray-300">桥接 API Key（留空保持原值）</span>
-                <input v-model="form.prism_browser_api_key" type="password" autocomplete="new-password" class="input w-full" />
-              </label>
-              <p v-if="form.prism_browser_enabled && !form.prism_browser_api_key_configured" class="text-sm text-amber-600">启用前必须配置至少 32 个字符的适配器密钥。</p>
-            </div>
+            <AccountPerformanceSettings />
           </div>
+
           <!-- Overload Cooldown (529) Settings -->
           <div class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-overload-cooldown" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.overloadCooldown.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -336,7 +277,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-rate-limit429cooldown" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.rateLimit429Cooldown.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -443,7 +384,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-stream-timeout" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.streamTimeout.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -618,95 +559,12 @@
             </div>
           </div>
 
-          <div class="card">
-            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <h2 id="settings-section-account-performance" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t('accountPerformance.settings.title') }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('accountPerformance.settings.description') }}</p>
-            </div>
-            <AccountPerformanceSettings />
-          </div>
-
-          <!-- OpenAI Response Header Timeout -->
-          <div class="card">
-            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <h2 id="settings-section-openai-response-header-timeout" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.openaiResponseHeaderTimeout.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.openaiResponseHeaderTimeout.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div v-if="openAIResponseHeaderTimeoutLoading" class="flex items-center gap-2 text-gray-500">
-                <div class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"></div>
-                {{ t("common.loading") }}
-              </div>
-              <div v-else-if="openAIResponseHeaderTimeoutLoadFailed" role="alert">
-                {{ t("admin.settings.openaiResponseHeaderTimeout.loadFailed") }}
-                <button type="button" @click="loadOpenAIResponseHeaderTimeoutSettings" class="btn btn-secondary btn-sm">{{ t("common.refresh") }}</button>
-              </div>
-              <template v-else>
-                <div class="flex items-center justify-between">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">{{ t("admin.settings.openaiResponseHeaderTimeout.enabled") }}</label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ t("admin.settings.openaiResponseHeaderTimeout.enabledHint") }}</p>
-                  </div>
-                  <Toggle v-model="openAIResponseHeaderTimeoutForm.enabled" data-testid="openai-header-timeout-enabled" />
-                </div>
-                <div v-if="openAIResponseHeaderTimeoutForm.enabled">
-                  <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {{ t("admin.settings.openaiResponseHeaderTimeout.seconds") }}
-                  </label>
-                  <input data-testid="openai-header-timeout-seconds" v-model.number="openAIResponseHeaderTimeoutForm.seconds" type="number" min="1" max="600" class="input w-32" />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{{ t("admin.settings.openaiResponseHeaderTimeout.secondsHint") }}</p>
-                </div>
-                <div v-if="openAIResponseHeaderTimeoutForm.enabled" class="space-y-4 border-t border-gray-100 pt-4 dark:border-dark-700">
-                  <div>
-                    <h3 class="flex items-center gap-2 font-medium text-gray-900 dark:text-white">
-                      {{ t("admin.settings.openaiResponseHeaderTimeout.imageTitle") }}
-                      <NewFeatureBadge
-                        :notice-id="NEW_FEATURE_NOTICES.openaiImageHeaderTimeoutGroups"
-                        :user-id="authStore.user?.id"
-                      />
-                    </h3>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t("admin.settings.openaiResponseHeaderTimeout.imageHint") }}</p>
-                  </div>
-                  <GroupSelector
-                    v-model="openAIResponseHeaderTimeoutForm.image_group_ids"
-                    data-testid="openai-image-header-timeout-groups"
-                    :groups="openAIImageTimeoutGroups"
-                    :label="t('admin.settings.openaiResponseHeaderTimeout.imageGroups')"
-                    platform="openai"
-                  />
-                  <div>
-                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                      {{ t("admin.settings.openaiResponseHeaderTimeout.imageSeconds") }}
-                    </label>
-                    <input data-testid="openai-image-header-timeout-seconds" v-model.number="openAIResponseHeaderTimeoutForm.image_seconds" type="number" min="1" max="600" class="input w-32" />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{{ t("admin.settings.openaiResponseHeaderTimeout.imageSecondsHint") }}</p>
-                  </div>
-                </div>
-                <div class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700">
-                  <button data-testid="openai-header-timeout-save" type="button" @click="saveOpenAIResponseHeaderTimeoutSettings" :disabled="openAIResponseHeaderTimeoutSaving" class="btn btn-primary btn-sm">
-                    <svg v-if="openAIResponseHeaderTimeoutSaving" class="mr-1 h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    {{ openAIResponseHeaderTimeoutSaving ? t("common.saving") : t("common.save") }}
-                  </button>
-                </div>
-              </template>
-            </div>
-          </div>
-
           <!-- Request Rectifier Settings -->
           <div class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-rectifier" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.rectifier.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -905,7 +763,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-beta-policy" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.betaPolicy.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -1184,7 +1042,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-openai-fast-policy" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.openaiFastPolicy.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -1294,7 +1152,6 @@
                           | 'all'
                           | 'priority'
                           | 'flex'
-                          | 'missing'
                       "
                       :options="openaiFastPolicyTierOptions"
                     />
@@ -1538,7 +1395,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-registration" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.registration.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -1645,25 +1502,6 @@
                 </p>
               </div>
 
-              <!-- Email Alias Registration -->
-              <div class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700">
-                <div>
-                  <label for="registration-email-alias-block" class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.emailAliasBlock")
-                  }}</label>
-                  <p id="registration-email-alias-block-hint" class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.emailAliasBlockHint") }}
-                  </p>
-                </div>
-                <Toggle
-                  id="registration-email-alias-block"
-                  v-model="form.registration_email_alias_block_enabled"
-                  :aria-label="t('admin.settings.registration.emailAliasBlock')"
-                  aria-describedby="registration-email-alias-block-hint"
-                  data-testid="registration-email-alias-block-toggle"
-                />
-              </div>
-
               <!-- Email Domain Quota -->
               <div
                 class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
@@ -1678,6 +1516,34 @@
                 </div>
                 <Toggle
                   v-model="form.registration_email_domain_quota_enabled"
+                  data-testid="registration-email-domain-quota-toggle"
+                />
+              </div>
+
+              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                <Toggle
+                  v-model="form.registration_ip_limit_enabled"
+                  :label="t('admin.settings.registration.ipLimit')"
+                  :description="t('admin.settings.registration.ipLimitHint')"
+                  data-testid="registration-ip-limit-toggle"
+                />
+              </div>
+
+              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                <Toggle
+                  v-model="form.registration_email_alias_block_enabled"
+                  :label="t('admin.settings.registration.emailAliasBlock')"
+                  :description="t('admin.settings.registration.emailAliasBlockHint')"
+                  data-testid="registration-email-alias-block-toggle"
+                />
+              </div>
+
+              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                <Toggle
+                  v-model="form.login_rate_limit_enabled"
+                  :label="t('admin.settings.registration.loginRateLimit')"
+                  :description="t('admin.settings.registration.loginRateLimitHint')"
+                  data-testid="login-rate-limit-toggle"
                 />
               </div>
 
@@ -1725,64 +1591,21 @@
                 </div>
                 <Toggle v-model="form.password_reset_enabled" />
               </div>
-              <!-- Frontend URL - Only show when password reset is enabled -->
-              <div
-                v-if="form.email_verify_enabled && form.password_reset_enabled"
-                class="border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.registration.frontendUrl") }}
-                </label>
-                <input
+              <!-- Canonical public origin remains editable for notification links. -->
+              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                <Input
                   v-model="form.frontend_url"
+                  id="frontend-url"
                   type="url"
-                  class="input"
+                  :label="t('admin.settings.registration.frontendUrl')"
                   :placeholder="
                     t('admin.settings.registration.frontendUrlPlaceholder')
                   "
-                />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.registration.frontendUrlHint") }}
-                </p>
-              </div>
-
-              <!-- Registration IP quota is independent of login protection. -->
-              <div
-                class="flex items-start justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label id="registration-ip-limit-label" class="font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.security.registrationIPLimit") }}
-                  </label>
-                  <p id="registration-ip-limit-hint" class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.registrationIPLimitHint") }}
-                  </p>
-                </div>
-                <Toggle
-                  v-model="form.registration_ip_limit_enabled"
-                  aria-labelledby="registration-ip-limit-label"
-                  aria-describedby="registration-ip-limit-hint"
-                  data-testid="registration-ip-limit-toggle"
-                />
-              </div>
-
-              <!-- Login rate limits -->
-              <div
-                class="flex items-start justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.security.loginRateLimit") }}
-                  </label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.loginRateLimitHint") }}
-                  </p>
-                </div>
-                <Toggle
-                  v-model="form.login_rate_limit_enabled"
-                  data-testid="login-rate-limit-toggle"
+                  :hint="t('admin.settings.registration.frontendUrlHint')"
+                  :error="frontendUrlError"
+                  autocomplete="url"
+                  data-testid="frontend-url-field"
+                  @update:model-value="clearFrontendUrlError"
                 />
               </div>
 
@@ -1927,7 +1750,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-api-key-acl" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.apiKeyAcl.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -2020,7 +1843,7 @@
                   size="md"
                   class="text-primary-500"
                 />
-                <h2 id="settings-section-panel-rate-limit" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                   {{ t("admin.settings.panelRateLimit.title") }}
                 </h2>
               </div>
@@ -2034,7 +1857,7 @@
                 class="flex items-center gap-2 text-gray-500"
               >
                 <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                  class="h-4 w-4 rounded-full border-b-2 border-primary-600"
                 ></div>
                 {{ t("common.loading") }}
               </div>
@@ -2169,26 +1992,12 @@
                     :disabled="panelRateLimitSaving"
                     class="btn btn-primary btn-sm"
                   >
-                    <svg
+                    <Icon
                       v-if="panelRateLimitSaving"
-                      class="mr-1 h-4 w-4 animate-spin"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        class="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        stroke-width="4"
-                      ></circle>
-                      <path
-                        class="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
+                      name="refresh"
+                      size="xs"
+                      class="mr-1 h-4 w-4"
+                    />
                     {{
                       panelRateLimitSaving
                         ? t("common.saving")
@@ -2200,12 +2009,12 @@
             </div>
           </div>
 
-          <!-- 人机验证 Settings -->
+          <!-- CAPTCHA provider settings -->
           <div class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-captcha" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.captcha.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -2213,7 +2022,6 @@
               </p>
             </div>
             <div class="space-y-5 p-6">
-              <!-- Enable Captcha -->
               <div class="flex items-center justify-between">
                 <div>
                   <label class="font-medium text-gray-900 dark:text-white">{{
@@ -2223,36 +2031,23 @@
                     {{ t("admin.settings.captcha.enableHint") }}
                   </p>
                 </div>
-                <Toggle
-                  v-model="captchaMasterEnabled"
-                  data-testid="captcha-enabled-toggle"
-                />
+                <Toggle v-model="captchaMasterEnabled" data-testid="captcha-enabled-toggle" />
               </div>
 
-              <!-- Provider fields - Only show when enabled -->
               <div
                 v-if="captchaMasterEnabled"
                 class="border-t border-gray-100 pt-4 dark:border-dark-700"
               >
-                <!-- Provider Selector -->
                 <div class="mb-6">
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
+                  <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                     {{ t("admin.settings.captcha.provider") }}
                   </label>
-                  <div
-                    class="grid grid-cols-3 gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700"
-                  >
+                  <div class="grid grid-cols-3 gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700">
                     <button
                       type="button"
                       data-testid="captcha-provider-turnstile"
-                      class="inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
-                      :class="
-                        captchaProviderSelection === 'turnstile'
-                          ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                      "
+                      class="rounded-md px-3 py-2 text-sm font-medium transition"
+                      :class="captchaProviderSelection === 'turnstile' ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300' : 'text-gray-600 dark:text-dark-300'"
                       @click="selectCaptchaProvider('turnstile')"
                     >
                       {{ t("admin.settings.captcha.providerTurnstile") }}
@@ -2260,12 +2055,8 @@
                     <button
                       type="button"
                       data-testid="captcha-provider-tencent"
-                      class="inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
-                      :class="
-                        captchaProviderSelection === 'tencent'
-                          ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                      "
+                      class="rounded-md px-3 py-2 text-sm font-medium transition"
+                      :class="captchaProviderSelection === 'tencent' ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300' : 'text-gray-600 dark:text-dark-300'"
                       @click="selectCaptchaProvider('tencent')"
                     >
                       {{ t("admin.settings.captcha.providerTencent") }}
@@ -2273,12 +2064,8 @@
                     <button
                       type="button"
                       data-testid="captcha-provider-aliyun"
-                      class="inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
-                      :class="
-                        captchaProviderSelection === 'aliyun'
-                          ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                      "
+                      class="rounded-md px-3 py-2 text-sm font-medium transition"
+                      :class="captchaProviderSelection === 'aliyun' ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300' : 'text-gray-600 dark:text-dark-300'"
                       @click="selectCaptchaProvider('aliyun')"
                     >
                       {{ t("admin.settings.captcha.providerAliyun") }}
@@ -2286,11 +2073,7 @@
                   </div>
                 </div>
 
-                <!-- Cloudflare Turnstile fields -->
-                <div
-                  v-if="captchaProviderSelection === 'turnstile'"
-                  class="grid grid-cols-1 gap-6"
-                >
+                <div v-if="captchaProviderSelection === 'turnstile'" class="grid grid-cols-1 gap-6">
                   <div>
                     <label
                       class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
@@ -2339,9 +2122,8 @@
                   </div>
                 </div>
 
-                <!-- Tencent Captcha fields -->
-                <div v-else-if="captchaProviderSelection === 'tencent'">
-                  <div class="mb-6 max-w-sm">
+                <div v-else-if="captchaProviderSelection === 'tencent'" class="space-y-5">
+                  <div>
                     <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                       {{ t("admin.settings.tencentCaptcha.region") }}
                     </label>
@@ -2349,255 +2131,53 @@
                       <button
                         type="button"
                         data-testid="tencent-captcha-region-cn"
-                        class="inline-flex items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium transition"
-                        :class="
-                          form.tencent_captcha_region !== 'intl'
-                            ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                            : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                        "
+                        class="rounded-md px-3 py-1.5 text-sm font-medium transition"
+                        :class="form.tencent_captcha_region !== 'intl' ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300' : 'text-gray-600 dark:text-dark-300'"
                         @click="form.tencent_captcha_region = 'cn'"
-                      >
-                        {{ t("admin.settings.tencentCaptcha.regionCn") }}
-                      </button>
+                      >{{ t("admin.settings.tencentCaptcha.regionCn") }}</button>
                       <button
                         type="button"
                         data-testid="tencent-captcha-region-intl"
-                        class="inline-flex items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium transition"
-                        :class="
-                          form.tencent_captcha_region === 'intl'
-                            ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                            : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                        "
+                        class="rounded-md px-3 py-1.5 text-sm font-medium transition"
+                        :class="form.tencent_captcha_region === 'intl' ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300' : 'text-gray-600 dark:text-dark-300'"
                         @click="form.tencent_captcha_region = 'intl'"
-                      >
-                        {{ t("admin.settings.tencentCaptcha.regionIntl") }}
-                      </button>
+                      >{{ t("admin.settings.tencentCaptcha.regionIntl") }}</button>
                     </div>
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.tencentCaptcha.regionHint") }}
-                    </p>
                   </div>
                   <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-                    <div class="md:col-span-2">
-                      <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
-                        {{ t("admin.settings.tencentCaptcha.appCredentialsTitle") }}
-                      </h3>
-                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.tencentCaptcha.appCredentialsHint") }}
-                      </p>
+                    <div><label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.tencentCaptcha.appId") }}</label><input v-model="form.tencent_captcha_app_id" type="text" inputmode="numeric" class="input font-mono text-sm" /></div>
+                    <div>
+                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.tencentCaptcha.appSecretKey") }}</label>
+                      <input v-model="form.tencent_captcha_app_secret_key" type="password" autocomplete="new-password" class="input font-mono text-sm" :placeholder="t('admin.settings.tencentCaptcha.keepExisting')" data-testid="tencent-captcha-app-secret" />
+                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400" data-testid="tencent-captcha-app-secret-status">{{ form.tencent_captcha_app_secret_key_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}</p>
                     </div>
                     <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t("admin.settings.tencentCaptcha.appId") }}
-                      </label>
-                      <input
-                        v-model="form.tencent_captcha_app_id"
-                        type="text"
-                        inputmode="numeric"
-                        class="input font-mono text-sm"
-                        placeholder="123456789"
-                      />
+                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.tencentCaptcha.cloudSecretId") }}</label>
+                      <input v-model="form.tencent_captcha_cloud_secret_id" type="password" autocomplete="new-password" class="input font-mono text-sm" :placeholder="t('admin.settings.tencentCaptcha.keepExisting')" data-testid="tencent-captcha-cloud-secret-id" />
+                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400" data-testid="tencent-captcha-cloud-secret-id-status">{{ form.tencent_captcha_cloud_secret_id_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}</p>
                     </div>
                     <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t("admin.settings.tencentCaptcha.appSecretKey") }}
-                      </label>
-                      <input
-                        v-model="form.tencent_captcha_app_secret_key"
-                        type="password"
-                        autocomplete="new-password"
-                        class="input font-mono text-sm"
-                        :placeholder="t('admin.settings.tencentCaptcha.keepExisting')"
-                      />
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ form.tencent_captcha_app_secret_key_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}
-                      </p>
-                    </div>
-                    <div class="border-t border-gray-100 pt-5 md:col-span-2 dark:border-dark-700">
-                      <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
-                        {{ t("admin.settings.tencentCaptcha.cloudCredentialsTitle") }}
-                      </h3>
-                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.tencentCaptcha.cloudCredentialsHint") }}
-                      </p>
-                    </div>
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t("admin.settings.tencentCaptcha.cloudSecretId") }}
-                      </label>
-                      <input
-                        v-model="form.tencent_captcha_cloud_secret_id"
-                        type="password"
-                        autocomplete="new-password"
-                        class="input font-mono text-sm"
-                        :placeholder="t('admin.settings.tencentCaptcha.keepExisting')"
-                      />
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ form.tencent_captcha_cloud_secret_id_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}
-                      </p>
-                    </div>
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t("admin.settings.tencentCaptcha.cloudSecretKey") }}
-                      </label>
-                      <input
-                        v-model="form.tencent_captcha_cloud_secret_key"
-                        type="password"
-                        autocomplete="new-password"
-                        class="input font-mono text-sm"
-                        :placeholder="t('admin.settings.tencentCaptcha.keepExisting')"
-                      />
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ form.tencent_captcha_cloud_secret_key_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}
-                      </p>
+                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.tencentCaptcha.cloudSecretKey") }}</label>
+                      <input v-model="form.tencent_captcha_cloud_secret_key" type="password" autocomplete="new-password" class="input font-mono text-sm" :placeholder="t('admin.settings.tencentCaptcha.keepExisting')" data-testid="tencent-captcha-cloud-secret-key" />
+                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400" data-testid="tencent-captcha-cloud-secret-key-status">{{ form.tencent_captcha_cloud_secret_key_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}</p>
                     </div>
                   </div>
-                  <p class="mt-5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.tencentCaptcha.camPermissionHint") }}
-                  </p>
-                  <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.tencentCaptcha.aidEncryptedHint") }}
-                  </p>
-                  <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
-                    <a
-                      :href="tencentCaptchaLinks.console"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="text-primary-600 hover:text-primary-500"
-                    >
-                      {{ t("admin.settings.tencentCaptcha.openCaptchaConsole") }}
-                    </a>
-                    <a
-                      :href="tencentCaptchaLinks.cloudKeys"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="text-primary-600 hover:text-primary-500"
-                    >
-                      {{ t("admin.settings.tencentCaptcha.createCloudKeys") }}
-                    </a>
-                    <a
-                      :href="tencentCaptchaLinks.webDocs"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="text-primary-600 hover:text-primary-500"
-                    >
-                      {{ t("admin.settings.tencentCaptcha.openWebDocs") }}
-                    </a>
+                  <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                    <a :href="tencentCaptchaLinks.console" target="_blank" rel="noopener noreferrer" class="text-primary-600 hover:text-primary-500">{{ t("admin.settings.tencentCaptcha.openCaptchaConsole") }}</a>
+                    <a :href="tencentCaptchaLinks.cloudKeys" target="_blank" rel="noopener noreferrer" class="text-primary-600 hover:text-primary-500">{{ t("admin.settings.tencentCaptcha.createCloudKeys") }}</a>
+                    <a :href="tencentCaptchaLinks.webDocs" target="_blank" rel="noopener noreferrer" class="text-primary-600 hover:text-primary-500">{{ t("admin.settings.tencentCaptcha.openWebDocs") }}</a>
                   </div>
                 </div>
 
-                <!-- Aliyun Captcha 2.0 fields -->
                 <div v-else class="grid grid-cols-1 gap-6">
-                  <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                    <div>
-                      <label
-                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                      >
-                        {{ t("admin.settings.aliyunCaptcha.region") }}
-                      </label>
-                      <div
-                        class="grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700"
-                      >
-                        <button
-                          type="button"
-                          class="inline-flex items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium transition"
-                          :class="
-                            form.aliyun_captcha_region !== 'sgp'
-                              ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                              : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                          "
-                          @click="form.aliyun_captcha_region = 'cn'"
-                        >
-                          {{ t("admin.settings.aliyunCaptcha.regionCn") }}
-                        </button>
-                        <button
-                          type="button"
-                          class="inline-flex items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium transition"
-                          :class="
-                            form.aliyun_captcha_region === 'sgp'
-                              ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                              : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                          "
-                          @click="form.aliyun_captcha_region = 'sgp'"
-                        >
-                          {{ t("admin.settings.aliyunCaptcha.regionSgp") }}
-                        </button>
-                      </div>
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.aliyunCaptcha.regionHint") }}
-                      </p>
-                    </div>
-                    <div>
-                      <label
-                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                      >
-                        {{ t("admin.settings.aliyunCaptcha.prefix") }}
-                      </label>
-                      <input
-                        v-model="form.aliyun_captcha_prefix"
-                        type="text"
-                        class="input font-mono text-sm"
-                        placeholder="14xxxxx"
-                      />
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.aliyunCaptcha.prefixHint") }}
-                      </p>
-                    </div>
-                  </div>
+                  <div><label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.aliyunCaptcha.region") }}</label><div class="grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700"><button type="button" class="rounded-md px-3 py-1.5 text-sm font-medium transition" @click="form.aliyun_captcha_region = 'cn'">{{ t("admin.settings.aliyunCaptcha.regionCn") }}</button><button type="button" class="rounded-md px-3 py-1.5 text-sm font-medium transition" @click="form.aliyun_captcha_region = 'sgp'">{{ t("admin.settings.aliyunCaptcha.regionSgp") }}</button></div></div>
+                  <div><label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.aliyunCaptcha.prefix") }}</label><input v-model="form.aliyun_captcha_prefix" type="text" class="input font-mono text-sm" /></div>
+                  <div><label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.aliyunCaptcha.sceneId") }}</label><input v-model="form.aliyun_captcha_scene_id" type="text" class="input font-mono text-sm" /></div>
+                  <div><label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.aliyunCaptcha.accessKeyId") }}</label><input v-model="form.aliyun_captcha_access_key_id" type="text" class="input font-mono text-sm" /></div>
                   <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.aliyunCaptcha.sceneId") }}
-                    </label>
-                    <input
-                      v-model="form.aliyun_captcha_scene_id"
-                      type="text"
-                      class="input font-mono text-sm"
-                      placeholder="1cxxxxxx"
-                    />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.aliyunCaptcha.sceneIdHint") }}
-                    </p>
-                  </div>
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.aliyunCaptcha.accessKeyId") }}
-                    </label>
-                    <input
-                      v-model="form.aliyun_captcha_access_key_id"
-                      type="text"
-                      class="input font-mono text-sm"
-                      placeholder="LTAI..."
-                    />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.aliyunCaptcha.accessKeyIdHint") }}
-                    </p>
-                  </div>
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.aliyunCaptcha.accessKeySecret") }}
-                    </label>
-                    <input
-                      v-model="form.aliyun_captcha_access_key_secret"
-                      type="password"
-                      autocomplete="new-password"
-                      class="input font-mono text-sm"
-                      placeholder="••••••••"
-                    />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        form.aliyun_captcha_access_key_secret_configured
-                          ? t(
-                              "admin.settings.aliyunCaptcha.accessKeySecretConfiguredHint",
-                            )
-                          : t("admin.settings.aliyunCaptcha.accessKeySecretHint")
-                      }}
-                    </p>
+                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.aliyunCaptcha.accessKeySecret") }}</label>
+                    <input v-model="form.aliyun_captcha_access_key_secret" type="password" autocomplete="new-password" class="input font-mono text-sm" :placeholder="form.aliyun_captcha_access_key_secret_configured ? t('admin.settings.aliyunCaptcha.accessKeySecretConfiguredHint') : t('admin.settings.aliyunCaptcha.accessKeySecretHint')" data-testid="aliyun-captcha-access-key-secret" />
+                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400" data-testid="aliyun-captcha-access-key-secret-status">{{ form.aliyun_captcha_access_key_secret_configured ? t("admin.settings.aliyunCaptcha.accessKeySecretConfiguredHint") : t("admin.settings.aliyunCaptcha.accessKeySecretHint") }}</p>
                   </div>
                 </div>
               </div>
@@ -2609,7 +2189,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-linuxdo" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.linuxdo.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -2727,7 +2307,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-email-oauth" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ localText("邮箱快捷登录", "Email OAuth Sign-in") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -2787,16 +2367,16 @@
 
                     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                       <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Client ID</label>
+                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ localText('客户端 ID', 'Client ID') }}</label>
                         <input
                           v-model="form.github_oauth_client_id"
                           type="text"
                           class="input font-mono text-sm"
-                          placeholder="GitHub OAuth Client ID"
+                          :placeholder="localText('GitHub OAuth 客户端 ID', 'GitHub OAuth Client ID')"
                         />
                       </div>
                       <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Client Secret</label>
+                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ localText('客户端密钥', 'Client Secret') }}</label>
                         <input
                           v-model="form.github_oauth_client_secret"
                           type="password"
@@ -2804,7 +2384,7 @@
                           :placeholder="
                             form.github_oauth_client_secret_configured
                               ? localText('密钥已配置，留空以保留当前值。', 'Secret configured. Leave empty to keep the current value.')
-                              : 'GitHub OAuth Client Secret'
+                              : localText('GitHub OAuth 客户端密钥', 'GitHub OAuth Client Secret')
                           "
                         />
                       </div>
@@ -2881,16 +2461,16 @@
 
                     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                       <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Client ID</label>
+                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ localText('客户端 ID', 'Client ID') }}</label>
                         <input
                           v-model="form.google_oauth_client_id"
                           type="text"
                           class="input font-mono text-sm"
-                          placeholder="Google OAuth Client ID"
+                          :placeholder="localText('Google OAuth 客户端 ID', 'Google OAuth Client ID')"
                         />
                       </div>
                       <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Client Secret</label>
+                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ localText('客户端密钥', 'Client Secret') }}</label>
                         <input
                           v-model="form.google_oauth_client_secret"
                           type="password"
@@ -2898,7 +2478,7 @@
                           :placeholder="
                             form.google_oauth_client_secret_configured
                               ? localText('密钥已配置，留空以保留当前值。', 'Secret configured. Leave empty to keep the current value.')
-                              : 'Google OAuth Client Secret'
+                              : localText('Google OAuth 客户端密钥', 'Google OAuth Client Secret')
                           "
                         />
                       </div>
@@ -2953,7 +2533,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-wechat-connect" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.wechatConnect.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -3295,7 +2875,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-dingtalk" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.dingtalk.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -3583,7 +3163,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-oidc" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.oidc.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -3996,7 +3576,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-defaults" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.defaults.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -4222,7 +3802,7 @@
                       </tr>
                     </thead>
                     <tbody class="space-y-2">
-                      <tr v-for="p in platformQuotaRows(form.default_platform_quotas)" :key="p" class="align-top">
+                      <tr v-for="p in (['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'typesafe'] as const)" :key="p" class="align-top">
                         <td class="pr-4 py-1">
                           <span class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ p }}</span>
                         </td>
@@ -4269,7 +3849,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-auth-source-defaults" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.authSourceDefaults.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -4557,7 +4137,7 @@
                             </tr>
                           </thead>
                           <tbody>
-                            <tr v-for="p in platformQuotaRows(authSourceDefaults[authSource.source].platform_quotas)" :key="`${authSource.source}-pq-${p}`" class="align-top">
+                            <tr v-for="p in (['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'typesafe'] as const)" :key="`${authSource.source}-pq-${p}`" class="align-top">
                               <td class="pr-4 py-1">
                                 <span class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ p }}</span>
                               </td>
@@ -4612,7 +4192,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-claude-code" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.claudeCode.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -4664,17 +4244,17 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-gateway-forwarding-codex-hardening-title" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.gatewayForwarding.codexHardeningTitle") }}
               </h2>
             </div>
             <div class="p-6 space-y-4">
-                <RequestTimezoneSettings v-model="form.openai_request_timezone_enabled" v-model:auto="form.openai_request_timezone_auto" />
-                <div class="rounded-lg border border-gray-200 p-4 dark:border-dark-600" data-testid="codex-management-links">
-                  <p class="text-sm text-gray-500 dark:text-gray-400">{{ localText('采票出口、订阅与节点在「IP 管理」管理。', 'Manage exits, subscriptions and nodes in IP Management.') }}</p>
-                  <div class="mt-3 flex flex-wrap gap-2">
-                    <router-link to="/admin/proxies#harvest" class="btn btn-secondary btn-sm">{{ localText('IP 管理', 'IP Management') }}</router-link>
+                <div class="flex items-center justify-between gap-4">
+                  <div class="min-w-0">
+                    <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.gatewayForwarding.requestTimezoneEnabled') }}</h3>
+                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.settings.gatewayForwarding.requestTimezoneEnabledDesc') }}</p>
                   </div>
+                  <Toggle id="request-timezone-enabled" v-model="form.openai_request_timezone_enabled" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-gray-900 dark:text-white">
@@ -4919,7 +4499,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-upstream-billing-probe" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.upstreamBillingProbe.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -5003,7 +4583,7 @@
           <!-- Ollama Cloud Usage Settings -->
           <div class="card" data-testid="ollama-cloud-usage-global-settings">
             <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <h2 id="settings-section-ollama-cloud-usage" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.ollamaCloudUsage.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -5012,7 +4592,8 @@
             </div>
             <div class="space-y-5 p-6">
               <div v-if="ollamaCloudUsageLoading" class="flex items-center gap-2 text-gray-500">
-                <div class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"></div>
+                <!-- design-governance-allow: continuous-motion - loading indicator stops when reduced motion is requested. -->
+                <div class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600 motion-reduce:animate-none"></div>
                 {{ t("common.loading") }}
               </div>
               <template v-else>
@@ -5087,7 +4668,7 @@
           <!-- OpenCode Go Usage Settings -->
           <div class="card" data-testid="opencode-go-usage-global-settings">
             <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <h2 id="settings-section-opencode-go-usage" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.opencodeGoUsage.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -5096,7 +4677,8 @@
             </div>
             <div class="space-y-5 p-6">
               <div v-if="opencodeGoUsageLoading" class="flex items-center gap-2 text-gray-500">
-                <div class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"></div>
+                <!-- design-governance-allow: continuous-motion - bounded loading feedback stops for reduced-motion users. -->
+                <div class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600 motion-reduce:animate-none"></div>
                 {{ t("common.loading") }}
               </div>
               <template v-else>
@@ -5173,7 +4755,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-scheduling" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.scheduling.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -5195,35 +4777,22 @@
                 <Toggle v-model="form.allow_ungrouped_key_scheduling" />
               </div>
 
-              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+              <div
+                class="border-t border-gray-100 pt-4 dark:border-dark-700"
+                data-testid="account-scheduling-thresholds"
+              >
                 <div class="mb-3">
                   <label class="font-medium text-gray-900 dark:text-white">
-                    {{
-                      t(
-                        "admin.settings.scheduling.accountSchedulingThresholdsTitle",
-                      )
-                    }}
+                    {{ t("admin.settings.scheduling.accountSchedulingThresholdsTitle") }}
                   </label>
                   <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.scheduling.accountSchedulingThresholdsDescription",
-                      )
-                    }}
+                    {{ t("admin.settings.scheduling.accountSchedulingThresholdsDescription") }}
                   </p>
                   <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.scheduling.accountSchedulingThresholdsGlobalHint",
-                      )
-                    }}
+                    {{ t("admin.settings.scheduling.accountSchedulingThresholdsGlobalHint") }}
                   </p>
                   <p class="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
-                    {{
-                      t(
-                        "admin.settings.scheduling.accountSchedulingThresholdsDisabledHint",
-                      )
-                    }}
+                    {{ t("admin.settings.scheduling.accountSchedulingThresholdsDisabledHint") }}
                   </p>
                 </div>
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -5232,33 +4801,12 @@
                     :key="platform"
                     class="rounded-lg border border-gray-200 p-4 dark:border-dark-700"
                   >
-                    <div class="flex items-start justify-between gap-3">
-                      <div>
-                        <label
-                          class="font-mono text-sm font-medium text-gray-900 dark:text-white"
-                        >
-                          {{ platform }}
-                        </label>
-                        <NewFeatureBadge
-                          v-if="platform === 'mistral'"
-                          :notice-id="NEW_FEATURE_NOTICES.mistralBudgetUsage"
-                          :user-id="authStore.user?.id"
-                          class="ml-2"
-                        />
-                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                          {{
-                            t(
-                              "admin.settings.scheduling.accountSchedulingThresholdsRangeHint",
-                            )
-                          }}
-                        </p>
-                      </div>
-                      <span
-                        class="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300"
-                      >
-                        %
-                      </span>
-                    </div>
+                    <label class="font-mono text-sm font-medium text-gray-900 dark:text-white">
+                      {{ platform }}
+                    </label>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.scheduling.accountSchedulingThresholdsRangeHint") }}
+                    </p>
                     <input
                       v-model.number="form.account_scheduling_thresholds[platform]"
                       type="number"
@@ -5458,7 +5006,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-gateway-forwarding" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.gatewayForwarding.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -5497,7 +5045,7 @@
                     <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
                       {{ t("admin.settings.gatewayForwarding.grokCrossClientMap") }}
                     </label>
-                    <p class="mt-0.5 max-w-sm text-xs text-gray-500 dark:text-gray-400">
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                       {{ t("admin.settings.gatewayForwarding.grokCrossClientMapHint") }}
                     </p>
                   </div>
@@ -5505,7 +5053,6 @@
                     v-model="form.grok_cross_client_model_map_enabled"
                     data-testid="grok-cross-client-model-map-toggle"
                   />
-                </div>
                 </div>
                 <div class="md:col-span-2">
                   <label
@@ -5530,25 +5077,17 @@
                     {{ t("admin.settings.gatewayForwarding.grokDefaultBaseURLModeHint") }}
                   </p>
                 </div>
-                <div class="flex items-center justify-between gap-5 md:col-span-2">
-                  <div>
-                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                      {{ t("admin.settings.gatewayForwarding.grokVideoSourceURL") }}
-                    </label>
-                    <p class="mt-0.5 max-w-xl text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.gatewayForwarding.grokVideoSourceURLHint") }}
-                    </p>
-                  </div>
-                  <Toggle
-                    v-model="form.grok_video_source_url_enabled"
-                    data-testid="grok-video-source-url-toggle"
-                  />
-                </div>
+              </div>
 
-              <EncryptedHistory409Settings
-                v-model="form.openai_409_omit_encrypted_history_enabled"
-                :user-id="authStore.user?.id"
-              />
+              <div class="border-b border-gray-100 pb-5 dark:border-dark-700 md:col-span-2">
+                <Toggle
+                  v-model="form.openai_409_omit_encrypted_history_enabled"
+                  :label="t('admin.settings.gatewayForwarding.omitEncryptedHistory409')"
+                  :description="t('admin.settings.gatewayForwarding.omitEncryptedHistory409Hint')"
+                  data-testid="openai-409-omit-encrypted-history-toggle"
+                />
+              </div>
+
               <EncryptedHistory400Settings
                 v-model="form.openai_400_omit_encrypted_history_enabled"
                 :user-id="authStore.user?.id"
@@ -6003,63 +5542,42 @@
                 </p>
               </div>
 
-              <!-- Codex 客户端版本号 -->
               <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.openaiCodexClientVersion",
-                    )
-                  }}
+                <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t("admin.settings.gatewayForwarding.openaiCodexClientVersion") }}
                 </label>
                 <input
                   v-model="form.openai_codex_client_version"
                   type="text"
                   class="input w-full font-mono text-sm"
-                  :placeholder="
-                    t(
-                      'admin.settings.gatewayForwarding.openaiCodexClientVersionPlaceholder',
-                    )
-                  "
+                  :placeholder="t('admin.settings.gatewayForwarding.openaiCodexClientVersionPlaceholder')"
+                  data-testid="openai-codex-client-version"
                 />
                 <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.openaiCodexClientVersionHint",
-                    )
-                  }}
+                  {{ t("admin.settings.gatewayForwarding.openaiCodexClientVersionHint") }}
                 </p>
               </div>
 
-              <!-- Codex 版本号自动同步 -->
               <div class="flex items-center justify-between">
                 <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.openaiCodexVersionAutoSync",
-                      )
-                    }}
+                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    {{ t("admin.settings.gatewayForwarding.openaiCodexVersionAutoSync") }}
                   </label>
                   <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.openaiCodexVersionAutoSyncHint",
-                      )
-                    }}
+                    {{ t("admin.settings.gatewayForwarding.openaiCodexVersionAutoSyncHint") }}
                   </p>
                   <p
                     v-if="codexSyncedVersionLabel"
                     class="mt-0.5 text-xs text-gray-500 dark:text-gray-400"
+                    data-testid="openai-codex-synced-version"
                   >
                     {{ codexSyncedVersionLabel }}
                   </p>
                 </div>
-                <Toggle v-model="form.openai_codex_version_auto_sync_enabled" />
+                <Toggle
+                  v-model="form.openai_codex_version_auto_sync_enabled"
+                  data-testid="openai-codex-version-auto-sync"
+                />
               </div>
 
               <!-- Claude Code 客户端版本号 -->
@@ -6125,13 +5643,9 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <div class="flex items-center gap-2">
-                <h2 id="settings-section-web-search-emulation" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
-                  {{ t("admin.settings.webSearchEmulation.title") }}
-                </h2>
-                <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.deepSeekSearch" :user-id="authStore.user?.id" />
-                <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.exaSearch" :user-id="authStore.user?.id" />
-              </div>
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+                {{ t("admin.settings.webSearchEmulation.title") }}
+              </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 {{ t("admin.settings.webSearchEmulation.description") }}
               </p>
@@ -6206,22 +5720,8 @@
                         :options="[
                           { value: 'brave', label: 'Brave Search' },
                           { value: 'tavily', label: 'Tavily' },
-                          { value: 'deepseek', label: 'DeepSeek' },
-                          { value: 'exa', label: 'Exa' },
                         ]"
                         class="w-36"
-                        @click.stop
-                      />
-                      <NewFeatureBadge
-                        v-if="provider.type === 'deepseek'"
-                        :notice-id="NEW_FEATURE_NOTICES.deepSeekSearch"
-                        :user-id="authStore.user?.id"
-                        @click.stop
-                      />
-                      <NewFeatureBadge
-                        v-if="provider.type === 'exa'"
-                        :notice-id="NEW_FEATURE_NOTICES.exaSearch"
-                        :user-id="authStore.user?.id"
                         @click.stop
                       />
                       <!-- Quota summary (always visible) -->
@@ -6264,9 +5764,6 @@
                     v-if="expandedProviders[pIdx]"
                     class="space-y-3 border-t border-gray-100 px-4 pb-4 pt-3 dark:border-dark-700"
                   >
-                    <p v-if="provider.type === 'deepseek'" class="text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.webSearchEmulation.deepSeekHint") }}
-                    </p>
                     <!-- API Key with inline show/copy -->
                     <div>
                       <label class="text-xs text-gray-500">{{
@@ -6580,7 +6077,7 @@
         <!-- Usage Records Settings -->
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-usage-records" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.usageRecords.title') }}
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -6603,78 +6100,33 @@
                 <span class="toggle-slider"></span>
               </label>
             </div>
-
-            <!-- Long context billing badge visibility -->
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.long_context_badge.label') }}
-                </label>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.long_context_badge.description') }}
-                </p>
+            <div class="flex items-center justify-between gap-4">
+              <div class="min-w-0">
+                <label for="usage-show-cache-rate" class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.settings.cache_rate.label') }}</label>
+                <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.cache_rate.description') }}</p>
               </div>
-              <label class="toggle">
-                <input v-model="form.usage_show_long_context_badge" type="checkbox" />
+              <label class="toggle shrink-0">
+                <input id="usage-show-cache-rate" v-model="form.usage_show_cache_rate" data-testid="usage-show-cache-rate" type="checkbox" @change="form.usage_show_cache_rate_to_users = form.usage_show_cache_rate && form.usage_show_cache_rate_to_users" />
                 <span class="toggle-slider"></span>
               </label>
             </div>
-
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.cache_rate.label') }}
-                </label>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.cache_rate.description') }}
-                </p>
+            <div class="flex items-center justify-between gap-4" :class="form.usage_show_cache_rate ? '' : 'opacity-60'">
+              <div class="min-w-0">
+                <label for="usage-show-cache-rate-to-users" class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.settings.cache_rate_to_users.label') }}</label>
+                <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.cache_rate_to_users.description') }}</p>
               </div>
-              <label class="toggle">
-                <input
-                  v-model="form.usage_show_cache_rate"
-                  data-testid="usage-show-cache-rate"
-                  type="checkbox"
-                  @change="form.usage_show_cache_rate_to_users = form.usage_show_cache_rate && form.usage_show_cache_rate_to_users"
-                />
+              <label class="toggle shrink-0">
+                <input id="usage-show-cache-rate-to-users" v-model="form.usage_show_cache_rate_to_users" data-testid="usage-show-cache-rate-to-users" type="checkbox" :disabled="!form.usage_show_cache_rate" />
                 <span class="toggle-slider"></span>
               </label>
             </div>
-
-            <div class="flex items-center justify-between" :class="form.usage_show_cache_rate ? '' : 'opacity-60'">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.cache_rate_to_users.label') }}
-                </label>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.cache_rate_to_users.description') }}
-                </p>
+            <div class="flex items-center justify-between gap-4">
+              <div class="min-w-0">
+                <label for="usage-show-long-context-badge" class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.settings.long_context_badge.label') }}</label>
+                <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.long_context_badge.description') }}</p>
               </div>
-              <label class="toggle">
-                <input
-                  v-model="form.usage_show_cache_rate_to_users"
-                  data-testid="usage-show-cache-rate-to-users"
-                  type="checkbox"
-                  :disabled="!form.usage_show_cache_rate"
-                />
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.upstream_response_model_to_users.label') }}
-                </label>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.upstream_response_model_to_users.description') }}
-                </p>
-              </div>
-              <label class="toggle">
-                <input
-                  v-model="form.usage_show_upstream_response_model_to_users"
-                  data-testid="usage-show-upstream-response-model-to-users"
-                  type="checkbox"
-                />
+              <label class="toggle shrink-0">
+                <input id="usage-show-long-context-badge" v-model="form.usage_show_long_context_badge" data-testid="usage-show-long-context-badge" type="checkbox" />
                 <span class="toggle-slider"></span>
               </label>
             </div>
@@ -6690,7 +6142,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-site" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.site.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -6947,40 +6399,239 @@
                 </button>
               </div>
 
-              <!-- Contact Info -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.site.contactInfo") }}
-                </label>
-                <input
-                  v-model="form.contact_info"
-                  type="text"
-                  class="input"
-                  :placeholder="t('admin.settings.site.contactInfoPlaceholder')"
-                />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.site.contactInfoHint") }}
-                </p>
-              </div>
+              <!-- Support Contact Manager -->
+              <div class="rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-dark-700 dark:bg-dark-900/50">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+                      {{ localText("客服联系方式管理器", "Support contact manager") }}
+                    </h3>
+                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">
+                      {{ localText("前台、登录页、悬浮客服和 NextChat 会读取同一份公开配置；主推二维码最多 2 个。", "Frontend, auth pages, floating support, and NextChat read the same public config; at most 2 primary QR contacts.") }}
+                    </p>
+                  </div>
+                  <span
+                    class="rounded-md px-2 py-1 text-xs font-medium"
+                    :class="primarySupportContactCount > 2 ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-gray-100 text-gray-600 dark:bg-dark-800 dark:text-dark-300'"
+                  >
+                    {{ localText("主推", "Primary") }} {{ primarySupportContactCount }}/2
+                  </span>
+                </div>
 
-              <!-- Doc URL -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.site.docUrl") }}
-                </label>
-                <input
-                  v-model="form.doc_url"
-                  type="url"
-                  class="input font-mono text-sm"
-                  :placeholder="t('admin.settings.site.docUrlPlaceholder')"
-                />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.site.docUrlHint") }}
-                </p>
+                <div class="mt-4 grid gap-3 md:grid-cols-2">
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                      {{ localText("面板标题", "Panel title") }}
+                    </label>
+                    <input
+                      v-model="form.support_contact.title"
+                      type="text"
+                      class="input text-sm"
+                      :placeholder="defaultSupportContactTitle"
+                    />
+                  </div>
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                      {{ localText("面板说明", "Panel subtitle") }}
+                    </label>
+                    <input
+                      v-model="form.support_contact.subtitle"
+                      type="text"
+                      class="input text-sm"
+                      :placeholder="defaultSupportContactSubtitle"
+                    />
+                  </div>
+                </div>
+
+                <div v-if="supportContactMethods.length === 0" class="mt-4 rounded-lg border border-dashed border-gray-300 bg-white p-5 text-center text-sm text-gray-500 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-300">
+                  {{ localText("还没有联系人，建议先添加微信和 QQ 两个主推二维码。", "No contacts yet. Start with WeChat and QQ as the two primary QR contacts.") }}
+                </div>
+
+                <div v-else class="mt-4 space-y-3">
+                  <div
+                    v-for="(contact, index) in supportContactMethods"
+                    :key="contact.id || index"
+                    class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-800"
+                  >
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <select
+                          v-model="contact.type"
+                          class="input h-9 w-32 text-sm"
+                          @change="applySupportContactTypeDefaults(contact)"
+                        >
+                          <option
+                            v-for="option in supportContactTypeOptions"
+                            :key="option.value"
+                            :value="option.value"
+                          >
+                            {{ option.label }}
+                          </option>
+                        </select>
+                        <span class="text-xs text-gray-400 dark:text-dark-400">
+                          #{{ index + 1 }}
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                          <Toggle v-model="contact.enabled" />
+                          <span>{{ localText("启用", "Enabled") }}</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                          <Toggle v-model="contact.primary" />
+                          <span>{{ localText("主推", "Primary") }}</span>
+                        </div>
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          :disabled="index === 0"
+                          @click="moveSupportContact(index, -1)"
+                        >
+                          <Icon name="arrowUp" size="xs" />
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          :disabled="index === supportContactMethods.length - 1"
+                          @click="moveSupportContact(index, 1)"
+                        >
+                          <Icon name="arrowDown" size="xs" />
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm text-red-600 hover:text-red-700 dark:text-red-400"
+                          @click="removeSupportContact(index)"
+                        >
+                          <Icon name="trash" size="xs" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="mt-4 grid gap-3 md:grid-cols-2">
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          {{ localText("显示名称", "Label") }}
+                        </label>
+                        <input v-model="contact.label" type="text" class="input text-sm" />
+                      </div>
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          {{ localText("账号 / 展示值", "Account / display value") }}
+                        </label>
+                        <input
+                          v-model="contact.value"
+                          type="text"
+                          class="input font-mono text-sm"
+                          :placeholder="localText('例如 tqytwemx / 123456789 / @support', 'e.g. tqytwemx / 123456789 / @support')"
+                        />
+                      </div>
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          {{ localText("复制内容", "Copy value") }}
+                        </label>
+                        <input
+                          v-model="contact.copy_value"
+                          type="text"
+                          class="input font-mono text-sm"
+                          :placeholder="localText('留空则复制展示值', 'Empty uses display value')"
+                        />
+                      </div>
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          {{ localText("跳转链接", "Open URL") }}
+                        </label>
+                        <input
+                          v-model="contact.url"
+                          type="text"
+                          class="input font-mono text-sm"
+                          placeholder="https:// / mailto: / /path"
+                        />
+                      </div>
+                      <div class="md:col-span-2">
+                        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          {{ localText("描述", "Description") }}
+                        </label>
+                        <input
+                          v-model="contact.description"
+                          type="text"
+                          class="input text-sm"
+                          :placeholder="localText('例如 推荐优先添加微信', 'e.g. Recommended first contact')"
+                        />
+                      </div>
+                      <div class="md:col-span-2">
+                        <label class="mb-2 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          {{ localText("二维码图片", "QR image") }}
+                        </label>
+                        <ImageUpload
+                          v-model="contact.qr_image"
+                          mode="image"
+                          size="sm"
+                          :upload-label="t('admin.settings.site.uploadImage')"
+                          :remove-label="t('admin.settings.site.remove')"
+                          :hint="localText('支持上传 300KB 内图片，或在下方填写 https/CDN/R2/站内图片路径。', 'Upload an image up to 300KB, or paste an HTTPS/CDN/R2/site-relative image URL below.')"
+                          :max-size="300 * 1024"
+                        />
+                        <input
+                          v-model="contact.qr_image"
+                          type="text"
+                          class="input mt-2 font-mono text-xs"
+                          placeholder="data:image/png;base64,... / https://... / /uploads/qr.png"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="mt-4 flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-secondary btn-sm" @click="addSupportContact('wechat')">
+                    <Icon name="plus" size="xs" class="mr-1" />
+                    {{ localText("添加微信", "Add WeChat") }}
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" @click="addSupportContact('qq')">
+                    <Icon name="plus" size="xs" class="mr-1" />
+                    {{ localText("添加 QQ", "Add QQ") }}
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" @click="addSupportContact('custom')">
+                    <Icon name="plus" size="xs" class="mr-1" />
+                    {{ localText("添加其他", "Add another") }}
+                  </button>
+                </div>
+
+                <details class="mt-4 rounded-lg border border-gray-200 bg-white p-3 dark:border-dark-700 dark:bg-dark-800">
+                  <summary class="cursor-pointer text-xs font-medium text-gray-600 dark:text-gray-300">
+                    {{ localText("兼容旧字段 contact_info / doc_url", "Legacy fallback fields contact_info / doc_url") }}
+                  </summary>
+                  <div class="mt-3 grid gap-3 md:grid-cols-2">
+                    <div>
+                      <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                        {{ t("admin.settings.site.contactInfo") }}
+                      </label>
+                      <input
+                        v-model="form.contact_info"
+                        type="text"
+                        class="input text-sm"
+                        :placeholder="t('admin.settings.site.contactInfoPlaceholder')"
+                      />
+                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {{ localText("仅当新客服配置为空时作为兜底。", "Used only when the structured support config is empty.") }}
+                      </p>
+                    </div>
+                    <div>
+                      <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                        {{ t("admin.settings.site.docUrl") }}
+                      </label>
+                      <input
+                        v-model="form.doc_url"
+                        type="url"
+                        class="input font-mono text-sm"
+                        :placeholder="t('admin.settings.site.docUrlPlaceholder')"
+                      />
+                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.site.docUrlHint") }}
+                      </p>
+                    </div>
+                  </div>
+                </details>
               </div>
 
               <!-- Site Logo Upload -->
@@ -7057,7 +6708,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-custom-menu" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.customMenu.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -7149,52 +6800,20 @@
                 </div>
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <!-- Localized labels -->
+                  <!-- Label -->
                   <div>
                     <label
                       class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
                     >
-                      {{ t("admin.settings.customMenu.nameZh") }}
-                    </label>
-                    <input
-                      v-model="item.label_zh"
-                      type="text"
-                      class="input text-sm"
-                      maxlength="50"
-                      :placeholder="t('admin.settings.customMenu.nameZhPlaceholder')"
-                      data-testid="custom-menu-label-zh"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.customMenu.nameEn") }}
-                    </label>
-                    <input
-                      v-model="item.label_en"
-                      type="text"
-                      class="input text-sm"
-                      maxlength="50"
-                      :placeholder="t('admin.settings.customMenu.nameEnPlaceholder')"
-                      data-testid="custom-menu-label-en"
-                    />
-                  </div>
-
-                  <!-- Legacy label fallback -->
-                  <div>
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.customMenu.fallbackName") }}
+                      {{ t("admin.settings.customMenu.name") }}
                     </label>
                     <input
                       v-model="item.label"
                       type="text"
                       class="input text-sm"
-                      maxlength="50"
-                      :placeholder="t('admin.settings.customMenu.fallbackNamePlaceholder')"
-                      data-testid="custom-menu-label-fallback"
+                      :placeholder="
+                        t('admin.settings.customMenu.namePlaceholder')
+                      "
                     />
                   </div>
 
@@ -7232,17 +6851,6 @@
                     />
                   </div>
 
-                  <label class="flex items-center gap-2 sm:col-span-2">
-                    <input
-                      v-model="item.hide_open_button"
-                      type="checkbox"
-                      data-testid="custom-menu-hide-open-button"
-                    />
-                    <span class="text-sm text-gray-700 dark:text-gray-300">
-                      {{ t("admin.settings.customMenu.hideOpenButton") }}
-                    </span>
-                  </label>
-
                   <!-- SVG Icon (full width) -->
                   <div class="sm:col-span-2">
                     <label
@@ -7266,7 +6874,6 @@
               <button
                 type="button"
                 class="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-300 py-3 text-sm text-gray-500 transition-colors hover:border-primary-400 hover:text-primary-600 dark:border-dark-600 dark:text-gray-400 dark:hover:border-primary-500 dark:hover:text-primary-400"
-                data-testid="custom-menu-add"
                 @click="addMenuItem"
               >
                 <svg
@@ -7295,7 +6902,7 @@
 	            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
 	              <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
 	                <div>
-	                  <h2 id="settings-section-login-agreement" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+	                  <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
 	                    {{ localText("登录条款确认", "Login agreement") }}
 	                  </h2>
 	                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -7491,63 +7098,83 @@
         </div>
         <!-- /Tab: Login Agreement -->
 
-        <!-- Tab: Features (功能开关) -->
-        <div v-show="activeTab === 'features'" class="space-y-6">
-          <ErrorRequestSettings v-model="form.error_requests_balance_mode" :user-id="authStore.user?.id" />
-        <SmartOpsSidebarSettings v-model="form.smart_ops_hidden_menu_items" />
-        <div class="card" data-testid="api-key-multi-group-settings">
+	        <!-- Tab: Features (功能开关) -->
+        <div
+          v-show="activeTab === 'features'"
+          data-testid="settings-features-panel"
+          class="space-y-6"
+        >
+
+        <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-api-key-multi-group" tabindex="-1" class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.apiKeyMultiGroup.title') }}
-              <NewFeatureBadge data-notice="api-key-multi-group" :notice-id="NEW_FEATURE_NOTICES.apiKeyMultiGroupPolicy" :user-id="authStore.user?.id" />
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+              {{ t('admin.settings.features.userSidebar.title') }}
             </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.apiKeyMultiGroup.description') }}</p>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {{ t('admin.settings.features.userSidebar.description') }}
+            </p>
           </div>
-          <div class="flex items-center justify-between gap-4 p-6">
-            <label for="api-key-multi-group-enabled" class="font-medium text-gray-900 dark:text-white">{{ t('admin.settings.features.apiKeyMultiGroup.enabled') }}</label>
-            <Toggle id="api-key-multi-group-enabled" v-model="form.api_key_multi_group_enabled" />
+          <div class="divide-y divide-gray-100 dark:divide-dark-700">
+            <div class="flex items-center justify-between px-6 py-4">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('nav.aiCreation') }}</label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.userSidebar.nextChatHint') }}</p>
+              </div>
+              <Toggle v-model="form.nextchat_enabled" />
+            </div>
+            <div class="flex items-center justify-between px-6 py-4">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('nav.imageStudio') }}</label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.userSidebar.imageStudioHint') }}</p>
+              </div>
+              <Toggle v-model="form.image_studio_enabled" />
+            </div>
+            <div class="flex items-center justify-between px-6 py-4">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('nav.checkIn') }}</label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.userSidebar.checkinHint') }}</p>
+              </div>
+              <Toggle v-model="form.play_checkin_enabled" />
+            </div>
+            <div class="flex items-center justify-between px-6 py-4">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('nav.arena') }}</label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.userSidebar.arenaHint') }}</p>
+              </div>
+              <Toggle v-model="form.play_arena_enabled" />
+            </div>
+            <div class="flex items-center justify-between px-6 py-4">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('nav.blindbox') }}</label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.userSidebar.blindboxHint') }}</p>
+              </div>
+              <Toggle v-model="form.play_blindbox_enabled" />
+            </div>
+            <div class="flex items-center justify-between px-6 py-4">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('nav.quizQuest') }}</label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.userSidebar.quizHint') }}</p>
+              </div>
+              <Toggle v-model="form.play_quiz_enabled" />
+            </div>
+            <div class="flex items-center justify-between px-6 py-4">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('nav.agentTeam') }}</label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.userSidebar.agentTeamHint') }}</p>
+              </div>
+              <Toggle v-model="form.play_agent_team_enabled" />
+            </div>
+            <div class="flex items-center justify-between px-6 py-4">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('nav.affiliate') }}</label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.userSidebar.affiliateHint') }}</p>
+              </div>
+              <Toggle v-model="form.affiliate_enabled" />
+            </div>
           </div>
         </div>
-        <div class="card" data-testid="protocol-feature-switches">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-              协议功能
-              <NewFeatureBadge
-                :notice-id="NEW_FEATURE_NOTICES.protocolFeatureSwitches"
-                :user-id="authStore.user?.id"
-              />
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">关闭后立即停止使用对应协议，并隐藏账号编辑中的相关选项。</p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between gap-4">
-              <span class="font-medium text-gray-900 dark:text-white">Excel / BPS 协议</span>
-              <Toggle v-model="form.excel_bps_enabled" />
-            </div>
-            <div class="flex items-center justify-between gap-4">
-              <span class="font-medium text-gray-900 dark:text-white">Prism 浏览器桥</span>
-              <Toggle v-model="form.prism_browser_enabled" />
-            </div>
-          </div>
-        </div>
-        <div class="card" data-testid="request-capture-settings">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-request-capture" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.requestCapture.title') }}</h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.requestCapture.description') }}</p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between gap-4">
-              <label for="request-capture-enabled" class="input-label">{{ t('admin.requestCapture.enabled') }}</label>
-              <Toggle id="request-capture-enabled" v-model="form.request_capture_enabled" />
-            </div>
-            <div class="grid gap-5 md:grid-cols-2">
-              <label class="space-y-1"><span class="input-label">{{ t('admin.requestCapture.quota') }}</span><input v-model.number="form.request_capture_quota_mib" class="input" type="number" min="1" step="1" required /></label>
-              <label class="space-y-1"><span class="input-label">{{ t('admin.requestCapture.retention') }}</span><input v-model.number="form.request_capture_retention_days" class="input" type="number" min="1" max="30" step="1" required /></label>
-            </div>
-            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.requestCapture.limitsHint') }}</p>
-            <p class="text-xs text-amber-700 dark:text-amber-300">{{ t('admin.requestCapture.privacy') }}</p>
-          </div>
-        </div>
+
+
         <div class="card" data-testid="excel-bps-image-settings">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
             <h2 id="settings-section-features-excel-bps-images" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
@@ -7608,7 +7235,7 @@
                   <p class="text-xs text-gray-500 sm:col-span-2">{{ t('admin.settings.features.excelBpsImages.policyMarginsHint') }}</p>
                 </div>
               </div>
-              <h4 class="mt-6 input-label">{{ t('admin.settings.features.excelBpsImages.requestLimitsTitle') }}</h4>
+              <h4 class="input-label mt-6">{{ t('admin.settings.features.excelBpsImages.requestLimitsTitle') }}</h4>
               <div class="mt-5 grid gap-4 sm:grid-cols-4">
                 <div class="space-y-1">
                   <label for="excel-bps-image-body-limit" class="input-label">{{ t('admin.settings.features.excelBpsImages.bodyLimit') }}</label>
@@ -7635,7 +7262,7 @@
                 {{ t('admin.settings.features.excelBpsImages.nativeRetentionHint', { maxImages: form.excel_bps_image_max_images }) }}
               </p>
               <template v-if="form.excel_bps_image_mode === 'relay'">
-                <h4 class="mt-6 input-label">{{ t('admin.settings.features.excelBpsImages.imageLimitsTitle') }}</h4>
+                <h4 class="input-label mt-6">{{ t('admin.settings.features.excelBpsImages.imageLimitsTitle') }}</h4>
                 <div class="mt-3 grid gap-4 sm:grid-cols-3">
                   <div class="space-y-1">
                     <label for="excel-bps-image-max-image-mib" class="input-label">{{ t('admin.settings.features.excelBpsImages.maxImageMiB') }}</label>
@@ -7673,7 +7300,7 @@
 
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-channel-monitor" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.features.channelMonitor.title') }}
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -7707,25 +7334,51 @@
                 <label class="input-label">
                   {{ t('admin.settings.features.channelMonitor.mode') }}
                 </label>
-                <div class="mt-1.5 inline-flex w-full max-w-xl rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-dark-600 dark:bg-dark-900/40">
+                <!-- design-governance-allow: page-shell-ownership - this width constrains a local mode control, not the route frame. -->
+                <div class="mt-1.5 inline-flex w-full max-w-md rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-dark-600 dark:bg-dark-900/40">
                   <button
-                    v-for="mode in channelMonitorModes"
-                    :key="mode"
                     type="button"
                     class="inline-flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
                     :class="
-                      form.channel_monitor_mode === mode
+                      form.channel_monitor_mode === 'v2'
                         ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
                         : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
                     "
-                    :data-testid="`settings-monitor-mode-${mode}`"
-                    @click="form.channel_monitor_mode = mode"
+                    @click="form.channel_monitor_mode = 'v2'"
                   >
-                    {{ t(`admin.settings.features.channelMonitor.mode${mode.toUpperCase()}`) }}
+                    {{ t('admin.settings.features.channelMonitor.modeV2') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
+                    :class="
+                      form.channel_monitor_mode === 'v1'
+                        ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
+                        : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                    "
+                    @click="form.channel_monitor_mode = 'v1'"
+                  >
+                    {{ t('admin.settings.features.channelMonitor.modeV1') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
+                    :class="form.channel_monitor_mode === 'v3'
+                      ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
+                      : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'"
+                    @click="form.channel_monitor_mode = 'v3'"
+                  >
+                    {{ t('admin.settings.features.channelMonitor.modeV3') }}
                   </button>
                 </div>
                 <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t(`admin.settings.features.channelMonitor.mode${(form.channel_monitor_mode || 'v1').toUpperCase()}Hint`) }}
+                  {{
+                    form.channel_monitor_mode === 'v1'
+                      ? t('admin.settings.features.channelMonitor.modeV1Hint')
+                      : form.channel_monitor_mode === 'v2'
+                        ? t('admin.settings.features.channelMonitor.modeV2Hint')
+                        : t('admin.settings.features.channelMonitor.modeV3Hint')
+                  }}
                 </p>
                 <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
                   {{ t('admin.settings.features.channelMonitor.modeHint') }}
@@ -7791,7 +7444,32 @@
 
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-available-channels" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+              {{ t('admin.settings.features.play.publicModelsEnabled') }}
+            </h2>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {{ t('admin.settings.features.play.publicModelsEnabledHint') }}
+            </p>
+            <p class="mt-1.5 text-xs">
+              <router-link
+                to="/admin/model-plaza"
+                class="inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-400"
+              >
+                {{ t('nav.modelPlaza') }}
+                <span aria-hidden="true">→</span>
+              </router-link>
+            </p>
+          </div>
+          <div class="space-y-5 p-6">
+            <div class="flex items-center justify-between">
+              <Toggle v-model="form.public_models_enabled" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.features.availableChannels.title') }}
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -7799,7 +7477,7 @@
             </p>
             <p class="mt-1.5 text-xs">
               <router-link
-                to="/admin/channels/pricing"
+                to="/admin/model-plaza"
                 class="inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-400"
               >
                 {{ t('admin.settings.features.availableChannels.configureLink') }}
@@ -7822,28 +7500,9 @@
           </div>
         </div>
 
-        <!-- The Pelican showcase is configured with its group tests under Smart Ops. -->
-        <div class="card" data-testid="pelican-showcase-moved">
-          <div class="px-6 py-4">
-            <h2 id="settings-section-features-pelican-showcase" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.pelicanShowcase.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.pelicanShowcase.movedHint') }}
-              <router-link
-                to="/admin/pelican-tests"
-                class="ml-1 inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-400"
-              >
-                {{ t('admin.settings.features.pelicanShowcase.movedLink') }}
-                <span aria-hidden="true">→</span>
-              </router-link>
-            </p>
-          </div>
-        </div>
-
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-model-plaza" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.features.modelPlaza.title') }}
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -7875,17 +7534,6 @@
               <Toggle v-model="form.model_plaza_require_auth" />
             </div>
 
-            <ModelPlazaCurrencySettings v-if="form.model_plaza_enabled" v-model="form.model_plaza_currency" />
-            <div v-if="form.model_plaza_enabled">
-              <label for="plaza-exchange-rate" class="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                {{ t('admin.settings.features.modelPlaza.displayExchangeRate') }}
-                <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.modelPlazaCurrency" :user-id="authStore.user?.id" />
-              </label>
-              <p id="plaza-exchange-rate-help" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.modelPlaza.displayExchangeRateHint') }}</p>
-              <input id="plaza-exchange-rate" v-model.number="form.model_plaza_usd_to_cny_rate" type="number" min="0.000001" step="any" required
-                aria-describedby="plaza-exchange-rate-help" class="input mt-2 max-w-xs" />
-            </div>
-
             <div v-if="form.model_plaza_enabled">
               <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
                 {{ t('admin.settings.features.modelPlaza.priceDescription') }}
@@ -7904,37 +7552,7 @@
 
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-site-billing-mode" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.siteBillingMode.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.siteBillingMode.description') }}
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0">
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.siteBillingMode.label') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ siteBillingModeHint }}
-                </p>
-              </div>
-              <div class="w-full shrink-0 sm:w-56">
-                <Select
-                  :modelValue="siteBillingMode"
-                  :options="siteBillingModeOptions"
-                  @update:modelValue="siteBillingMode = $event as SiteBillingMode"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-plugin-management" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.features.pluginManagement.title') }}
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -8063,7 +7681,7 @@
 
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-risk-control" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.features.riskControl.title') }}
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -8128,30 +7746,13 @@
                 class="input"
               />
             </div>
-
-            <div
-              v-if="form.cyber_session_block_enabled"
-              class="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/60 dark:bg-amber-950/30"
-            >
-              <div class="flex items-center justify-between gap-4">
-                <div>
-                  <label class="text-sm font-medium text-amber-900 dark:text-amber-200">
-                    {{ t('admin.settings.features.riskControl.cyberSessionIdentityStrict') }}
-                  </label>
-                  <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">
-                    {{ t('admin.settings.features.riskControl.cyberSessionIdentityStrictHint') }}
-                  </p>
-                </div>
-                <Toggle v-model="form.cyber_session_identity_strict_enabled" />
-              </div>
-            </div>
           </div>
         </div>
 
         <!-- Affiliate (邀请返利) feature card -->
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-affiliate" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.features.affiliate.title') }}
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -8570,7 +8171,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-payment" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.payment.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -8723,8 +8324,8 @@
                           ) || 1
                       "
                       type="number"
-                      step="0.000001"
-                      min="0.000001"
+                      step="0.01"
+                      min="0.01"
                       class="input"
                     />
                     <p class="mt-0.5 text-xs text-gray-400">
@@ -8739,10 +8340,10 @@
                     >
                       {{
                         t("admin.settings.payment.balanceRechargePreview", {
-                          usd: formatBalanceRechargeMultiplier(
+                          usd: (
                             Number(form.payment_balance_recharge_multiplier) ||
-                              1,
-                          ),
+                            1
+                          ).toFixed(2),
                         })
                       }}
                     </p>
@@ -8782,7 +8383,6 @@
                     <div class="relative">
                       <input
                         :value="form.payment_recharge_fee_rate ?? ''"
-                        data-testid="payment-global-fee-rate"
                         @input="
                           form.payment_recharge_fee_rate = Math.min(
                             100,
@@ -8871,7 +8471,7 @@
                       <button
                         type="button"
                         :class="[
-                          'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+                          'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
                           form.payment_cancel_rate_limit_enabled
                             ? 'bg-primary-500'
                             : 'bg-gray-300 dark:bg-dark-600',
@@ -8961,7 +8561,7 @@
                       <button
                         type="button"
                         :class="[
-                          'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+                          'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
                           form.payment_alipay_force_qrcode
                             ? 'bg-primary-500'
                             : 'bg-gray-300 dark:bg-dark-600',
@@ -8993,7 +8593,7 @@
                       <button
                         type="button"
                         :class="[
-                          'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+                          'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
                           form.payment_alipay_mobile_precreate_deep_link
                             ? 'bg-primary-500'
                             : 'bg-gray-300 dark:bg-dark-600',
@@ -9024,30 +8624,20 @@
                     t("admin.settings.payment.enabledPaymentTypes")
                   }}</label>
                   <div class="mt-1.5 flex flex-wrap gap-2">
-                    <div
+                    <button
                       v-for="pt in allPaymentTypes"
                       :key="pt.value"
-                      class="inline-flex items-center gap-2"
+                      type="button"
+                      @click="togglePaymentType(pt.value)"
+                      :class="[
+                        'rounded-lg border px-3 py-1.5 text-sm font-medium transition-all',
+                        isPaymentTypeEnabled(pt.value)
+                          ? 'border-primary-500 bg-primary-500 text-white shadow-sm'
+                          : 'border-gray-300 bg-white text-gray-600 hover:border-gray-400 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300 dark:hover:border-dark-500',
+                      ]"
                     >
-                      <button
-                        type="button"
-                        :data-testid="pt.value === 'bepusdt' ? 'bepusdt-payment-type' : undefined"
-                        @click="togglePaymentType(pt.value)"
-                        :class="[
-                          'rounded-lg border px-3 py-1.5 text-sm font-medium transition-all',
-                          isPaymentTypeEnabled(pt.value)
-                            ? 'border-primary-500 bg-primary-500 text-white shadow-sm'
-                            : 'border-gray-300 bg-white text-gray-600 hover:border-gray-400 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300 dark:hover:border-dark-500',
-                        ]"
-                      >
-                        {{ pt.label }}
-                      </button>
-                      <NewFeatureBadge
-                        v-if="pt.value === 'bepusdt'"
-                        :notice-id="NEW_FEATURE_NOTICES.bepusdtPayment"
-                        :user-id="authStore.user?.id"
-                      />
-                    </div>
+                      {{ pt.label }}
+                    </button>
                   </div>
                   <p class="mt-2 text-xs text-gray-400 dark:text-gray-500">
                     {{ t("admin.settings.payment.enabledPaymentTypesHint") }}
@@ -9107,19 +8697,7 @@
             </div>
           </div>
 
-          <!-- 充值优惠阶梯（独立卡片，与服务商管理同级） -->
-          <RechargeBonusTierEditor
-            v-if="form.payment_enabled"
-            v-model="form.payment_recharge_bonus_tiers"
-            v-model:mode="form.payment_recharge_bonus_mode"
-            v-model:notice="form.payment_recharge_bonus_notice"
-          />
-
           <!-- Provider Management -->
-          <BEpusdtManager
-            v-if="form.payment_enabled && form.payment_enabled_types.includes('bepusdt')"
-            :user-id="authStore.user?.id"
-          />
           <PaymentProviderList
             v-if="form.payment_enabled"
             :providers="providers"
@@ -9129,7 +8707,6 @@
             :enabled-payment-types="form.payment_enabled_types"
             :all-payment-types="allPaymentTypes"
             :redirect-label="t('admin.settings.payment.easypayRedirect')"
-            :user-id="authStore.user?.id"
             @refresh="loadProviders"
             @create="openCreateProvider"
             @edit="openEditProvider"
@@ -9162,26 +8739,20 @@
             </div>
           </div>
 
-          <!-- Email provider settings - Only show when email verification is enabled -->
+          <!-- SMTP Settings - Only show when email verification is enabled -->
           <div v-if="form.email_verify_enabled" class="card">
             <div
               class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
               <div>
-                <h2 id="settings-section-smtp" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                   {{ t("admin.settings.smtp.title") }}
                 </h2>
-                <NewFeatureBadge
-                  :notice-id="NEW_FEATURE_NOTICES.resendEmailProvider"
-                  :user-id="authStore.user?.id"
-                  class="mt-2"
-                />
                 <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
                   {{ t("admin.settings.smtp.description") }}
                 </p>
               </div>
               <button
-                v-if="form.email_provider === 'smtp'"
                 type="button"
                 @click="testSmtpConnection"
                 :disabled="testingSmtp || loadFailed"
@@ -9213,49 +8784,10 @@
                     : t("admin.settings.smtp.testConnection")
                 }}
               </button>
-              <button
-                v-else
-                type="button"
-                @click="sendTestEmail"
-                :disabled="sendingTestEmail || loadFailed"
-                class="btn btn-secondary btn-sm"
-              >
-                {{ sendingTestEmail ? t("admin.settings.testEmail.sending") : t("admin.settings.testEmail.sendTestEmail") }}
-              </button>
             </div>
             <div class="space-y-6 p-6">
-              <div>
-                <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t("admin.settings.smtp.provider") }}
-                </label>
-                <select v-model="form.email_provider" class="input" data-testid="email-provider-select">
-                  <option value="smtp">SMTP</option>
-                  <option value="resend">Resend</option>
-                </select>
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ form.email_provider === 'resend' ? t("admin.settings.smtp.resendHint") : t("admin.settings.smtp.smtpHint") }}
-                </p>
-              </div>
-              <div v-if="form.email_provider === 'resend'">
-                <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t("admin.settings.smtp.resendAPIKey") }}
-                </label>
-                <input
-                  v-model="form.resend_api_key"
-                  type="password"
-                  class="input"
-                  autocomplete="new-password"
-                  autocapitalize="off"
-                  spellcheck="false"
-                  data-testid="resend-api-key"
-                  :placeholder="form.resend_api_key_configured ? t('admin.settings.smtp.resendKeyConfiguredPlaceholder') : t('admin.settings.smtp.resendKeyPlaceholder')"
-                />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ form.resend_api_key_configured ? t("admin.settings.smtp.resendKeyConfiguredHint") : t("admin.settings.smtp.resendKeyHint") }}
-                </p>
-              </div>
               <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div v-if="form.email_provider === 'smtp'">
+                <div>
                   <label
                     class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
@@ -9268,7 +8800,7 @@
                     :placeholder="t('admin.settings.smtp.hostPlaceholder')"
                   />
                 </div>
-                <div v-if="form.email_provider === 'smtp'">
+                <div>
                   <label
                     class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
@@ -9283,7 +8815,7 @@
                     :placeholder="t('admin.settings.smtp.portPlaceholder')"
                   />
                 </div>
-                <div v-if="form.email_provider === 'smtp'">
+                <div>
                   <label
                     class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
@@ -9296,7 +8828,7 @@
                     :placeholder="t('admin.settings.smtp.usernamePlaceholder')"
                   />
                 </div>
-                <div v-if="form.email_provider === 'smtp'">
+                <div>
                   <label
                     class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
@@ -9354,7 +8886,7 @@
               </div>
 
               <!-- Use TLS Toggle -->
-              <div v-if="form.email_provider === 'smtp'"
+              <div
                 class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
               >
                 <div>
@@ -9375,7 +8907,7 @@
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
-              <h2 id="settings-section-test-email" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.testEmail.title") }}
               </h2>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -9525,6 +9057,39 @@
                   {{ t("admin.settings.balanceNotify.rechargeUrlHint") }}
                 </p>
               </div>
+              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <label class="mb-0 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {{ t("admin.settings.balanceNotify.forecastEnabled") }}
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.balanceNotify.forecastEnabledHint") }}
+                    </p>
+                  </div>
+                  <Toggle v-model="form.balance_forecast_enabled" />
+                </div>
+                <div v-if="form.balance_forecast_enabled" class="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {{ t("admin.settings.balanceNotify.forecastThresholdHours") }}
+                    </label>
+                    <input v-model.number="form.balance_forecast_threshold_hours" type="number" min="1" max="168" step="1" class="input" />
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.balanceNotify.forecastThresholdHoursHint") }}
+                    </p>
+                  </div>
+                  <div>
+                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {{ t("admin.settings.balanceNotify.forecastMaxNotifications") }}
+                    </label>
+                    <input v-model.number="form.balance_forecast_max_notifications" type="number" min="1" max="10" step="1" class="input" />
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.balanceNotify.forecastMaxNotificationsHint") }}
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -9611,9 +9176,8 @@
           <BackupSettings />
         </div>
 
-        <!-- Save dock — sticky so long tabs never require scrolling to the end -->
-        <div v-show="activeTab !== 'backup'" class="settings-save-dock">
-          <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.settingsSaveDock" :user-id="authStore.user?.id" />
+        <!-- Save Button -->
+        <div v-show="activeTab !== 'backup' && activeTab !== 'modelBilling'" class="flex justify-end">
           <button
             type="submit"
             :disabled="saving || loadFailed"
@@ -9648,18 +9212,22 @@
         </div>
       </form>
 
+      <!-- Dedicated revisioned config has its own form and save operation. -->
+      <div v-if="modelBillingVisited" v-show="activeTab === 'modelBilling'" role="tabpanel" aria-labelledby="settings-tab-modelBilling">
+        <ModelBillingSettings />
+      </div>
+
       <!-- Provider dialogs placed outside the settings form to prevent form submission bubbling -->
       <PaymentProviderDialog
         ref="providerDialogRef"
         :show="showProviderDialog"
         :saving="providerSaving"
-        :editing="editingProvider"
         :global-fee-rate="savedPaymentFeeRate"
+        :editing="editingProvider"
         :all-key-options="providerKeyOptions"
         :enabled-key-options="enabledProviderKeyOptions"
         :all-payment-types="allPaymentTypes"
         :redirect-label="t('admin.settings.payment.easypayRedirect')"
-        :user-id="authStore.user?.id"
         @close="showProviderDialog = false"
         @save="handleSaveProvider"
       />
@@ -9688,17 +9256,11 @@
 </template>
 
 <script setup lang="ts">
-import ModelPlazaCurrencySettings from '@/components/settings/ModelPlazaCurrencySettings.vue'
-import { defaultPlazaCurrencySettings } from '@/utils/plazaCurrency'
-import EncryptedHistory409Settings from "@/components/settings/EncryptedHistory409Settings.vue";
 import EncryptedHistory400Settings from "@/components/settings/EncryptedHistory400Settings.vue";
-import { excelBPSImageLimits } from "@/utils/excelBPSImageLimits";
 import { ref, reactive, computed, onMounted, watch } from "vue";
-import { listPlatformIds } from "@/constants/platformCatalog";
 import { useI18n } from "vue-i18n";
-import { useSettingsNavigation } from "@/composables/useSettingsNavigation";
-import type { SettingsTab } from "@/utils/settingsSearch";
 import { adminAPI } from "@/api";
+import { useAuthStore } from "@/stores/auth";
 import {
   appendAuthSourceDefaultsToUpdateRequest,
   buildAuthSourceDefaultsState,
@@ -9730,47 +9292,34 @@ import type {
   LoginAgreementDocument,
   NotifyEmailEntry,
   Proxy,
+  SupportContactConfig,
+  SupportContactMethod,
+  SupportContactType,
 } from "@/types";
 import type { ProviderInstance } from "@/types/payment";
 import AppLayout from "@/components/layout/AppLayout.vue";
 import Icon from "@/components/icons/Icon.vue";
+import Input from "@/components/common/Input.vue";
+import Select from "@/components/common/Select.vue";
 import {
   SUPPORT_TICKET_CATEGORY_MAX,
   SUPPORT_TICKET_MAX_CATEGORIES,
   SUPPORT_TICKET_MAX_OPEN_LIMIT,
   SUPPORT_TICKET_NOTICE_MAX,
 } from "@/api/supportTickets";
-import Select, { type SelectOption } from "@/components/common/Select.vue";
-import {
-  SITE_BILLING_MODES,
-  SITE_BILLING_MODE_I18N_KEYS,
-  billingModeToSettings,
-  resolveSiteBillingMode,
-  type SiteBillingMode,
-} from "@/utils/siteBillingMode";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import PaymentProviderList from "@/components/payment/PaymentProviderList.vue";
 import PaymentProviderDialog from "@/components/payment/PaymentProviderDialog.vue";
-import BEpusdtManager from "@/components/payment/BEpusdtManager.vue";
 import GroupBadge from "@/components/common/GroupBadge.vue";
 import GroupOptionItem from "@/components/common/GroupOptionItem.vue";
-import RequestTimezoneSettings from "@/components/settings/RequestTimezoneSettings.vue";
-import AccountPerformanceSettings from "@/components/settings/AccountPerformanceSettings.vue";
 import Toggle from "@/components/common/Toggle.vue";
 import ProxySelector from "@/components/common/ProxySelector.vue";
 import ImageUpload from "@/components/common/ImageUpload.vue";
 import BackupSettings from "@/views/admin/BackupView.vue";
-import ServerlessSettings from "@/components/settings/ServerlessSettings.vue";
 import EmailTemplateEditor from "@/views/admin/settings/EmailTemplateEditor.vue";
-import RechargeBonusTierEditor from "@/components/admin/settings/RechargeBonusTierEditor.vue";
-import {
-  normalizeRechargeBonusMode,
-  normalizeRechargeBonusTiers,
-  sanitizeRechargeBonusTiersForSubmit,
-  type RechargeBonusMode,
-  type RechargeBonusTierDraft,
-} from "@/utils/rechargeBonus";
 import OpenAIFastPolicyUserSelector from "@/views/admin/settings/OpenAIFastPolicyUserSelector.vue";
+import AccountPerformanceSettings from "@/components/settings/AccountPerformanceSettings.vue";
+import ModelBillingSettings from "@/components/admin/ModelBillingSettings.vue";
 import { useClipboard } from "@/composables/useClipboard";
 import {
   useStepUp,
@@ -9781,16 +9330,11 @@ import {
 import AdminAccessKeysSettings from "@/components/admin/settings/AdminAccessKeysSettings.vue";
 import TotpStepUpDialog from "@/components/auth/TotpStepUpDialog.vue";
 import { affiliatesAPI, type AffiliateAdminEntry, type SimpleUser as AffiliateSimpleUser } from "@/api/admin/affiliates";
+import { excelBPSImageLimits } from "@/utils/excelBPSImageLimits";
 import { extractApiErrorMessage, extractI18nErrorMessage } from "@/utils/apiError";
-import { useAppStore, useAuthStore } from "@/stores";
-import { formatBalanceRechargeMultiplier } from "@/utils/rechargeBonus";
+import { useAppStore } from "@/stores";
 import { useAdminSettingsStore } from "@/stores/adminSettings";
-import SmartOpsSidebarSettings from "@/components/settings/SmartOpsSidebarSettings.vue";
-import ErrorRequestSettings from '@/components/settings/ErrorRequestSettings.vue';
-import NewFeatureBadge from "@/components/common/NewFeatureBadge.vue";
-import GroupSelector from "@/components/common/GroupSelector.vue";
-import { NEW_FEATURE_NOTICES } from "@/constants/newFeatureNotices";
-import { DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS } from "@/constants/smartOpsMenu";
+import { defaultSupportContactSubtitle, defaultSupportContactTitle, normalizeSupportContactConfig } from "@/utils/supportContact";
 import { normalizeVisibleMethod } from "@/components/payment/paymentFlow";
 import {
   isRegistrationEmailSuffixDomainValid,
@@ -9806,8 +9350,8 @@ import {
 } from "./codexFingerprintSignals";
 
 const { t, locale } = useI18n();
-const appStore = useAppStore();
 const authStore = useAuthStore();
+const appStore = useAppStore();
 // 关闭 step-up 开关是敏感操作：后端返回 STEP_UP_REQUIRED 时弹 TOTP 码重试
 const settingsStepUp = useStepUp();
 const adminSettingsStore = useAdminSettingsStore();
@@ -9829,9 +9373,22 @@ const paymentMethodsHref = computed(() =>
     : "https://github.com/Wei-Shaw/sub2api/blob/main/docs/PAYMENT.md#supported-payment-methods",
 );
 
-const loading = ref(true);
-const loadFailed = ref(false);
-const { activeTab, selectSettingsTab } = useSettingsNavigation(loading, loadFailed);
+type SettingsTab =
+  | "general"
+  | "agreement"
+  | "features"
+  | "security"
+  | "users"
+  | "gateway"
+  | "payment"
+  | "modelBilling"
+  | "email"
+  | "backup";
+const activeTab = ref<SettingsTab>("general");
+const modelBillingVisited = ref(false);
+watch(activeTab, (tab) => {
+  if (tab === "modelBilling") modelBillingVisited.value = true;
+});
 const settingsTabs = [
   { key: "general" as SettingsTab, icon: "home" as const },
   { key: "agreement" as SettingsTab, icon: "document" as const },
@@ -9840,6 +9397,7 @@ const settingsTabs = [
   { key: "users" as SettingsTab, icon: "user" as const },
   { key: "gateway" as SettingsTab, icon: "server" as const },
   { key: "payment" as SettingsTab, icon: "creditCard" as const },
+  { key: "modelBilling" as SettingsTab, icon: "calculator" as const },
   { key: "email" as SettingsTab, icon: "mail" as const },
   { key: "backup" as SettingsTab, icon: "database" as const },
 ];
@@ -9852,6 +9410,10 @@ const settingsTabKeyboardActions = {
   Home: "first",
   End: "last",
 } as const;
+
+function selectSettingsTab(tab: SettingsTab): void {
+  activeTab.value = tab;
+}
 
 function focusSettingsTab(tab: SettingsTab): void {
   window.requestAnimationFrame(() => {
@@ -9892,7 +9454,10 @@ function handleSettingsTabKeydown(event: KeyboardEvent, tab: SettingsTab): void 
 
 const { copyToClipboard } = useClipboard();
 
+const loading = ref(true);
+const loadFailed = ref(false);
 const saving = ref(false);
+const frontendUrlError = ref("");
 const testingSmtp = ref(false);
 const sendingTestEmail = ref(false);
 const smtpPasswordManuallyEdited = ref(false);
@@ -9909,7 +9474,7 @@ const adminApiKeyMasked = ref("");
 const adminApiKeyOperating = ref(false);
 const newAdminApiKey = ref("");
 const subscriptionGroups = ref<AdminGroup[]>([]);
-const openAIImageTimeoutGroups = ref<AdminGroup[]>([]);
+
 // Upstream billing probe state
 const upstreamBillingProbeLoading = ref(true);
 const upstreamBillingProbeSaving = ref(false);
@@ -9972,17 +9537,6 @@ const streamTimeoutForm = reactive({
   threshold_window_minutes: 10,
 });
 
-// OpenAI Response Header Timeout 状态
-const openAIResponseHeaderTimeoutLoading = ref(true);
-const openAIResponseHeaderTimeoutLoadFailed = ref(false);
-const openAIResponseHeaderTimeoutSaving = ref(false);
-const openAIResponseHeaderTimeoutForm = reactive({
-  enabled: false,
-  seconds: 20,
-  image_group_ids: [] as number[],
-  image_seconds: 180,
-});
-
 // Rectifier 状态
 const rectifierLoading = ref(true);
 const rectifierSaving = ref(false);
@@ -9990,7 +9544,7 @@ const rectifierForm = reactive({
   enabled: true,
   thinking_signature_enabled: true,
   thinking_budget_enabled: true,
-  apikey_signature_enabled: true,
+  apikey_signature_enabled: false,
   apikey_signature_patterns: [] as string[],
 });
 
@@ -10448,19 +10002,16 @@ interface DefaultSubscriptionGroupOption {
 
 type SettingsForm = Omit<
   SystemSettings,
-  | `openai_codex_ticket_${string}`
   | "wechat_connect_open_enabled"
   | "wechat_connect_mp_enabled"
   | "wechat_connect_mobile_enabled"
   | "openai_oauth_scheduling_rate_multiplier"
 > & {
   /** Form always binds a concrete boolean (SystemSettings marks this optional). */
-  api_key_multi_group_enabled: boolean;
   channel_monitor_hide_throughput: boolean;
   channel_monitor_show_quota: boolean;
   channel_monitor_hide_user_ranking: boolean;
   smtp_password: string;
-  resend_api_key: string;
   turnstile_secret_key: string;
   tencent_captcha_app_secret_key: string;
   tencent_captcha_cloud_secret_id: string;
@@ -10495,44 +10046,37 @@ type SettingsForm = Omit<
   openai_advanced_scheduler_weight_upstream_cost: string;
   openai_advanced_scheduler_weight_previous_response: string;
   openai_advanced_scheduler_weight_session_sticky: string;
-  // 充值赠送阶梯编辑态：允许留空的行，提交时清洗为 RechargeBonusTier[]
-  payment_recharge_bonus_tiers: RechargeBonusTierDraft[];
-  payment_recharge_bonus_mode: RechargeBonusMode;
-  payment_recharge_bonus_notice: string;
-  // 系统全局平台限额 map；form 内始终归一化为全部平台对象（模板非空绑定依赖此不变量）
+  // 系统全局平台限额 map；form 内始终归一化为全 5 平台对象（模板非空绑定依赖此不变量）
   default_platform_quotas: DefaultPlatformQuotasMap;
   account_scheduling_thresholds: ReturnType<typeof normalizeAccountSchedulingThresholdsMap>;
-  prism_browser_api_key: string;
 };
 
 const schedulingThresholdPlatforms = SCHEDULING_THRESHOLD_PLATFORMS;
 
-// The stored monitor mode; the save payload omits an unchanged mode so a switch
-// made on the monitor page is not overwritten by this page's older copy.
-let loadedChannelMonitorMode: 'v1' | 'v2' | 'v3' = 'v1'
-const channelMonitorModes = ['v1', 'v2', 'v3'] as const
-// 平台限额表格的行：平台清单顺序中、已在归一化 map 里的平台（清单晚于设置加载时
-// 不渲染尚未归一化的平台，保持模板非空绑定）。
-function platformQuotaRows(map: DefaultPlatformQuotasMap | undefined): string[] {
-  return listPlatformIds().filter((platform) => !!map?.[platform]);
+function defaultSupportContactConfig(): SupportContactConfig {
+  return {
+    title: defaultSupportContactTitle,
+    subtitle: defaultSupportContactSubtitle,
+    contacts: [],
+  };
 }
 
 const form = reactive<SettingsForm>({
-  excel_bps_enabled: true,
-  prism_browser_enabled: false,
-  prism_browser_base_url: "http://127.0.0.1:8319/v1",
-  prism_browser_api_key_configured: false,
-  prism_browser_api_key: "",
   registration_enabled: true,
-  login_rate_limit_enabled: true,
-  registration_ip_limit_enabled: true,
   email_verify_enabled: false,
   registration_email_suffix_whitelist: [],
-  registration_email_alias_block_enabled: true,
   registration_email_domain_quota_enabled: false,
+  registration_ip_limit_enabled: true,
+  registration_email_alias_block_enabled: true,
+  login_rate_limit_enabled: true,
+  subscription_enabled: true,
   promo_code_enabled: true,
   invitation_code_enabled: false,
   password_reset_enabled: false,
+  grok_default_text_model: "grok-4.1-mini",
+  grok_cross_client_model_map_enabled: false,
+  grok_default_base_url_mode: "official",
+  account_scheduling_thresholds: normalizeAccountSchedulingThresholdsMap(),
   totp_enabled: false,
   totp_encryption_key_configured: false,
   passkey_enabled: false,
@@ -10548,7 +10092,6 @@ const form = reactive<SettingsForm>({
   login_agreement_documents: defaultLoginAgreementDocuments(),
   default_balance: 0,
   default_platform_quotas: normalizePlatformQuotasMap() as DefaultPlatformQuotasMap,
-  account_scheduling_thresholds: normalizeAccountSchedulingThresholdsMap(),
   affiliate_rebate_rate: 20,
   affiliate_rebate_freeze_hours: 0,
   affiliate_rebate_duration_days: 0,
@@ -10564,6 +10107,7 @@ const form = reactive<SettingsForm>({
   api_base_url: "",
   contact_info: "",
   doc_url: "",
+  support_contact: defaultSupportContactConfig(),
   home_content: "",
   compact_home_enabled: false,
   backend_mode_enabled: false,
@@ -10573,7 +10117,6 @@ const form = reactive<SettingsForm>({
   cyber_policy_user_allowlist: "",
   cyber_session_block_enabled: false,
   cyber_session_block_ttl_seconds: 3600,
-  cyber_session_identity_strict_enabled: false,
   payment_min_amount: 1,
   payment_max_amount: 10000,
   payment_daily_limit: 50000,
@@ -10583,9 +10126,6 @@ const form = reactive<SettingsForm>({
   payment_balance_recharge_multiplier: 1,
   payment_subscription_usd_to_cny_rate: 0,
   payment_recharge_fee_rate: 0,
-  payment_recharge_bonus_tiers: [],
-  payment_recharge_bonus_mode: "bonus",
-  payment_recharge_bonus_notice: "",
   payment_enabled_types: [],
   payment_help_image_url: "",
   payment_help_text: "",
@@ -10604,13 +10144,10 @@ const form = reactive<SettingsForm>({
   custom_menu_items: [] as Array<{
     id: string;
     label: string;
-    label_zh?: string;
-    label_en?: string;
     icon_svg: string;
     url: string;
     visibility: "user" | "admin";
     sort_order: number;
-    hide_open_button?: boolean;
   }>,
   custom_endpoints: [] as Array<{
     name: string;
@@ -10619,9 +10156,6 @@ const form = reactive<SettingsForm>({
   }>,
   frontend_url: "",
   smtp_host: "",
-  email_provider: "smtp",
-  resend_api_key: "",
-  resend_api_key_configured: false,
   smtp_port: 587,
   smtp_username: "",
   smtp_password: "",
@@ -10634,6 +10168,7 @@ const form = reactive<SettingsForm>({
   turnstile_site_key: "",
   turnstile_secret_key: "",
   turnstile_secret_key_configured: false,
+  // Tencent Captcha
   tencent_captcha_enabled: false,
   tencent_captcha_app_id: "",
   tencent_captcha_app_secret_key: "",
@@ -10643,6 +10178,7 @@ const form = reactive<SettingsForm>({
   tencent_captcha_cloud_secret_key: "",
   tencent_captcha_cloud_secret_key_configured: false,
   tencent_captcha_region: "cn",
+  // Aliyun Captcha
   aliyun_captcha_enabled: false,
   aliyun_captcha_access_key_id: "",
   aliyun_captcha_access_key_secret: "",
@@ -10739,10 +10275,6 @@ const form = reactive<SettingsForm>({
   fallback_model_openai: "gpt-4o",
   fallback_model_gemini: "gemini-2.5-pro",
   fallback_model_antigravity: "gemini-2.5-pro",
-  grok_default_text_model: "grok-4.5",
-  grok_cross_client_model_map_enabled: false,
-  grok_default_base_url_mode: "cli",
-  grok_video_source_url_enabled: false,
   openai_409_omit_encrypted_history_enabled: false,
   openai_400_omit_encrypted_history_enabled: false,
   // Identity patch (Claude -> Gemini)
@@ -10788,11 +10320,9 @@ const form = reactive<SettingsForm>({
   antigravity_user_agent_version: "",
   openai_codex_user_agent: "",
   openai_codex_client_version: "",
-  // 只读展示：自动同步任务写入的官方最新稳定版，不参与提交（提交载荷按字段显式构造）
   openai_codex_client_version_synced: "",
   openai_codex_version_auto_sync_enabled: true,
-  openai_request_timezone_enabled: true,
-  openai_request_timezone_auto: true,
+  openai_request_timezone_enabled: false,
   claude_code_client_version: "",
   // 只读展示：自动同步任务写入的官方最新稳定版，不参与提交（提交载荷按字段显式构造）
   claude_code_client_version_synced: "",
@@ -10808,6 +10338,9 @@ const form = reactive<SettingsForm>({
   balance_low_notify_enabled: false,
   balance_low_notify_threshold: 0,
   balance_low_notify_recharge_url: "",
+  balance_forecast_enabled: false,
+  balance_forecast_threshold_hours: 12,
+  balance_forecast_max_notifications: 3,
   subscription_expiry_notify_enabled: true,
   account_quota_notify_enabled: false,
   account_quota_notify_emails: [] as NotifyEmailEntry[],
@@ -10820,15 +10353,19 @@ const form = reactive<SettingsForm>({
   channel_monitor_hide_user_ranking: false,
   // Available Channels feature switch
   available_channels_enabled: false,
-  // Subscription feature switch (user sidebar "My Subscriptions" entry)
-  subscription_enabled: true,
-  api_key_multi_group_enabled: true,
   // Model Plaza feature switches + description
   model_plaza_enabled: false,
   model_plaza_require_auth: false,
   model_plaza_description: '',
-  model_plaza_usd_to_cny_rate: 7,
-  model_plaza_currency: defaultPlazaCurrencySettings(),
+  public_models_enabled: true,
+  // User sidebar — Play growth features
+  image_studio_enabled: false,
+  nextchat_enabled: false,
+  play_checkin_enabled: false,
+  play_arena_enabled: false,
+  play_blindbox_enabled: false,
+  play_quiz_enabled: false,
+  play_agent_team_enabled: false,
   // Plugin management menu visibility; plugin runtime is unaffected.
   plugin_management_enabled: false,
   // Support tickets (网站工单) switch + form config
@@ -10837,17 +10374,9 @@ const form = reactive<SettingsForm>({
   // Affiliate (邀请返利) feature switch
   affiliate_enabled: false,
   // Allow user view error requests
-  error_requests_balance_mode: 'hide' as 'hide' | 'collapse',
   allow_user_view_error_requests: false,
-  // 使用详情中长上下文计费 x2 徽标展示（默认开启）
-  usage_show_long_context_badge: true,
   usage_show_cache_rate: true,
   usage_show_cache_rate_to_users: false,
-  usage_show_upstream_response_model_to_users: false,
-  smart_ops_hidden_menu_items: [...DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS],
-  request_capture_enabled: false,
-  request_capture_quota_mib: 1024,
-  request_capture_retention_days: 7,
   excel_bps_image_mode: 'native' as 'relay' | 'native',
   excel_bps_image_relay_enabled: true,
   excel_bps_image_base_url: '',
@@ -10863,10 +10392,9 @@ const form = reactive<SettingsForm>({
   excel_bps_image_storage_mib: 1024,
   excel_bps_image_storage_entries: 512,
   excel_bps_image_ttl_minutes: 30,
+  usage_show_long_context_badge: true,
 });
 
-// 人机验证 UI 状态：单卡片「总开关 + 服务商单选」，落库仍是三个独立
-// enabled 键（与上游一致），由下面的映射保证同一时间至多一家启用。
 type CaptchaProviderSelection = "turnstile" | "tencent" | "aliyun";
 
 const captchaProviderSelection = ref<CaptchaProviderSelection>("turnstile");
@@ -10904,8 +10432,6 @@ function selectCaptchaProvider(provider: CaptchaProviderSelection): void {
   applyCaptchaSelection(provider);
 }
 
-// 天御中国站与国际站是两套独立账号体系，控制台与文档入口不通用，
-// 按当前选择的站点给出对应链接，避免管理员在错误的控制台里找不到 CaptchaAppId。
 const tencentCaptchaLinks = computed(() =>
   form.tencent_captcha_region === "intl"
     ? {
@@ -10928,6 +10454,174 @@ function syncCaptchaProviderSelection(): void {
   } else if (form.turnstile_enabled) {
     captchaProviderSelection.value = "turnstile";
   }
+}
+
+const supportContactTypeOptions = computed(() => [
+  { value: "wechat", label: localText("微信", "WeChat") },
+  { value: "qq", label: "QQ" },
+  { value: "telegram", label: "Telegram" },
+  { value: "email", label: localText("邮箱", "Email") },
+  { value: "docs", label: localText("文档", "Docs") },
+  { value: "custom", label: localText("自定义", "Custom") },
+]);
+
+const supportContactMethods = computed(() => ensureSupportContactConfig().contacts);
+const primarySupportContactCount = computed(() =>
+  supportContactMethods.value.filter((contact) => contact.primary).length,
+);
+
+function ensureSupportContactConfig(): SupportContactConfig {
+  if (!form.support_contact) {
+    form.support_contact = defaultSupportContactConfig();
+  }
+  if (!Array.isArray(form.support_contact.contacts)) {
+    form.support_contact.contacts = [];
+  }
+  if (!form.support_contact.title) {
+    form.support_contact.title = defaultSupportContactTitle;
+  }
+  if (!form.support_contact.subtitle) {
+    form.support_contact.subtitle = defaultSupportContactSubtitle;
+  }
+  return form.support_contact;
+}
+
+function defaultSupportContactLabel(type: string): string {
+  switch (type) {
+    case "wechat":
+      return localText("微信客服", "WeChat Support");
+    case "qq":
+      return localText("QQ 客服", "QQ Support");
+    case "telegram":
+      return "Telegram";
+    case "email":
+      return localText("邮箱", "Email");
+    case "docs":
+      return localText("文档", "Docs");
+    default:
+      return localText("客服", "Support");
+  }
+}
+
+function defaultSupportContactDescription(type: string): string {
+  switch (type) {
+    case "wechat":
+      return localText("推荐优先添加微信", "Recommended first contact");
+    case "qq":
+      return localText("适合快速复制 QQ 号添加", "Copy QQ number to add support");
+    case "telegram":
+      return localText("可填写 @username 或完整链接", "Use @username or a full link");
+    case "email":
+      return localText("适合账单、工单等异步问题", "For billing or async support");
+    case "docs":
+      return localText("常见问题和接入文档", "Guides and documentation");
+    default:
+      return "";
+  }
+}
+
+function createSupportContact(type: SupportContactType | string = "wechat"): SupportContactMethod {
+  const normalizedType = (type || "custom") as SupportContactType;
+  const sortOrder = ensureSupportContactConfig().contacts.length + 1;
+  return {
+    id: `${normalizedType}-${Date.now()}-${sortOrder}`,
+    type: normalizedType,
+    label: defaultSupportContactLabel(normalizedType),
+    value: "",
+    copy_value: "",
+    url: normalizedType === "docs" ? form.doc_url || "" : "",
+    qr_image: "",
+    description: defaultSupportContactDescription(normalizedType),
+    primary: ["wechat", "qq"].includes(normalizedType) && primarySupportContactCount.value < 2,
+    enabled: true,
+    sort_order: sortOrder,
+  };
+}
+
+function addSupportContact(type: SupportContactType | string = "wechat"): void {
+  const config = ensureSupportContactConfig();
+  if (config.contacts.length >= 20) {
+    appStore.showError(localText("最多只能配置 20 个客服联系方式。", "You can configure at most 20 support contacts."));
+    return;
+  }
+  config.contacts.push(createSupportContact(type));
+  syncSupportContactSortOrder();
+}
+
+function removeSupportContact(index: number): void {
+  ensureSupportContactConfig().contacts.splice(index, 1);
+  syncSupportContactSortOrder();
+}
+
+function moveSupportContact(index: number, direction: -1 | 1): void {
+  const contacts = ensureSupportContactConfig().contacts;
+  const targetIndex = index + direction;
+  if (targetIndex < 0 || targetIndex >= contacts.length) return;
+  const current = contacts[index];
+  contacts[index] = contacts[targetIndex];
+  contacts[targetIndex] = current;
+  syncSupportContactSortOrder();
+}
+
+function applySupportContactTypeDefaults(contact: SupportContactMethod): void {
+  contact.type = (contact.type || "custom") as SupportContactType;
+  if (!contact.label.trim()) {
+    contact.label = defaultSupportContactLabel(contact.type);
+  }
+  if (!contact.description.trim()) {
+    contact.description = defaultSupportContactDescription(contact.type);
+  }
+  if (contact.type === "docs" && !contact.url.trim() && form.doc_url.trim()) {
+    contact.url = form.doc_url.trim();
+  }
+}
+
+function syncSupportContactSortOrder(): void {
+  ensureSupportContactConfig().contacts.forEach((contact, index) => {
+    contact.sort_order = index + 1;
+  });
+}
+
+function normalizeAdminSupportContactConfig(
+  config?: SupportContactConfig | null,
+  legacyContactInfo = "",
+  legacyDocUrl = "",
+): SupportContactConfig {
+  const normalized = normalizeSupportContactConfig(config, legacyContactInfo, legacyDocUrl);
+  normalized.contacts = normalized.contacts.map((contact, index) => ({
+    ...contact,
+    enabled: contact.enabled !== false,
+    sort_order: index + 1,
+  }));
+  return normalized;
+}
+
+function normalizeSupportContactForSubmit(): SupportContactConfig {
+  const config = ensureSupportContactConfig();
+  const contacts = config.contacts
+    .map((contact, index) => ({
+      ...contact,
+      id: contact.id.trim() || `${contact.type || "custom"}-${index + 1}`,
+      type: (contact.type || "custom").trim().toLowerCase(),
+      label: contact.label.trim() || defaultSupportContactLabel(contact.type),
+      value: contact.value.trim(),
+      copy_value: contact.copy_value.trim(),
+      url: contact.url.trim(),
+      qr_image: contact.qr_image.trim(),
+      description: contact.description.trim(),
+      primary: Boolean(contact.primary),
+      enabled: contact.enabled !== false,
+      sort_order: index + 1,
+    }))
+    .filter((contact) =>
+      contact.value || contact.copy_value || contact.url || contact.qr_image,
+    );
+
+  return {
+    title: config.title.trim() || defaultSupportContactTitle,
+    subtitle: config.subtitle.trim() || defaultSupportContactSubtitle,
+    contacts,
+  };
 }
 
 type OpenAIAdvancedSchedulerOverrideKey =
@@ -11639,8 +11333,6 @@ function addMenuItem() {
   form.custom_menu_items.push({
     id: "",
     label: "",
-    label_zh: "",
-    label_en: "",
     icon_svg: "",
     url: "",
     visibility: "user",
@@ -11841,23 +11533,28 @@ const claudeSyncedVersionLabel = computed(() => {
 async function loadSettings() {
   loading.value = true;
   loadFailed.value = false;
+  frontendUrlError.value = "";
   try {
     const settings = await adminAPI.settings.getSettings();
-    savedPaymentFeeRate.value = settings.payment_recharge_fee_rate ?? 0;
+    savedPaymentFeeRate.value = Number(settings.payment_recharge_fee_rate) || 0;
     settings.payment_load_balance_strategy =
       settings.payment_load_balance_strategy || "round-robin";
     // Only assign non-null values from backend (null means unconfigured, keep defaults)
     for (const [key, value] of Object.entries(settings)) {
-      if (!key.startsWith("openai_codex_ticket_") && value !== null && value !== undefined) {
+      if (value !== null && value !== undefined) {
         (form as Record<string, unknown>)[key] = value;
       }
     }
-    form.smart_ops_hidden_menu_items = [...(settings.smart_ops_hidden_menu_items ?? DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS)];
     // For this optional override, null explicitly selects per-account rates.
     if (settings.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }
     syncCaptchaProviderSelection();
+    form.support_contact = normalizeAdminSupportContactConfig(
+      settings.support_contact,
+      settings.contact_info || "",
+      settings.doc_url || "",
+    );
     if (!form.claude_oauth_system_prompt_blocks?.trim()) {
       form.claude_oauth_system_prompt_blocks =
         defaultClaudeOAuthSystemPromptBlocks;
@@ -11878,11 +11575,9 @@ async function loadSettings() {
       : defaultFingerprintSignalRows();
     form.login_agreement_mode =
       settings.login_agreement_mode === "checkbox" ? "checkbox" : "modal";
-    form.channel_monitor_mode =
-      settings.channel_monitor_mode === "v2" || settings.channel_monitor_mode === "v3"
-        ? settings.channel_monitor_mode
-        : "v1";
-    loadedChannelMonitorMode = form.channel_monitor_mode;
+    form.channel_monitor_mode = settings.channel_monitor_mode === 'v2' || settings.channel_monitor_mode === 'v3'
+      ? settings.channel_monitor_mode
+      : 'v1';
     form.channel_monitor_hide_throughput = Boolean(
       settings.channel_monitor_hide_throughput
     );
@@ -11892,12 +11587,6 @@ async function loadSettings() {
     form.channel_monitor_hide_user_ranking = Boolean(
       settings.channel_monitor_hide_user_ranking
     );
-    form.api_key_multi_group_enabled = settings.api_key_multi_group_enabled !== false;
-    form.excel_bps_enabled = settings.excel_bps_enabled !== false;
-    form.prism_browser_enabled = Boolean(settings.prism_browser_enabled);
-    form.prism_browser_base_url = settings.prism_browser_base_url || "http://127.0.0.1:8319/v1";
-    form.prism_browser_api_key_configured = Boolean(settings.prism_browser_api_key_configured);
-    form.prism_browser_api_key = "";
     form.login_agreement_updated_at =
       settings.login_agreement_updated_at || "2026-03-31";
     form.login_agreement_documents =
@@ -11910,13 +11599,6 @@ async function loadSettings() {
           }))
         : defaultLoginAgreementDocuments();
     Object.assign(authSourceDefaults, buildAuthSourceDefaultsState(settings));
-    form.payment_recharge_bonus_tiers = normalizeRechargeBonusTiers(
-      settings.payment_recharge_bonus_tiers,
-    );
-    form.payment_recharge_bonus_mode = normalizeRechargeBonusMode(
-      settings.payment_recharge_bonus_mode,
-    );
-    form.payment_recharge_bonus_notice = settings.payment_recharge_bonus_notice || "";
     form.default_platform_quotas = normalizePlatformQuotasMap(settings.default_platform_quotas);
     form.account_scheduling_thresholds = normalizeAccountSchedulingThresholdsMap(
       settings.account_scheduling_thresholds,
@@ -11940,7 +11622,6 @@ async function loadSettings() {
     );
     registrationEmailSuffixWhitelistDraft.value = "";
     form.smtp_password = "";
-    form.resend_api_key = "";
     smtpPasswordManuallyEdited.value = false;
     form.turnstile_secret_key = "";
     form.tencent_captcha_app_secret_key = "";
@@ -12106,23 +11787,37 @@ function findDuplicateDefaultSubscription(
   });
 }
 
-// 站点类型：由 subscription_enabled 与 payment_balance_disabled 两个开关派生的单选，
-// 保存时同时写回两者，避免出现「既无充值也无订阅」的组合。
-const siteBillingModeOptions = computed<SelectOption[]>(() =>
-  SITE_BILLING_MODES.map((mode) => ({
-    value: mode,
-    label: t(`admin.settings.features.siteBillingMode.options.${SITE_BILLING_MODE_I18N_KEYS[mode]}`),
-  })),
-);
-const siteBillingMode = computed<SiteBillingMode>({
-  get: () => resolveSiteBillingMode(form),
-  set: (mode) => {
-    Object.assign(form, billingModeToSettings(mode));
-  },
-});
-const siteBillingModeHint = computed(() =>
-  t(`admin.settings.features.siteBillingMode.hints.${SITE_BILLING_MODE_I18N_KEYS[siteBillingMode.value]}`),
-);
+function clearFrontendUrlError(): void {
+  frontendUrlError.value = "";
+}
+
+function normalizeFrontendUrlForSave(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return "";
+
+  try {
+    const parsed = new URL(value);
+    const authority = value
+      .slice(value.indexOf("://") + 3)
+      .split(/[/?#]/, 1)[0];
+    const isAbsoluteHTTPURL = /^https?:\/\//i.test(value);
+
+    if (
+      !isAbsoluteHTTPURL ||
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.hostname ||
+      value.includes("?") ||
+      value.includes("#") ||
+      authority.includes("@")
+    ) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  return value;
+}
 
 async function saveSettings() {
   saving.value = true;
@@ -12285,7 +11980,21 @@ async function saveSettings() {
       );
       return;
     }
-    // Validate URL fields — novalidate disables browser-native checks, so we validate here
+    // The form opts out of native validation to retain a consistent Settings save flow.
+    // frontend_url is an audited canonical origin for email links, so it must never
+    // be silently cleared like the optional documentation URL.
+    const normalizedFrontendUrl = normalizeFrontendUrlForSave(form.frontend_url);
+    if (normalizedFrontendUrl === null) {
+      frontendUrlError.value = t(
+        "admin.settings.registration.frontendUrlInvalid",
+      );
+      appStore.showError(frontendUrlError.value);
+      return;
+    }
+    form.frontend_url = normalizedFrontendUrl;
+    clearFrontendUrlError();
+
+    // doc_url remains an optional best-effort URL field with its existing clear-on-invalid behavior.
     const isValidHttpUrl = (url: string): boolean => {
       if (!url) return true;
       try {
@@ -12295,9 +12004,18 @@ async function saveSettings() {
         return false;
       }
     };
-    // Optional URL fields: auto-clear invalid values so they don't cause backend 400 errors
-    if (!isValidHttpUrl(form.frontend_url)) form.frontend_url = "";
     if (!isValidHttpUrl(form.doc_url)) form.doc_url = "";
+    const supportContactPayload = normalizeSupportContactForSubmit();
+    if (supportContactPayload.contacts.filter((contact) => contact.primary).length > 2) {
+      appStore.showError(
+        localText(
+          "主推客服最多只能选择 2 个，请取消多余的主推项后再保存。",
+          "At most 2 support contacts can be primary. Disable the extra primary contacts before saving.",
+        ),
+      );
+      return;
+    }
+    form.support_contact = supportContactPayload;
     syncWeChatConnectMode();
     const wechatStoredMode = deriveWeChatConnectStoredMode(
       form.wechat_connect_open_enabled,
@@ -12323,21 +12041,17 @@ async function saveSettings() {
     }
 
     const payload: UpdateSettingsRequest = {
-      prism_browser_enabled: form.prism_browser_enabled,
-      excel_bps_enabled: form.excel_bps_enabled,
-      prism_browser_base_url: form.prism_browser_base_url,
-      ...(form.prism_browser_api_key ? { prism_browser_api_key: form.prism_browser_api_key } : {}),
       registration_enabled: form.registration_enabled,
-      login_rate_limit_enabled: form.login_rate_limit_enabled,
-      registration_ip_limit_enabled: form.registration_ip_limit_enabled,
       email_verify_enabled: form.email_verify_enabled,
       registration_email_suffix_whitelist:
         registrationEmailSuffixWhitelistTags.value.map((suffix) =>
           suffix.startsWith("*.") ? suffix : `@${suffix}`,
         ),
-      registration_email_alias_block_enabled: form.registration_email_alias_block_enabled,
       registration_email_domain_quota_enabled:
         form.registration_email_domain_quota_enabled,
+      registration_ip_limit_enabled: form.registration_ip_limit_enabled,
+      registration_email_alias_block_enabled: form.registration_email_alias_block_enabled,
+      login_rate_limit_enabled: form.login_rate_limit_enabled,
       promo_code_enabled: form.promo_code_enabled,
       invitation_code_enabled: form.invitation_code_enabled,
       password_reset_enabled: form.password_reset_enabled,
@@ -12373,24 +12087,20 @@ async function saveSettings() {
       api_base_url: form.api_base_url,
       contact_info: form.contact_info,
       doc_url: form.doc_url,
+      support_contact: supportContactPayload,
       home_content: form.home_content,
       compact_home_enabled: form.compact_home_enabled,
       backend_mode_enabled: form.backend_mode_enabled,
       hide_ccs_import_button: form.hide_ccs_import_button,
       table_default_page_size: form.table_default_page_size,
       table_page_size_options: form.table_page_size_options,
-      custom_menu_items: form.custom_menu_items.map((item) => ({
-        ...item,
-        label: item.label.trim() || item.label_zh?.trim() || item.label_en?.trim() || "",
-      })),
+      custom_menu_items: form.custom_menu_items,
       custom_endpoints: form.custom_endpoints,
       frontend_url: form.frontend_url,
       smtp_host: form.smtp_host,
       smtp_port: form.smtp_port,
       smtp_username: form.smtp_username,
       smtp_password: form.smtp_password || undefined,
-      email_provider: form.email_provider,
-      resend_api_key: form.resend_api_key || undefined,
       smtp_from_email: form.smtp_from_email,
       smtp_from_name: form.smtp_from_name,
       smtp_use_tls: form.smtp_use_tls,
@@ -12512,7 +12222,6 @@ async function saveSettings() {
       grok_cross_client_model_map_enabled:
         form.grok_cross_client_model_map_enabled,
       grok_default_base_url_mode: form.grok_default_base_url_mode,
-      grok_video_source_url_enabled: form.grok_video_source_url_enabled,
       openai_409_omit_encrypted_history_enabled: form.openai_409_omit_encrypted_history_enabled,
       openai_400_omit_encrypted_history_enabled: form.openai_400_omit_encrypted_history_enabled,
       enable_identity_patch: form.enable_identity_patch,
@@ -12545,7 +12254,6 @@ async function saveSettings() {
       openai_codex_version_auto_sync_enabled:
         form.openai_codex_version_auto_sync_enabled,
       openai_request_timezone_enabled: form.openai_request_timezone_enabled,
-      openai_request_timezone_auto: form.openai_request_timezone_auto,
       claude_code_client_version: form.claude_code_client_version?.trim() || "",
       claude_code_version_auto_sync_enabled:
         form.claude_code_version_auto_sync_enabled,
@@ -12569,8 +12277,6 @@ async function saveSettings() {
       cyber_session_block_enabled: form.cyber_session_block_enabled,
       cyber_session_block_ttl_seconds:
         Number(form.cyber_session_block_ttl_seconds) || 3600,
-      cyber_session_identity_strict_enabled:
-        form.cyber_session_identity_strict_enabled,
       payment_min_amount: Number(form.payment_min_amount) || 0,
       payment_max_amount: Number(form.payment_max_amount) || 0,
       payment_daily_limit: Number(form.payment_daily_limit) || 0,
@@ -12583,11 +12289,6 @@ async function saveSettings() {
       payment_subscription_usd_to_cny_rate:
         Number(form.payment_subscription_usd_to_cny_rate) || 0,
       payment_recharge_fee_rate: Number(form.payment_recharge_fee_rate) || 0,
-      payment_recharge_bonus_tiers: sanitizeRechargeBonusTiersForSubmit(
-        form.payment_recharge_bonus_tiers,
-      ),
-      payment_recharge_bonus_mode: form.payment_recharge_bonus_mode,
-      payment_recharge_bonus_notice: form.payment_recharge_bonus_notice,
       payment_enabled_types: form.payment_enabled_types,
       payment_load_balance_strategy: form.payment_load_balance_strategy,
       payment_product_name_prefix: form.payment_product_name_prefix,
@@ -12642,6 +12343,15 @@ async function saveSettings() {
         Number(form.balance_low_notify_threshold) || 0,
       balance_low_notify_recharge_url: (form.balance_low_notify_recharge_url =
         form.balance_low_notify_recharge_url || currentOrigin),
+      balance_forecast_enabled: form.balance_forecast_enabled,
+      balance_forecast_threshold_hours: Math.min(
+        168,
+        Math.max(1, Math.floor(Number(form.balance_forecast_threshold_hours) || 12)),
+      ),
+      balance_forecast_max_notifications: Math.min(
+        10,
+        Math.max(1, Math.floor(Number(form.balance_forecast_max_notifications) || 3)),
+      ),
       subscription_expiry_notify_enabled:
         form.subscription_expiry_notify_enabled,
       account_quota_notify_enabled: form.account_quota_notify_enabled,
@@ -12650,9 +12360,7 @@ async function saveSettings() {
       ).filter((e) => e.email.trim() !== ""),
       // Channel Monitor feature switch
       channel_monitor_enabled: form.channel_monitor_enabled,
-      // Sent only when changed here: the monitor page can switch the mode on its own.
-      channel_monitor_mode:
-        form.channel_monitor_mode === loadedChannelMonitorMode ? undefined : form.channel_monitor_mode,
+      channel_monitor_mode: form.channel_monitor_mode,
       channel_monitor_default_interval_seconds:
         Number(form.channel_monitor_default_interval_seconds) || 60,
       channel_monitor_hide_throughput: Boolean(form.channel_monitor_hide_throughput),
@@ -12660,15 +12368,18 @@ async function saveSettings() {
       channel_monitor_hide_user_ranking: Boolean(form.channel_monitor_hide_user_ranking),
       // Available Channels feature switch
       available_channels_enabled: form.available_channels_enabled,
-      // Subscription feature switch
-      subscription_enabled: form.subscription_enabled,
-      api_key_multi_group_enabled: form.api_key_multi_group_enabled,
       // Model Plaza feature switches + description
       model_plaza_enabled: form.model_plaza_enabled,
       model_plaza_require_auth: form.model_plaza_require_auth,
       model_plaza_description: form.model_plaza_description,
-      model_plaza_usd_to_cny_rate: form.model_plaza_usd_to_cny_rate,
-      model_plaza_currency: form.model_plaza_currency,
+      public_models_enabled: form.public_models_enabled,
+      image_studio_enabled: form.image_studio_enabled,
+      nextchat_enabled: form.nextchat_enabled,
+      play_checkin_enabled: form.play_checkin_enabled,
+      play_arena_enabled: form.play_arena_enabled,
+      play_blindbox_enabled: form.play_blindbox_enabled,
+      play_quiz_enabled: form.play_quiz_enabled,
+      play_agent_team_enabled: form.play_agent_team_enabled,
       plugin_management_enabled: form.plugin_management_enabled,
       // Support tickets: blank category rows are dropped; the server trims and deduplicates.
       support_ticket_enabled: form.support_ticket_enabled,
@@ -12679,16 +12390,9 @@ async function saveSettings() {
       },
       // Affiliate (邀请返利) feature switch
       affiliate_enabled: form.affiliate_enabled,
-      error_requests_balance_mode: form.error_requests_balance_mode,
       allow_user_view_error_requests: form.allow_user_view_error_requests,
-      usage_show_long_context_badge: form.usage_show_long_context_badge,
       usage_show_cache_rate: form.usage_show_cache_rate,
       usage_show_cache_rate_to_users: form.usage_show_cache_rate_to_users,
-      usage_show_upstream_response_model_to_users: form.usage_show_upstream_response_model_to_users,
-      smart_ops_hidden_menu_items: form.smart_ops_hidden_menu_items,
-      request_capture_enabled: form.request_capture_enabled,
-      request_capture_quota_mib: form.request_capture_quota_mib,
-      request_capture_retention_days: form.request_capture_retention_days,
       excel_bps_image_mode: form.excel_bps_image_mode,
       excel_bps_image_relay_enabled: form.excel_bps_image_relay_enabled,
       excel_bps_image_base_url: form.excel_bps_image_base_url.trim(),
@@ -12700,11 +12404,11 @@ async function saveSettings() {
       excel_bps_image_limit_policy: form.excel_bps_image_limit_policy,
       excel_bps_image_warning_remaining: form.excel_bps_image_warning_remaining,
       excel_bps_image_compact_reserve: form.excel_bps_image_compact_reserve,
-
       excel_bps_image_max_total_mib: form.excel_bps_image_max_total_mib,
       excel_bps_image_storage_mib: form.excel_bps_image_storage_mib,
       excel_bps_image_storage_entries: form.excel_bps_image_storage_entries,
       excel_bps_image_ttl_minutes: form.excel_bps_image_ttl_minutes,
+      usage_show_long_context_badge: form.usage_show_long_context_badge,
     };
 
     // 仅当 openai_fast_policy_settings 已成功从后端加载时才回写，
@@ -12748,20 +12452,22 @@ async function saveSettings() {
     const updated = await settingsStepUp.run(() =>
       adminAPI.settings.updateSettings(payload),
     );
-    savedPaymentFeeRate.value = updated.payment_recharge_fee_rate ?? savedPaymentFeeRate.value;
-    adminSettingsStore.smartOpsHiddenMenuItems = [...(updated.smart_ops_hidden_menu_items ?? DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS)];
+    savedPaymentFeeRate.value = Number(updated.payment_recharge_fee_rate) || 0;
     for (const [key, value] of Object.entries(updated)) {
       if (key === "openai_fast_policy_settings") continue;
       if (value !== null && value !== undefined) {
         (form as Record<string, unknown>)[key] = value;
       }
     }
-    form.smart_ops_hidden_menu_items = [...adminSettingsStore.smartOpsHiddenMenuItems];
+    form.support_contact = normalizeAdminSupportContactConfig(
+      updated.support_contact,
+      updated.contact_info || "",
+      updated.doc_url || "",
+    );
     if (updated.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }
     Object.assign(authSourceDefaults, buildAuthSourceDefaultsState(updated));
-    loadedChannelMonitorMode = form.channel_monitor_mode || 'v1';
     form.default_platform_quotas = normalizePlatformQuotasMap(updated.default_platform_quotas);
     form.account_scheduling_thresholds = normalizeAccountSchedulingThresholdsMap(
       updated.account_scheduling_thresholds,
@@ -12781,9 +12487,11 @@ async function saveSettings() {
     );
     registrationEmailSuffixWhitelistDraft.value = "";
     form.smtp_password = "";
-    form.resend_api_key = "";
     smtpPasswordManuallyEdited.value = false;
     form.turnstile_secret_key = "";
+    form.tencent_captcha_app_secret_key = "";
+    form.tencent_captcha_cloud_secret_id = "";
+    form.tencent_captcha_cloud_secret_key = "";
     form.aliyun_captcha_access_key_secret = "";
     form.linuxdo_connect_client_secret = "";
     form.dingtalk_connect_client_secret = "";
@@ -12903,8 +12611,6 @@ async function sendTestEmail() {
       : "";
     const result = await adminAPI.settings.sendTestEmail({
       email: testEmailAddress.value,
-      email_provider: form.email_provider,
-      resend_api_key: form.resend_api_key || undefined,
       smtp_host: form.smtp_host,
       smtp_port: form.smtp_port,
       smtp_username: form.smtp_username,
@@ -13227,47 +12933,6 @@ async function saveStreamTimeoutSettings() {
   }
 }
 
-// OpenAI Response Header Timeout 方法
-async function loadOpenAIResponseHeaderTimeoutSettings() {
-  openAIResponseHeaderTimeoutLoading.value = true;
-  openAIResponseHeaderTimeoutLoadFailed.value = false;
-  try {
-    const [settings, groups] = await Promise.all([
-      adminAPI.settings.getOpenAIResponseHeaderTimeoutSettings(),
-      adminAPI.groups.getAll(),
-    ]);
-    Object.assign(openAIResponseHeaderTimeoutForm, settings);
-    openAIImageTimeoutGroups.value = groups;
-  } catch (_error: unknown) {
-    openAIResponseHeaderTimeoutLoadFailed.value = true;
-  } finally {
-    openAIResponseHeaderTimeoutLoading.value = false;
-  }
-}
-
-async function saveOpenAIResponseHeaderTimeoutSettings() {
-  openAIResponseHeaderTimeoutSaving.value = true;
-  try {
-    const updated = await adminAPI.settings.updateOpenAIResponseHeaderTimeoutSettings({
-      enabled: openAIResponseHeaderTimeoutForm.enabled,
-      seconds: openAIResponseHeaderTimeoutForm.seconds,
-      image_group_ids: openAIResponseHeaderTimeoutForm.image_group_ids,
-      image_seconds: openAIResponseHeaderTimeoutForm.image_seconds,
-    });
-    Object.assign(openAIResponseHeaderTimeoutForm, updated);
-    appStore.showSuccess(t("admin.settings.openaiResponseHeaderTimeout.saved"));
-  } catch (error: unknown) {
-    appStore.showError(
-      extractApiErrorMessage(
-        error,
-        t("admin.settings.openaiResponseHeaderTimeout.saveFailed"),
-      ),
-    );
-  } finally {
-    openAIResponseHeaderTimeoutSaving.value = false;
-  }
-}
-
 // Rectifier 方法
 async function loadRectifierSettings() {
   rectifierLoading.value = true;
@@ -13412,7 +13077,6 @@ const openaiFastPolicyTierOptions = computed(() => [
     label: t("admin.settings.openaiFastPolicy.tierUltrafast"),
   },
   { value: "flex", label: t("admin.settings.openaiFastPolicy.tierFlex") },
-  { value: "missing", label: t("admin.settings.openaiFastPolicy.tierMissing") },
 ]);
 
 const openaiFastPolicyActionOptions = computed(() => [
@@ -13513,12 +13177,12 @@ async function saveBetaPolicySettings() {
 // ==================== Provider Management ====================
 
 const allPaymentTypes = computed(() => [
-  { value: "bepusdt", label: t("admin.settings.payment.providerBEpusdt") },
   { value: "easypay", label: t("payment.methods.easypay") },
   { value: "alipay", label: t("payment.methods.alipay") },
   { value: "wxpay", label: t("payment.methods.wxpay") },
   { value: "stripe", label: t("payment.methods.stripe") },
   { value: "airwallex", label: t("payment.methods.airwallex") },
+  { value: "bepusdt", label: t("payment.methods.bepusdt") },
 ]);
 
 function isPaymentTypeEnabled(type: string): boolean {
@@ -13559,11 +13223,10 @@ function slog(...args: unknown[]) {
   console.warn("[payment]", ...args);
 }
 
+const savedPaymentFeeRate = ref<number>();
 const providersLoading = ref(false);
 const providerSaving = ref(false);
 const providers = ref<ProviderInstance[]>([]);
-// Provider dialogs save independently; unsaved global form edits are not effective rates.
-const savedPaymentFeeRate = ref<number>();
 const showProviderDialog = ref(false);
 const showDeleteProviderDialog = ref(false);
 const editingProvider = ref<ProviderInstance | null>(null);
@@ -13573,12 +13236,12 @@ const providerDialogRef = ref<InstanceType<
 > | null>(null);
 
 const providerKeyOptions = computed(() => [
-  { value: "bepusdt", label: t("admin.settings.payment.providerBEpusdt") },
   { value: "easypay", label: t("admin.settings.payment.providerEasypay") },
   { value: "alipay", label: t("admin.settings.payment.providerAlipay") },
   { value: "wxpay", label: t("admin.settings.payment.providerWxpay") },
   { value: "stripe", label: t("admin.settings.payment.providerStripe") },
   { value: "airwallex", label: t("admin.settings.payment.providerAirwallex") },
+  { value: "bepusdt", label: t("admin.settings.payment.providerBepusdt") },
 ]);
 
 const enabledProviderKeyOptions = computed(() => {
@@ -13885,7 +13548,6 @@ onMounted(() => {
   loadRateLimit429CooldownSettings();
   loadPanelRateLimitSettings();
   loadStreamTimeoutSettings();
-  loadOpenAIResponseHeaderTimeoutSettings();
   loadRectifierSettings();
   loadBetaPolicySettings();
   loadProviders();
@@ -13993,10 +13655,11 @@ async function handleAffiliateConfirm() {
   affiliateConfirmDialog.pending = null;
   if (!fn) return;
   try {
-    await fn();
+    await settingsStepUp.run(fn);
     appStore.showSuccess(t("common.saved"));
     await loadAffiliateUsers();
   } catch (err) {
+    if (isStepUpCancelled(err)) return;
     appStore.showError(extractApiErrorMessage(err, t("common.error")));
   }
 }
@@ -14176,12 +13839,13 @@ async function submitAffiliateModal() {
 
   affiliateModal.saving = true;
   try {
-    await affiliatesAPI.updateUserSettings(userId, payload);
+    await settingsStepUp.run(() => affiliatesAPI.updateUserSettings(userId, payload));
     appStore.showSuccess(t("common.saved"));
     closeAffiliateModal();
     affiliateState.page = 1;
     await loadAffiliateUsers();
   } catch (err) {
+    if (isStepUpCancelled(err)) return;
     appStore.showError(extractApiErrorMessage(err, t("common.error")));
   } finally {
     affiliateModal.saving = false;
@@ -14219,12 +13883,13 @@ async function submitAffiliateBatchModal() {
 
   affiliateBatchModal.saving = true;
   try {
-    await affiliatesAPI.batchSetRate(payload);
+    await settingsStepUp.run(() => affiliatesAPI.batchSetRate(payload));
     appStore.showSuccess(t("common.saved"));
     affiliateBatchModal.open = false;
     affiliateState.selected = [];
     await loadAffiliateUsers();
   } catch (err) {
+    if (isStepUpCancelled(err)) return;
     appStore.showError(extractApiErrorMessage(err, t("common.error")));
   } finally {
     affiliateBatchModal.saving = false;
@@ -14261,15 +13926,6 @@ watch(
 </script>
 
 <style scoped>
-h2[id^="settings-section-"] {
-  scroll-margin-top: 6rem;
-}
-h2[id^="settings-section-"]:target {
-  outline: 2px solid var(--color-primary-500, #6366f1);
-  outline-offset: 6px;
-  border-radius: 2px;
-}
-
 .default-sub-group-select :deep(.select-trigger) {
   @apply h-[42px];
 }
@@ -14311,7 +13967,11 @@ h2[id^="settings-section-"]:target {
   }
 
   .settings-tab {
-    @apply min-w-0 flex-1 basis-0 overflow-hidden px-1.5 text-[13px];
+    @apply min-w-0 flex-1 basis-0 overflow-hidden px-2 text-[13px];
+  }
+
+  .settings-tab-icon {
+    @apply h-6 w-6;
   }
 }
 
@@ -14353,7 +14013,7 @@ h2[id^="settings-section-"]:target {
 }
 
 .settings-tab-icon {
-  @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors duration-200 dark:text-gray-400 md:h-6 md:w-6;
+  @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors duration-200 dark:text-gray-400;
 }
 
 .settings-tab:hover .settings-tab-icon,
@@ -14367,20 +14027,6 @@ h2[id^="settings-section-"]:target {
 
 .settings-tab-label {
   @apply min-w-0 overflow-hidden text-ellipsis whitespace-nowrap leading-none;
-}
-
-/* The badge is a normal flex item: its width follows the locale's text, and
-   dismissing it hands the space back to the tabs. */
-.settings-tab-badge {
-  @apply -ml-0.5 mr-0.5;
-}
-
-/* ============ 系统设置 保存浮标 ============ */
-.settings-save-dock {
-  @apply sticky bottom-3 z-20 ml-auto flex w-fit items-center rounded-full border border-white/80 bg-white/90 p-1.5 backdrop-blur-xl;
-  box-shadow:
-    0 10px 26px rgb(15 23 42 / 0.12),
-    0 1px 0 rgb(255 255 255 / 0.9) inset;
 }
 </style>
 
@@ -14404,13 +14050,5 @@ h2[id^="settings-section-"]:target {
   box-shadow:
     0 12px 26px rgb(0 0 0 / 0.22),
     0 1px 0 rgb(255 255 255 / 0.08) inset;
-}
-
-.dark .settings-save-dock {
-  border-color: rgb(51 65 85 / 0.65);
-  background: rgb(15 23 42 / 0.86);
-  box-shadow:
-    0 14px 32px rgb(0 0 0 / 0.34),
-    0 1px 0 rgb(255 255 255 / 0.06) inset;
 }
 </style>

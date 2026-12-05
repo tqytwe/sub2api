@@ -784,7 +784,6 @@ export interface SystemSettings {
   openai_fast_policy_settings?: OpenAIFastPolicySettings;
 
   // Allow user view error requests
-  error_requests_balance_mode: 'hide' | 'collapse';
   allow_user_view_error_requests: boolean;
   usage_show_cache_rate: boolean;
   usage_show_cache_rate_to_users: boolean;
@@ -1138,7 +1137,6 @@ export interface UpdateSettingsRequest {
   // OpenAI fast/flex policy
   openai_fast_policy_settings?: OpenAIFastPolicySettings;
 
-  error_requests_balance_mode?: 'hide' | 'collapse';
   allow_user_view_error_requests?: boolean;
   usage_show_cache_rate?: boolean;
   usage_show_cache_rate_to_users?: boolean;

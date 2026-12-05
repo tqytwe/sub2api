@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"encoding/json"
 	"log/slog"
 	"reflect"
 
@@ -33,22 +34,15 @@ func (h *SettingHandler) auditSettingsUpdate(c *gin.Context, before *service.Sys
 
 func diffSettings(before *service.SystemSettings, after *service.SystemSettings, beforeAuthSourceDefaults *service.AuthSourceDefaultSettings, afterAuthSourceDefaults *service.AuthSourceDefaultSettings, req UpdateSettingsRequest) []string {
 	changed := make([]string, 0, 20)
-	if before.ErrorRequestsBalanceMode != after.ErrorRequestsBalanceMode {
-		changed = append(changed, service.SettingKeyErrorRequestsBalanceMode)
+	if before.RegistrationIPLimitEnabled != after.RegistrationIPLimitEnabled {
+		changed = append(changed, "registration_ip_limit_enabled")
 	}
-	if !reflect.DeepEqual(before.SmartOpsHiddenMenuItems, after.SmartOpsHiddenMenuItems) {
-		changed = append(changed, "smart_ops_hidden_menu_items")
+	if before.RegistrationEmailAliasBlockEnabled != after.RegistrationEmailAliasBlockEnabled {
+		changed = append(changed, "registration_email_alias_block_enabled")
 	}
-	if before.RequestCaptureEnabled != after.RequestCaptureEnabled {
-		changed = append(changed, "request_capture_enabled")
+	if before.LoginRateLimitEnabled != after.LoginRateLimitEnabled {
+		changed = append(changed, "login_rate_limit_enabled")
 	}
-	if before.RequestCaptureQuotaMiB != after.RequestCaptureQuotaMiB {
-		changed = append(changed, "request_capture_quota_mib")
-	}
-	if before.RequestCaptureRetentionDays != after.RequestCaptureRetentionDays {
-		changed = append(changed, "request_capture_retention_days")
-	}
-
 	if before.RegistrationEnabled != after.RegistrationEnabled {
 		changed = append(changed, "registration_enabled")
 	}
@@ -57,9 +51,6 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if !equalStringSlice(before.RegistrationEmailSuffixWhitelist, after.RegistrationEmailSuffixWhitelist) {
 		changed = append(changed, "registration_email_suffix_whitelist")
-	}
-	if before.RegistrationEmailAliasBlockEnabled != after.RegistrationEmailAliasBlockEnabled {
-		changed = append(changed, "registration_email_alias_block_enabled")
 	}
 	if before.RegistrationEmailDomainQuotaEnabled != after.RegistrationEmailDomainQuotaEnabled {
 		changed = append(changed, "registration_email_domain_quota_enabled")
@@ -75,12 +66,6 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.FrontendURL != after.FrontendURL {
 		changed = append(changed, "frontend_url")
-	}
-	if before.LoginRateLimitEnabled != after.LoginRateLimitEnabled {
-		changed = append(changed, "login_rate_limit_enabled")
-	}
-	if before.RegistrationIPLimitEnabled != after.RegistrationIPLimitEnabled {
-		changed = append(changed, "registration_ip_limit_enabled")
 	}
 	if before.TotpEnabled != after.TotpEnabled {
 		changed = append(changed, "totp_enabled")
@@ -118,12 +103,6 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if req.SMTPPassword != "" {
 		changed = append(changed, "smtp_password")
 	}
-	if before.EmailProvider != after.EmailProvider {
-		changed = append(changed, "email_provider")
-	}
-	if req.ResendAPIKey != "" {
-		changed = append(changed, "resend_api_key")
-	}
 	if before.SMTPFrom != after.SMTPFrom {
 		changed = append(changed, "smtp_from_email")
 	}
@@ -133,7 +112,10 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.SMTPUseTLS != after.SMTPUseTLS {
 		changed = append(changed, "smtp_use_tls")
 	}
-	if before.ResendAPIKeyConfigured != after.ResendAPIKeyConfigured || req.ResendAPIKeyChanged {
+	if before.EmailProvider != after.EmailProvider {
+		changed = append(changed, "email_provider")
+	}
+	if req.resendKeyChanged {
 		changed = append(changed, "resend_api_key")
 	}
 	if before.TurnstileEnabled != after.TurnstileEnabled {
@@ -370,6 +352,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.DocURL != after.DocURL {
 		changed = append(changed, "doc_url")
 	}
+	if req.SupportContact != nil && supportContactChanged(before.SupportContact, after.SupportContact) {
+		changed = append(changed, "support_contact_config")
+	}
 	if before.HomeContent != after.HomeContent {
 		changed = append(changed, "home_content")
 	}
@@ -517,36 +502,6 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.AntigravityUserAgentVersion != after.AntigravityUserAgentVersion {
 		changed = append(changed, "antigravity_user_agent_version")
 	}
-	if before.OpenAIRequestTimezoneEnabled != after.OpenAIRequestTimezoneEnabled {
-		changed = append(changed, "openai_request_timezone_enabled")
-	}
-	if before.OpenAIRequestTimezoneAuto != after.OpenAIRequestTimezoneAuto {
-		changed = append(changed, "openai_request_timezone_auto")
-	}
-	if before.OpenAICodexTicketEnabled != after.OpenAICodexTicketEnabled {
-		changed = append(changed, "openai_codex_ticket_enabled")
-	}
-	if before.OpenAICodexTicketHarvestProxyURL != after.OpenAICodexTicketHarvestProxyURL {
-		changed = append(changed, "openai_codex_ticket_harvest_proxy_url")
-	}
-	if !reflect.DeepEqual(before.OpenAICodexTicketHarvestScope, after.OpenAICodexTicketHarvestScope) {
-		changed = append(changed, "openai_codex_ticket_harvest_scope")
-	}
-	if before.OpenAICodexTicketStrategy != after.OpenAICodexTicketStrategy {
-		changed = append(changed, "openai_codex_ticket_strategy")
-	}
-	if before.OpenAICodexTicketStrictResponse != after.OpenAICodexTicketStrictResponse {
-		changed = append(changed, "openai_codex_ticket_strict_response")
-	}
-	if before.OpenAICodexTicketCandyObservation != after.OpenAICodexTicketCandyObservation {
-		changed = append(changed, "openai_codex_ticket_candy_observation")
-	}
-	if before.OpenAICodexTicketFailClosed != after.OpenAICodexTicketFailClosed {
-		changed = append(changed, "openai_codex_ticket_fail_closed")
-	}
-	if !reflect.DeepEqual(before.OpenAICodexTicketModels, after.OpenAICodexTicketModels) {
-		changed = append(changed, "openai_codex_ticket_models")
-	}
 	if before.OpenAICodexUserAgent != after.OpenAICodexUserAgent {
 		changed = append(changed, "openai_codex_user_agent")
 	}
@@ -555,6 +510,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.OpenAICodexVersionAutoSyncEnabled != after.OpenAICodexVersionAutoSyncEnabled {
 		changed = append(changed, "openai_codex_version_auto_sync_enabled")
+	}
+	if before.OpenAIRequestTimezoneEnabled != after.OpenAIRequestTimezoneEnabled {
+		changed = append(changed, "openai_request_timezone_enabled")
 	}
 	if before.ClaudeCodeClientVersion != after.ClaudeCodeClientVersion {
 		changed = append(changed, "claude_code_client_version")
@@ -623,6 +581,15 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 		changed = append(changed, "openai_advanced_scheduler_weight_session_sticky")
 	}
 	// 余额、订阅到期与账号限额通知
+	if before.BalanceForecastEnabled != after.BalanceForecastEnabled {
+		changed = append(changed, "balance_forecast_enabled")
+	}
+	if before.BalanceForecastThresholdHours != after.BalanceForecastThresholdHours {
+		changed = append(changed, "balance_forecast_threshold_hours")
+	}
+	if before.BalanceForecastMaxNotifications != after.BalanceForecastMaxNotifications {
+		changed = append(changed, "balance_forecast_max_notifications")
+	}
 	if before.BalanceLowNotifyEnabled != after.BalanceLowNotifyEnabled {
 		changed = append(changed, "balance_low_notify_enabled")
 	}
@@ -650,12 +617,6 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.AvailableChannelsEnabled != after.AvailableChannelsEnabled {
 		changed = append(changed, "available_channels_enabled")
 	}
-	if before.PelicanShowcaseEnabled != after.PelicanShowcaseEnabled {
-		changed = append(changed, "pelican_showcase_enabled")
-	}
-	if pelicanShowcaseConfigChanged(before.PelicanShowcase, after.PelicanShowcase) {
-		changed = append(changed, "pelican_showcase_config")
-	}
 	if before.SubscriptionEnabled != after.SubscriptionEnabled {
 		changed = append(changed, "subscription_enabled")
 	}
@@ -664,12 +625,6 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.ModelPlazaRequireAuth != after.ModelPlazaRequireAuth {
 		changed = append(changed, "model_plaza_require_auth")
-	}
-	if !reflect.DeepEqual(before.ModelPlazaCurrency, after.ModelPlazaCurrency) {
-		changed = append(changed, "model_plaza_currency")
-	}
-	if before.ModelPlazaUSDToCNYRate != after.ModelPlazaUSDToCNYRate {
-		changed = append(changed, "model_plaza_usd_to_cny_rate")
 	}
 	if before.ModelPlazaDescription != after.ModelPlazaDescription {
 		changed = append(changed, "model_plaza_description")
@@ -683,6 +638,27 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.AffiliateEnabled != after.AffiliateEnabled {
 		changed = append(changed, "affiliate_enabled")
 	}
+	if before.ImageStudioEnabled != after.ImageStudioEnabled {
+		changed = append(changed, "image_studio_enabled")
+	}
+	if before.NextChatEnabled != after.NextChatEnabled {
+		changed = append(changed, "nextchat_enabled")
+	}
+	if before.PlayCheckinEnabled != after.PlayCheckinEnabled {
+		changed = append(changed, "play_checkin_enabled")
+	}
+	if before.PlayArenaEnabled != after.PlayArenaEnabled {
+		changed = append(changed, "play_arena_enabled")
+	}
+	if before.PlayBlindboxEnabled != after.PlayBlindboxEnabled {
+		changed = append(changed, "play_blindbox_enabled")
+	}
+	if before.PlayQuizEnabled != after.PlayQuizEnabled {
+		changed = append(changed, "play_quiz_enabled")
+	}
+	if before.PlayAgentTeamEnabled != after.PlayAgentTeamEnabled {
+		changed = append(changed, "play_agent_team_enabled")
+	}
 	if before.RiskControlEnabled != after.RiskControlEnabled {
 		changed = append(changed, "risk_control_enabled")
 	}
@@ -694,9 +670,6 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.CyberSessionBlockTTLSeconds != after.CyberSessionBlockTTLSeconds {
 		changed = append(changed, "cyber_session_block_ttl_seconds")
-	}
-	if before.CyberSessionIdentityStrictEnabled != after.CyberSessionIdentityStrictEnabled {
-		changed = append(changed, "cyber_session_identity_strict_enabled")
 	}
 	// Default platform quotas（JSON map，整体比较）
 	if !equalPlatformQuotaSettings(before.DefaultPlatformQuotas, after.DefaultPlatformQuotas) {
@@ -963,18 +936,19 @@ func stringSetting(value *string, fallback string) string {
 	return *value
 }
 
+func supportContactChanged(before, after service.SupportContactConfig) bool {
+	beforeJSON, beforeErr := json.Marshal(before)
+	afterJSON, afterErr := json.Marshal(after)
+	if beforeErr != nil || afterErr != nil {
+		return beforeErr != afterErr
+	}
+	return string(beforeJSON) != string(afterJSON)
+}
+
 // supportTicketConfigChanged compares normalized configs, so trimming or a zero
 // limit filled with the default is not reported as a change.
 func supportTicketConfigChanged(before, after service.SupportTicketConfig) bool {
 	normalizedBefore, errBefore := service.NormalizeSupportTicketConfig(before)
 	normalizedAfter, errAfter := service.NormalizeSupportTicketConfig(after)
-	return errBefore != nil || errAfter != nil || !reflect.DeepEqual(normalizedBefore, normalizedAfter)
-}
-
-// pelicanShowcaseConfigChanged compares normalized configs: the request may leave limits
-// at zero, which the stored config fills with defaults.
-func pelicanShowcaseConfigChanged(before, after service.PelicanShowcaseConfig) bool {
-	normalizedBefore, errBefore := service.NormalizePelicanShowcaseConfig(before)
-	normalizedAfter, errAfter := service.NormalizePelicanShowcaseConfig(after)
 	return errBefore != nil || errAfter != nil || !reflect.DeepEqual(normalizedBefore, normalizedAfter)
 }

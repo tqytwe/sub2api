@@ -23,23 +23,11 @@ describe('NewFeatureBadge', () => {
 
 
   it.each([
-    ['error request insights', NEW_FEATURE_NOTICES.errorRequestInsights],
-    ['non-streaming group protection', NEW_FEATURE_NOTICES.groupNonStreamAntiDistillation],
-    ['Resend email provider', NEW_FEATURE_NOTICES.resendEmailProvider],
-    ['channelResponseModel', NEW_FEATURE_NOTICES.channelResponseModel],
-    ['accountUpstreamErrors', NEW_FEATURE_NOTICES.accountUpstreamErrors],
-    ['proxyExitObservation', NEW_FEATURE_NOTICES.proxyExitObservation],
-    ['usageUsernameColumn', NEW_FEATURE_NOTICES.usageUsernameColumn],
-    ['managementMCP', NEW_FEATURE_NOTICES.managementMCP],
-    ['imageSafetyRecords', NEW_FEATURE_NOTICES.imageSafetyRecords],
-    ['API key multi-group site policy', NEW_FEATURE_NOTICES.apiKeyMultiGroupPolicy],
-    ['admin key full access', NEW_FEATURE_NOTICES.adminKeyFullAccess],
     ['cross-platform gateway accounts', NEW_FEATURE_NOTICES.crossPlatformGatewayAccounts],
     ['model plaza currency', NEW_FEATURE_NOTICES.modelPlazaCurrency],
     ['image usage billing', NEW_FEATURE_NOTICES.imageUsageBilling],
     ['channel UltraFast pricing', NEW_FEATURE_NOTICES.channelUltrafastPricing],
     ['user live load', NEW_FEATURE_NOTICES.userLiveLoad],
-    ['usage records API', NEW_FEATURE_NOTICES.usageRecordsApi],
     ['Free UltraFast', NEW_FEATURE_NOTICES.groupFreeUltrafast],
     ['force UltraFast', NEW_FEATURE_NOTICES.groupForceUltrafast],
     ['passthrough model filter', NEW_FEATURE_NOTICES.passthroughModelFilter],
@@ -83,8 +71,6 @@ describe('NewFeatureBadge', () => {
     ['Ciallo manual greeting test', NEW_FEATURE_NOTICES.ciallo],
     ['AI operations proposal cancellation', NEW_FEATURE_NOTICES.aiOpsProposalCancel],
     ['400 encrypted history recovery', NEW_FEATURE_NOTICES.openai400OmitEncryptedHistory],
-    ['managed IP whitelist', NEW_FEATURE_NOTICES.ipRiskManagedWhitelist],
-    ['IP access records tab', NEW_FEATURE_NOTICES.ipRiskAccessRecords],
   ])('keeps %s dismissal shared and persistent across feature announcements', async (_feature, noticeId) => {
     const pinia = createPinia()
     setActivePinia(pinia)

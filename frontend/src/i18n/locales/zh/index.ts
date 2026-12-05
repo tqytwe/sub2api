@@ -45,10 +45,7 @@ import latencyObservability from './latencyObservability'
 
 import autoConfig from './autoConfig'
 
-import errorInsights from './errorInsights'
-
 export default {
-  errorInsights,
   imageUsage,
   coupon,
   ...qqbot,
