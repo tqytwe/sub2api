@@ -101,11 +101,6 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		return nil, fmt.Errorf("parse request: empty request")
 	}
 	// API-key mappings and OAuth native IDs are resolved before mimicry.
-	if body := filterDeepSeekRequest(parsed.Body.Bytes(), account); !bytes.Equal(body, parsed.Body.Bytes()) {
-		if err := parsed.ReplaceBody(body); err != nil {
-			return nil, err
-		}
-	}
 	validationModel := parsed.Model
 	if account != nil {
 		if account.IsBedrock() {

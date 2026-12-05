@@ -83,7 +83,7 @@ func writeGatewayInvalidRequest(c *gin.Context, status int, message string) {
 	anthropicFiles := path == "/v1/files" && service.IsDeepseekFilesAnthropicRequest(c)
 	switch {
 	case strings.HasPrefix(path, "/v1beta") || strings.HasPrefix(path, "/antigravity/v1beta"):
-		GoogleErrorWriter(c, status, message)
+		GoogleErrorWriter(c, status, "invalid_request_error", message)
 	case strings.Contains(path, "/messages"), anthropicFiles:
 		errType := "invalid_request_error"
 		if anthropicFiles && status == http.StatusRequestEntityTooLarge {

@@ -1,6 +1,8 @@
 package service
 
 import (
+	"github.com/Wei-Shaw/sub2api/internal/requestledger"
+
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,7 +15,6 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/util/responseheaders"
 	"github.com/gin-gonic/gin"
@@ -41,8 +42,6 @@ func (s *GatewayService) ForwardAsResponses(
 	if err := CheckUpstreamModeration(ctx, c, account); err != nil {
 		return nil, err
 	}
-
-	body = filterDeepSeekRequest(body, account)
 	startTime := time.Now()
 
 	normalizedBody, normalized, err := normalizeOpenAIResponsesLegacyIngressWithConfig(s.cfg, body)
@@ -89,10 +88,9 @@ func (s *GatewayService) ForwardAsResponses(
 		return nil, err
 	}
 	responsesReq.Model = mappedModel
-	anthropicReq, err := apicompat.ResponsesToAnthropicRequestWithOptions(&responsesReq, apicompat.ResponsesToAnthropicOptions{StrictMedia: true})
+	anthropicReq, err := apicompat.ResponsesToAnthropicRequest(&responsesReq)
 	if err != nil {
-		var mediaErr *apicompat.AnthropicMediaError
-		if errors.As(err, &mediaErr) || isClaude55SignedThinkingModel(mappedModel) {
+		if isClaude55SignedThinkingModel(mappedModel) {
 			writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		}
 		return nil, fmt.Errorf("convert responses to anthropic: %w", err)
@@ -142,43 +140,30 @@ func (s *GatewayService) ForwardAsResponses(
 		proxyURL = account.Proxy.URL()
 	}
 
-	// 10. Build and send the request, recovering a concurrent token rotation once.
-	var upstreamReq *http.Request
-	var forwardedBody []byte
-	var resp *http.Response
-	for retriedRotatedToken := false; ; {
-		upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, reqStream)
-		upstreamReq, forwardedBody, err = s.buildUpstreamRequest(upstreamCtx, c, account, anthropicBody, token, tokenType, mappedModel, reqStream, shouldMimicClaudeCode)
-		releaseUpstreamCtx()
-		if err != nil {
-			return nil, fmt.Errorf("build upstream request: %w", err)
-		}
-		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
-		s.rateLimitService.observeQualityResponse(upstreamReq.Context(), account, resp, err)
-		if err != nil {
-			if resp != nil && resp.Body != nil {
-				_ = resp.Body.Close()
-			}
-			return nil, s.handleUpstreamTransportError(ctx, c, account, err, OpsUpstreamErrorEvent{
-				UpstreamURL: safeUpstreamURL(upstreamReq.URL.String()),
-			})
-		}
-		if resp.StatusCode == http.StatusUnauthorized && !retriedRotatedToken {
-			if rotatedToken := s.rotatedClaudeAccessToken(ctx, account, token); rotatedToken != "" {
-				_ = resp.Body.Close()
-				token = rotatedToken
-				retriedRotatedToken = true
-				continue
-			}
-		}
-		break
+	// 10. Build upstream request
+	upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, reqStream)
+	upstreamReq, forwardedBody, err := s.buildUpstreamRequest(upstreamCtx, c, account, anthropicBody, token, tokenType, mappedModel, reqStream, shouldMimicClaudeCode)
+	releaseUpstreamCtx()
+	if err != nil {
+		return nil, fmt.Errorf("build upstream request: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-
 	// Bill the final Anthropic effort after conversion and account normalization.
 	// For example, OpenAI xhigh is forwarded as output_config.effort=max.
 	reasoningEffort := NormalizeClaudeOutputEffort(gjson.GetBytes(forwardedBody, "output_config.effort").String())
 	reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, forwardedBody, mappedModel)
+
+	// 11. Send request
+	resp, err := s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+	s.rateLimitService.observeQualityResponse(upstreamReq.Context(), account, resp, err)
+	if err != nil {
+		if resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+		return nil, s.handleUpstreamTransportError(ctx, c, account, err, OpsUpstreamErrorEvent{
+			UpstreamURL: safeUpstreamURL(upstreamReq.URL.String()),
+		})
+	}
+	defer func() { _ = resp.Body.Close() }()
 
 	// 12. Handle error response with failover
 	if resp.StatusCode >= 400 {
@@ -189,19 +174,9 @@ func (s *GatewayService) ForwardAsResponses(
 		upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 		upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 
-		if isAnthropicCompatSafetyRejection(respBody) {
-			writeResponsesError(c, http.StatusForbidden, "permission_error", upstreamMsg)
-			MarkResponseCommitted(c)
-			return nil, fmt.Errorf("upstream safety rejection: %s", upstreamMsg)
-		}
-
-		// Apply account policies even for statuses outside the default failover list.
-		shouldDisable := false
-		if s.rateLimitService != nil {
-			shouldDisable = s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, mappedModel)
-		}
-		if shouldDisable || s.shouldFailoverUpstreamError(resp.StatusCode) {
+		if s.shouldFailoverUpstreamError(resp.StatusCode) {
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+				LedgerReceipt:      requestledger.ResponseReceipt(resp),
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
 				Platform:           account.Platform,
@@ -212,6 +187,10 @@ func (s *GatewayService) ForwardAsResponses(
 				Kind:               "failover",
 				Message:            upstreamMsg,
 			})
+			shouldDisable := false
+			if s.rateLimitService != nil {
+				shouldDisable = s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, mappedModel)
+			}
 			return nil, &UpstreamFailoverError{
 				StatusCode:             resp.StatusCode,
 				ResponseBody:           respBody,
@@ -224,42 +203,17 @@ func (s *GatewayService) ForwardAsResponses(
 		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 	}
 
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 && s.rateLimitService != nil && account.IsAnthropicOAuthOrSetupToken() {
-		s.rateLimitService.UpdateSessionWindow(ctx, account, resp.Header)
-	}
-
 	// 13. Handle normal response (convert Anthropic → Responses)
+	writerSizeBeforeResponse := c.Writer.Size()
 	var result *ForwardResult
 	var handleErr error
 	if clientStream {
-		writerSizeBeforeStream := c.Writer.Size()
 		result, handleErr = s.handleResponsesStreamingResponse(resp, c, originalModel, mappedModel, reasoningEffort, startTime, clientToolMapping)
-		var sseErr *sseStreamErrorEventError
-		switch {
-		case errors.As(handleErr, &sseErr):
-			policyErr := s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, mappedModel, c.Writer.Size() != writerSizeBeforeStream)
-			if result != nil || c.Writer.Size() != writerSizeBeforeStream {
-				return result, errors.New("stream usage incomplete: upstream semantic stream failure")
-			}
-			return nil, policyErr
-		case errors.Is(handleErr, errAnthropicNativeStreamIdle) && s.rateLimitService != nil:
-			s.rateLimitService.HandleStreamTimeout(ctx, account, originalModel)
-		}
 	} else {
-		writerSizeBeforeBody := c.Writer.Size()
 		result, handleErr = s.handleResponsesBufferedStreamingResponse(resp, c, originalModel, mappedModel, reasoningEffort, startTime, clientToolMapping)
-		var sseErr *sseStreamErrorEventError
-		if errors.As(handleErr, &sseErr) {
-			policyErr := s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, mappedModel, c.Writer.Size() != writerSizeBeforeBody)
-			if result != nil || c.Writer.Size() != writerSizeBeforeBody {
-				return result, errors.New("stream usage incomplete: upstream semantic stream failure")
-			}
-			return nil, policyErr
-		}
 	}
 
-	attachClaudeCodeMimicInjection(c, account, result)
-	return result, handleErr
+	return s.finishAnthropicCompatForward(ctx, c, account, resp, originalModel, mappedModel, clientStream, writerSizeBeforeResponse, result, handleErr)
 }
 
 func adaptResponsesClientToolsForAnthropic(body []byte) ([]byte, apicompat.ResponsesClientToolMapping, error) {
@@ -348,7 +302,7 @@ func mergeAnthropicUsage(dst *ClaudeUsage, src apicompat.AnthropicUsage) {
 		cacheReadTokens = max(src.CachedTokens, 0)
 		hasCacheReadTokens = true
 	}
-	if cacheReadTokens == 0 && src.PromptTokensDetails != nil && (src.PromptTokensDetails.CachedTokensPresent || src.PromptTokensDetails.CachedTokens != 0) {
+	if cacheReadTokens == 0 && src.PromptTokensDetails != nil && src.PromptTokensDetails.CachedTokens != 0 {
 		cacheReadTokens = max(src.PromptTokensDetails.CachedTokens, 0)
 		hasCacheReadTokens = true
 	}
@@ -491,8 +445,6 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 		if !ok {
 			break
 		}
-		observeAnthropicUpstreamResponseModel(c, []byte(payload))
-
 		observer.ObserveAnthropic([]byte(payload))
 		usage.observeAntiDistillationEvent([]byte(payload))
 		streamStatus.observe(&event, payload)
@@ -555,7 +507,8 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 			ClientDisconnect:            streamStatus.clientDisconnected,
 			Duration:                    time.Since(startTime),
 		}
-		applyObservedGatewayResponseModel(c, result)
+		result.UpstreamResponseModel = observer.Model()
+		result.UpstreamResponseModelConflict = observer.Conflict()
 		if !streamStatus.clientDisconnected {
 			if isAnthropicCompatSafetyRejection([]byte(extractCompatFailurePayload(failure.err))) {
 				writeResponsesError(c, http.StatusForbidden, "permission_error", failure.message)
@@ -621,7 +574,8 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 		ClientDisconnect:            streamStatus.clientDisconnected,
 		Duration:                    time.Since(startTime),
 	}
-	applyObservedGatewayResponseModel(c, result)
+	result.UpstreamResponseModel = observer.Model()
+	result.UpstreamResponseModelConflict = observer.Conflict()
 	if err := anthropicBufferedWriteFailure(c, streamStatus, renderErrorsBefore); err != nil {
 		result.ClientDisconnect = true
 		return result, err
@@ -679,7 +633,8 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 			FirstTokenMs:                firstTokenMs,
 			ClientDisconnect:            stream.clientDisconnected,
 		}
-		applyObservedGatewayResponseModel(c, result)
+		result.UpstreamResponseModel = observer.Model()
+		result.UpstreamResponseModelConflict = observer.Conflict()
 		return result
 	}
 
@@ -787,8 +742,6 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 		if !ok {
 			break
 		}
-		observeAnthropicUpstreamResponseModel(c, []byte(payload))
-
 		observer.ObserveAnthropic([]byte(payload))
 		stream.observe(&event, payload)
 		if event.Type == "message_stop" {
@@ -829,32 +782,7 @@ func appendRawJSON(existing json.RawMessage, fragment string) json.RawMessage {
 }
 
 // writeResponsesError writes an error response in OpenAI Responses API format.
-func gatewayErrorStreamStarted(c *gin.Context) bool {
-	return c.Writer.Written() && strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream")
-}
-
-func writeResponsesStreamError(c *gin.Context, statusCode int, code, message string) bool {
-	if !gatewayErrorStreamStarted(c) {
-		return false
-	}
-	MarkResponseCommitted(c)
-	MarkOpsStreamError(c, code, message, statusCode)
-	model := ""
-	if c.Request != nil {
-		ctx := c.Request.Context()
-		model, _ = ctx.Value(ctxkey.Model).(string)
-		model = compositeClientModel(ctx, model)
-	}
-	source, _ := json.Marshal(gin.H{"error": gin.H{"code": code, "message": message}})
-	_, _ = fmt.Fprint(c.Writer, buildOpenAIResponseFailedSSE("", model, 0, source, message))
-	c.Writer.Flush()
-	return true
-}
-
 func writeResponsesError(c *gin.Context, statusCode int, code, message string) {
-	if writeResponsesStreamError(c, statusCode, code, message) {
-		return
-	}
 	MarkResponseCommitted(c)
 	c.JSON(statusCode, gin.H{
 		"error": gin.H{

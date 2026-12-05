@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"net/netip"
 	"net/textproto"
 	"net/url"
 	"os"
@@ -16,8 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/sysutil"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/upstreamroute"
 	"github.com/spf13/viper"
 	"golang.org/x/net/http/httpguts"
 )
@@ -36,7 +33,7 @@ const (
 
 // DefaultCSPPolicy is the default Content-Security-Policy with nonce support
 // __CSP_NONCE__ will be replaced with actual nonce at request time by the SecurityHeaders middleware
-const DefaultCSPPolicy = "default-src 'self'; worker-src 'self' blob:; script-src 'self' __CSP_NONCE__ https://challenges.cloudflare.com https://*.alicdn.com https://static.cloudflareinsights.com https://turing.captcha.qcloud.com https://turing.captcha.gtimg.com https://ca.turing.captcha.qcloud.com https://global.turing.captcha.gtimg.com https://www.tycaptcha.com https://cloudcache.tencentcs.com https://*.stripe.com https://static.airwallex.com https://checkout.airwallex.com https://static-demo.airwallex.com https://checkout-demo.airwallex.com; style-src 'self' 'unsafe-inline' https://*.captcha.gtimg.com https://fonts.googleapis.com https://*.alicdn.com https://static.airwallex.com https://checkout.airwallex.com https://static-demo.airwallex.com https://checkout-demo.airwallex.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://turing.captcha.qcloud.com https://www.tycaptcha.com https://rce.tencentrio.com https:; frame-src 'self' https://challenges.cloudflare.com https://turing.captcha.qcloud.com https://ca.turing.captcha.qcloud.com https://www.tycaptcha.com https://*.stripe.com https://checkout.airwallex.com https://checkout-demo.airwallex.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+const DefaultCSPPolicy = "default-src 'self'; worker-src 'self' blob:; script-src 'self' __CSP_NONCE__ https://challenges.cloudflare.com https://*.alicdn.com https://static.cloudflareinsights.com https://turing.captcha.qcloud.com https://turing.captcha.gtimg.com https://ca.turing.captcha.qcloud.com https://global.turing.captcha.gtimg.com https://www.tycaptcha.com https://cloudcache.tencentcs.com https://*.stripe.com https://static.airwallex.com https://checkout.airwallex.com https://static-demo.airwallex.com https://checkout-demo.airwallex.com; style-src 'self' 'unsafe-inline' https://*.captcha.gtimg.com https://fonts.googleapis.com https://*.alicdn.com https://static.airwallex.com https://checkout.airwallex.com https://static-demo.airwallex.com https://checkout-demo.airwallex.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://turing.captcha.qcloud.com https://www.tycaptcha.com https://rce.tencentrio.com https:; frame-src 'self' https://challenges.cloudflare.com https://turing.captcha.qcloud.com https://ca.turing.captcha.qcloud.com https://www.tycaptcha.com https://*.stripe.com https://checkout.airwallex.com https://checkout-demo.airwallex.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
 
 // UMQ（用户消息队列）模式常量
 const (
@@ -69,19 +66,31 @@ const DefaultUpstreamResponseReadMaxBytes int64 = 128 * 1024 * 1024
 // 可通过 gateway.models_list_read_max_bytes 配置项覆盖。
 const DefaultModelsListReadMaxBytes int64 = 8 * 1024 * 1024
 
+const (
+	RuntimeRoleFull    = "full"
+	RuntimeRoleGateway = "gateway"
+)
+
+type RuntimeConfig struct {
+	RegionalAuthFile string `mapstructure:"regional_auth_file"`
+	// Scope of the AI Ops controller. These fields do not configure a scheduler replica.
+	Role                  string `mapstructure:"role"`
+	RegionalSchedulerFile string `mapstructure:"regional_scheduler_file"`
+}
+
 type Config struct {
-	Runtime                 RuntimeConfig `mapstructure:"runtime"`
-	astraRoutingLoader      atomic.Pointer[astraRoutingLoader]
+	MCP                     MCPConfig                     `mapstructure:"mcp"`
+	Runtime                 RuntimeConfig                 `mapstructure:"runtime"`
 	Server                  ServerConfig                  `mapstructure:"server"`
 	Log                     LogConfig                     `mapstructure:"log"`
 	CORS                    CORSConfig                    `mapstructure:"cors"`
-	MCP                     MCPConfig                     `mapstructure:"mcp"`
 	Security                SecurityConfig                `mapstructure:"security"`
 	Billing                 BillingConfig                 `mapstructure:"billing"`
 	Turnstile               TurnstileConfig               `mapstructure:"turnstile"`
 	Database                DatabaseConfig                `mapstructure:"database"`
 	Redis                   RedisConfig                   `mapstructure:"redis"`
 	Ops                     OpsConfig                     `mapstructure:"ops"`
+	IPRisk                  IPRiskConfig                  `mapstructure:"ip_risk"`
 	JWT                     JWTConfig                     `mapstructure:"jwt"`
 	Totp                    TotpConfig                    `mapstructure:"totp"`
 	WebAuthn                WebAuthnConfig                `mapstructure:"webauthn"`
@@ -110,8 +119,12 @@ type Config struct {
 	Gemini                  GeminiConfig                  `mapstructure:"gemini"`
 	Update                  UpdateConfig                  `mapstructure:"update"`
 	Idempotency             IdempotencyConfig             `mapstructure:"idempotency"`
+	AICreationSpace         AICreationSpaceConfig         `mapstructure:"ai_creation_space"`
+	NextChat                NextChatConfig                `mapstructure:"nextchat"`
 	BatchImage              BatchImageConfig              `mapstructure:"batch_image"`
+	ImageAsync              ImageAsyncConfig              `mapstructure:"image_async"`
 	ImageStorage            ImageStorageConfig            `mapstructure:"image_storage"`
+	ForumSSO                ForumSSOConfig                `mapstructure:"forum_sso"`
 	Plugins                 PluginConfig                  `mapstructure:"plugins"`
 
 	// Enforce only API-key spending windows in simple mode.
@@ -123,56 +136,29 @@ type SimpleModeConfig struct {
 	AutoCreateDefaultGroups bool `mapstructure:"auto_create_default_groups" yaml:"auto_create_default_groups"`
 }
 
-// MCPConfig fixes the public resource URL used by OAuth discovery and tokens.
-// Setting it is also the explicit opt-in that enables MCP.
-type MCPConfig struct {
-	PublicURL string `mapstructure:"public_url"`
+// ForumSSOConfig configures this platform as the OAuth2 provider for the NodeBB
+// community forum, which runs on its own domain and treats us as its identity
+// source, wallet and VIP authority.
+type ForumSSOConfig struct {
+	Enabled               bool   `mapstructure:"enabled"`
+	ClientID              string `mapstructure:"client_id"`
+	ClientSecret          string `mapstructure:"client_secret"`
+	RedirectURLs          string `mapstructure:"redirect_urls"`
+	ForumBaseURL          string `mapstructure:"forum_base_url"`
+	WebhookSecret         string `mapstructure:"webhook_secret"`
+	LoginPagePath         string `mapstructure:"login_page_path"`
+	AuthCodeTTLSeconds    int    `mapstructure:"auth_code_ttl_seconds"`
+	AccessTokenTTLSeconds int    `mapstructure:"access_token_ttl_seconds"`
+	UserLanguage          string `mapstructure:"user_language"`
 }
 
-// Enabled reports whether the operator opted in to the management MCP endpoint.
-func (c MCPConfig) Enabled() bool { return strings.TrimSpace(c.PublicURL) != "" }
-
-// Validate normalizes the configured resource URL without trusting request headers.
-// An empty URL keeps MCP and its OAuth endpoints disabled.
-func (c *MCPConfig) Validate() error {
-	raw := strings.TrimSpace(c.PublicURL)
-	if raw == "" {
-		c.PublicURL = ""
-		return nil
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("mcp.public_url invalid: %w", err)
-	}
-	if !u.IsAbs() || u.Hostname() == "" || !httpguts.ValidHostHeader(u.Host) || strings.ContainsAny(u.Host, "*%") {
-		return fmt.Errorf("mcp.public_url must be an absolute URL with a valid host")
-	}
-	if u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
-		return fmt.Errorf("mcp.public_url must not include userinfo, query, or fragment")
-	}
-	if u.Path != "/api/v1/mcp" || u.EscapedPath() != "/api/v1/mcp" {
-		return fmt.Errorf("mcp.public_url must have the exact path /api/v1/mcp without a trailing slash")
-	}
-	if port := u.Port(); port != "" {
-		n, err := strconv.Atoi(port)
-		if err != nil || n < 1 || n > 65535 {
-			return fmt.Errorf("mcp.public_url must have a valid port")
-		}
-	}
-	u.Scheme = strings.ToLower(u.Scheme)
-	u.Host = strings.ToLower(u.Host)
-	host := u.Hostname()
-	addr, _ := netip.ParseAddr(host)
-	localDevelopment := host == "localhost" || addr.IsLoopback()
-	if u.Scheme != "https" && (u.Scheme != "http" || !localDevelopment) {
-		return fmt.Errorf("mcp.public_url must use HTTPS (HTTP is allowed only for localhost or loopback IPs)")
-	}
-	c.PublicURL = u.String()
-	return nil
-}
+const (
+	jisudengStateKitPublisherID        = "jisudeng-state-kit-release-v1"
+	jisudengStateKitPublisherPublicKey = "gOmq1bdG5kWsA6xe1Oho8L/9FWLfxOeVghA6BN50viM="
+)
 
 // PluginConfig 控制管理员手动上传的本地进程插件。
-// 默认不包含插件，也不允许安装未签名插件；TrustedPublishers 用于追加第三方发布者。
+// 默认不包含插件，也不允许安装未签名插件；TrustedPublishers 用于追加或轮换可信发布者。
 type PluginConfig struct {
 	DataDir              string            `mapstructure:"data_dir"`
 	AllowUnsigned        bool              `mapstructure:"allow_unsigned"`
@@ -262,6 +248,17 @@ type IdempotencyConfig struct {
 	CleanupBatchSize int `mapstructure:"cleanup_batch_size"`
 }
 
+type AICreationSpaceConfig struct {
+	PublicURL string `mapstructure:"public_url"`
+}
+
+type NextChatConfig struct {
+	PublicURL             string `mapstructure:"public_url"`
+	LaunchTokenTTLSeconds int    `mapstructure:"launch_token_ttl_seconds"`
+	SessionTTLSeconds     int    `mapstructure:"session_ttl_seconds"`
+	ExchangeSecret        string `mapstructure:"exchange_secret"`
+}
+
 type BatchImageConfig struct {
 	Enabled                           bool   `mapstructure:"enabled"`
 	MaxItemsPerJobDefault             int    `mapstructure:"max_items_per_job_default"`
@@ -315,28 +312,72 @@ type BatchImageConfig struct {
 // ImageStorageConfig 配置异步图片任务结果上传的 S3 兼容对象存储。
 // Enabled 同时作为异步图片任务功能的总开关：未启用或未配置完整凭证时，
 // 异步生图接口整体禁用，避免把上游返回的大 base64 结果塞进 Redis。
-type ImageStorageConfig struct {
-	Enabled         bool   `mapstructure:"enabled"`
-	Endpoint        string `mapstructure:"endpoint"` // e.g. https://<account_id>.r2.cloudflarestorage.com
-	Region          string `mapstructure:"region"`   // R2 用 "auto"
-	Bucket          string `mapstructure:"bucket"`
-	AccessKeyID     string `mapstructure:"access_key_id"`
-	SecretAccessKey string `mapstructure:"secret_access_key"`
-	Prefix          string `mapstructure:"prefix"`               // S3 key 前缀，如 "images/"
-	ForcePathStyle  bool   `mapstructure:"force_path_style"`     // MinIO/路径风格桶
-	PublicBaseURL   string `mapstructure:"public_base_url"`      // 配了则返回 public_base_url/key 直链；否则 presigned
-	PresignExpiry   int    `mapstructure:"presign_expiry_hours"` // public_base_url 为空时的 presigned 过期时长(小时)
-	MaxDownloadByte int64  `mapstructure:"max_download_bytes"`   // 下载上游 url 图片的字节上限
+type ImageAsyncConfig struct {
+	Enabled                 bool   `mapstructure:"enabled"`
+	QueueEnabled            bool   `mapstructure:"queue_enabled"`
+	WorkerCount             int    `mapstructure:"worker_count"`
+	QueueReadyKey           string `mapstructure:"queue_ready_key"`
+	QueueActiveKey          string `mapstructure:"queue_active_key"`
+	IdempotencyKeyPrefix    string `mapstructure:"idempotency_key_prefix"`
+	JobLockKeyPrefix        string `mapstructure:"job_lock_key_prefix"`
+	ReserveTimeoutSeconds   int    `mapstructure:"reserve_timeout_seconds"`
+	JobLockTTLSeconds       int    `mapstructure:"job_lock_ttl_seconds"`
+	HeartbeatSeconds        int    `mapstructure:"heartbeat_seconds"`
+	StaleActiveAfterSeconds int    `mapstructure:"stale_active_after_seconds"`
+	RecoveryIntervalSeconds int    `mapstructure:"recovery_interval_seconds"`
+	RecoverLimit            int    `mapstructure:"recover_limit"`
 }
 
-// IsConfigured 检查对象存储必要字段是否已配置
-func (c *ImageStorageConfig) IsConfigured() bool {
+type ImageStorageConfig struct {
+	Enabled                bool   `mapstructure:"enabled"`
+	Backend                string `mapstructure:"backend"`
+	Endpoint               string `mapstructure:"endpoint"`
+	Region                 string `mapstructure:"region"`
+	Bucket                 string `mapstructure:"bucket"`
+	AccessKeyID            string `mapstructure:"access_key_id"`
+	SecretAccessKey        string `mapstructure:"secret_access_key"`
+	Prefix                 string `mapstructure:"prefix"`
+	ForcePathStyle         bool   `mapstructure:"force_path_style"`
+	PublicBaseURL          string `mapstructure:"public_base_url"`
+	LocalDir               string `mapstructure:"local_dir"`
+	LocalURLPrefix         string `mapstructure:"local_url_prefix"`
+	PresignExpiry          int    `mapstructure:"presign_expiry_hours"`
+	MaxDownloadByte        int64  `mapstructure:"max_download_bytes"`
+	CleanupIntervalSeconds int    `mapstructure:"cleanup_interval_seconds"`
+	CleanupBatchSize       int    `mapstructure:"cleanup_batch_size"`
+}
+
+func (c *ImageStorageConfig) BackendOrDefault() string {
+	backend := strings.ToLower(strings.TrimSpace(c.Backend))
+	if backend == "" || backend == "auto" {
+		if c.S3Configured() {
+			return "s3"
+		}
+		return "local"
+	}
+	return backend
+}
+
+func (c *ImageStorageConfig) S3Configured() bool {
 	return c.Bucket != "" && c.AccessKeyID != "" && c.SecretAccessKey != ""
 }
 
-// Active 返回异步图片任务是否可用：开关打开且凭证齐全
 func (c *ImageStorageConfig) Active() bool {
-	return c.Enabled && c.IsConfigured()
+	if !c.Enabled {
+		return false
+	}
+	switch c.BackendOrDefault() {
+	case "local":
+		return true
+	case "s3":
+		return c.S3Configured()
+	default:
+		return false
+	}
+}
+
+func (c *ImageStorageConfig) IsConfigured() bool {
+	return c != nil && c.Active()
 }
 
 // MissingCredentialKeys 返回 IsConfigured 所缺的配置键名。
@@ -569,24 +610,6 @@ func shouldApplyLegacyWeChatEnv(configKey, envKey string) bool {
 	return !hasNewEnv
 }
 
-// detectMemoryLimitBytes is replaced in tests so defaults do not depend on the host.
-var detectMemoryLimitBytes = sysutil.MemoryLimitBytes
-
-const (
-	defaultRequestBodyMemoryBudgetBytes = int64(1 << 30)
-	// requestBodyMemoryBudgetDivisor leaves the rest of memory for conversion
-	// state, SSE buffers, caches and GC headroom.
-	requestBodyMemoryBudgetDivisor = 4
-)
-
-// autoRequestBodyMemoryBudget sizes the unconfigured ingress budget to a
-// quarter of the process memory limit. It never goes below the historical
-// 1 GiB default, so small instances keep their previous behavior.
-func autoRequestBodyMemoryBudget(memoryLimitBytes uint64) int64 {
-	// uint64 / 4 always fits in int64.
-	return max(int64(memoryLimitBytes/requestBodyMemoryBudgetDivisor), defaultRequestBodyMemoryBudgetBytes)
-}
-
 func hasExplicitConfigOrEnv(configKey, envKey string) bool {
 	if viper.InConfig(configKey) {
 		return true
@@ -759,9 +782,6 @@ type PricingConfig struct {
 }
 
 type ServerConfig struct {
-	GracefulShutdownTimeout  int       `mapstructure:"graceful_shutdown_timeout"` // seconds; 0 preserves the legacy 5s budget
-	ShutdownDrainDelay       int       `mapstructure:"shutdown_drain_delay"`      // seconds to withdraw from load balancers before closing the listener
-	ReadinessTimeoutSeconds  int       `mapstructure:"readiness_timeout_seconds"` // dependency probe budget; 0 preserves the 1s default
 	Host                     string    `mapstructure:"host"`
 	Port                     int       `mapstructure:"port"`
 	Mode                     string    `mapstructure:"mode"`                  // debug/release
@@ -814,11 +834,17 @@ type SecurityConfig struct {
 	CSP             CSPConfig            `mapstructure:"csp"`
 	ProxyFallback   ProxyFallbackConfig  `mapstructure:"proxy_fallback"`
 	ProxyProbe      ProxyProbeConfig     `mapstructure:"proxy_probe"`
+	// AccountSessionEgressEnabled keeps optional account-session egress opt-in.
+	AccountSessionEgressEnabled bool `mapstructure:"account_session_egress_enabled"`
 	// TrustForwardedIPForAPIKeyACL enables legacy raw forwarded-header takeover.
 	// When disabled, server.trusted_proxies is authoritative for all client-IP consumers.
 	TrustForwardedIPForAPIKeyACL  bool                                       `mapstructure:"trust_forwarded_ip_for_api_key_acl"`
 	ForwardedClientIPHeaders      []string                                   `mapstructure:"forwarded_client_ip_headers" json:"forwarded_client_ip_headers" yaml:"forwarded_client_ip_headers"`
 	forwardedClientIPSettingsLive *atomic.Pointer[ForwardedClientIPSettings] `mapstructure:"-" json:"-" yaml:"-"`
+}
+
+func AccountSessionEgressEnabled(cfg *Config) bool {
+	return cfg != nil && cfg.Security.AccountSessionEgressEnabled
 }
 
 func NormalizeForwardedClientIPHeaders(headers []string) ([]string, error) {
@@ -871,6 +897,12 @@ func (c *Config) ForwardedClientIPSettings() ForwardedClientIPSettings {
 
 func (c *Config) TrustForwardedIPForAPIKeyACL() bool {
 	return c.ForwardedClientIPSettings().TrustForwardedIP
+}
+
+// OpenAILegacyCompatibilityEnabled reports whether the startup-only legacy
+// Responses forwarding mode is enabled.
+func (c *Config) OpenAILegacyCompatibilityEnabled() bool {
+	return c != nil && c.Gateway.OpenAILegacyCompatibilityMode
 }
 
 // ForwardedClientIPTrustEnabled reports whether the legacy forwarded-header
@@ -1031,7 +1063,7 @@ type CircuitBreakerConfig struct {
 }
 
 type ConcurrencyConfig struct {
-	// PingInterval: 并发等待期间的 SSE ping 间隔（秒），0 禁用 ping
+	// PingInterval: 并发等待期间的 SSE ping 间隔（秒）
 	PingInterval int `mapstructure:"ping_interval"`
 }
 
@@ -1150,75 +1182,6 @@ func strictConfigInt(value any) (int, error) {
 }
 
 // GatewayConfig API网关相关配置
-// CodexGatewayPinConfig controls the private HTTP routing experiment.
-// Cookie values are learned from completed Astra responses, never configured.
-type CodexGatewayPinConfig struct {
-	NodeCooldownSeconds int     `mapstructure:"node_cooldown_seconds" json:"node_cooldown_seconds"`
-	RotateNodes         bool    `mapstructure:"rotate_nodes" json:"rotate_nodes"`
-	MaxNodeAttempts     int     `mapstructure:"max_node_attempts" json:"max_node_attempts"`
-	IPAffinity          bool    `mapstructure:"ip_affinity" json:"ip_affinity"`
-	TTLSeconds          int     `mapstructure:"ttl_seconds" json:"ttl_seconds"`
-	Enabled             bool    `mapstructure:"enabled" json:"enabled"`
-	SourceAccountIDs    []int64 `mapstructure:"source_account_ids" json:"source_account_ids"`
-	TargetAccountIDs    []int64 `mapstructure:"target_account_ids" json:"target_account_ids"`
-}
-
-func (c CodexGatewayPinConfig) Validate() error {
-	if c.NodeCooldownSeconds != 0 && (c.NodeCooldownSeconds < 60 || c.NodeCooldownSeconds > 86400) {
-		return fmt.Errorf("astra node cooldown must be 60–86400 seconds")
-	}
-	if c.MaxNodeAttempts < 0 || c.MaxNodeAttempts > 10 {
-		return fmt.Errorf("astra node attempts must be 1–10 (0 uses default 3)")
-	}
-	if c.TTLSeconds != 0 && (c.TTLSeconds < 30 || c.TTLSeconds > 240) {
-		return fmt.Errorf("cookie TTL must be 30–240 seconds")
-	}
-	if !c.Enabled {
-		return nil
-	}
-	if len(c.SourceAccountIDs) == 0 || len(c.TargetAccountIDs) == 0 || len(c.SourceAccountIDs) > 64 || len(c.TargetAccountIDs) > 64 {
-		return fmt.Errorf("gateway.codex_gateway_pin requires 1–64 source_account_ids and target_account_ids")
-	}
-	seen := map[int64]bool{}
-	for _, ids := range [][]int64{c.SourceAccountIDs, c.TargetAccountIDs} {
-		for _, id := range ids {
-			if id <= 0 || seen[id] {
-				return fmt.Errorf("gateway.codex_gateway_pin account IDs must be positive, unique and disjoint")
-			}
-			seen[id] = true
-		}
-	}
-	return nil
-}
-
-// CodexWSAnchorConfig promotes explicitly continued, qualified Astra requests
-// to a pinned WS connection. The account's normal WS switches still apply.
-type CodexWSAnchorConfig struct {
-	TTLSeconds int     `mapstructure:"ttl_seconds" json:"ttl_seconds"`
-	Enabled    bool    `mapstructure:"enabled" json:"enabled"`
-	AccountIDs []int64 `mapstructure:"account_ids" json:"account_ids"`
-}
-
-func (c CodexWSAnchorConfig) Validate() error {
-	if c.TTLSeconds != 0 && (c.TTLSeconds < 60 || c.TTLSeconds > 3600) {
-		return fmt.Errorf("WS TTL must be 60–3600 seconds")
-	}
-	if !c.Enabled {
-		return nil
-	}
-	if len(c.AccountIDs) == 0 || len(c.AccountIDs) > 64 {
-		return fmt.Errorf("gateway.codex_ws_anchor requires 1–64 account_ids")
-	}
-	seen := map[int64]bool{}
-	for _, id := range c.AccountIDs {
-		if id <= 0 || seen[id] {
-			return fmt.Errorf("gateway.codex_ws_anchor account IDs must be positive and unique")
-		}
-		seen[id] = true
-	}
-	return nil
-}
-
 type UpstreamRequestCompressionRule struct {
 	Origin   string `mapstructure:"origin"`
 	Encoding string `mapstructure:"encoding"`
@@ -1226,64 +1189,37 @@ type UpstreamRequestCompressionRule struct {
 
 type GatewayConfig struct {
 	// DisableEncryptedAgentOwnerBinding permits completed opaque agent history
-	// on another normally eligible native Responses account. Delivery fences,
-	// response pointers, authorization and no-replay protections still apply.
+	// on another eligible native Responses account, retaining delivery and pointer ownership.
 	DisableEncryptedAgentOwnerBinding bool `mapstructure:"disable_encrypted_agent_owner_binding"`
-	// OpenAILegacyCompatibilityMode bypasses the post-v2.20 agent recovery
-	// ownership, immutable projections and no-replay gates. Startup-only; false
-	// retains the current policy. Explicit history rebuild settings are ignored.
-	OpenAILegacyCompatibilityMode bool                 `mapstructure:"openai_legacy_compatibility_mode"`
-	UpstreamRouting               upstreamroute.Config `mapstructure:"upstream_routing"`
-	// PrismBrowser is the server-managed browser-session adapter for prism.openai.com.
-	// Account settings only select this route; cookies, sandbox state and the adapter
-	// API key remain outside account credentials.
-	PrismBrowser  GatewayPrismBrowserConfig `mapstructure:"prism_browser"`
-	CodexWSAnchor CodexWSAnchorConfig       `mapstructure:"codex_ws_anchor"`
-	// CodexGatewayPin shares qualified source routing cookies with selected targets.
-	// Disabled by default; applies only to ChatGPT HTTP Responses requests.
-	CodexGatewayPin CodexGatewayPinConfig `mapstructure:"codex_gateway_pin"`
-	// DeepSeek charges per page at upload time and omits the page count. These uploads are unbilled by the gateway.
-	AllowUnbilledDeepseekDocumentParsing bool  `mapstructure:"allow_unbilled_deepseek_document_parsing"`
-	DeepseekFileMaxCount                 int   `mapstructure:"deepseek_file_max_count"`
-	DeepseekFileMaxBytes                 int64 `mapstructure:"deepseek_file_max_bytes"`
-	// MinOutputTokens is the minimum max_output_tokens used when
-	// converting Chat Completions or Anthropic requests to Responses.
-	MinOutputTokens int `mapstructure:"min_output_tokens"`
+	// OpenAILegacyCompatibilityMode bypasses the newer agent-history owner and
+	// recovery gates. It is startup-only and disabled by default.
+	OpenAILegacyCompatibilityMode bool `mapstructure:"openai_legacy_compatibility_mode"`
 	// 等待上游响应头的超时时间（秒），0表示无超时
 	// 注意：这不影响流式数据传输，只控制等待响应头的时间
 	ResponseHeaderTimeout int `mapstructure:"response_header_timeout"`
-	// OpenAIResponseHeaderTimeout: OpenAI/Codex 上游等待响应头的超时时间（秒）。
-	// 默认 0（禁用）；显式配置正数以启用该超时。
+	// OpenAIResponseHeaderTimeout: OpenAI/Codex 上游等待响应头的超时时间（秒），0表示无超时
+	// OpenAI/Codex 请求可能在上游排队较久；默认不使用通用响应头超时截断。
 	OpenAIResponseHeaderTimeout int `mapstructure:"openai_response_header_timeout"`
-	// Disable only new transport cooldowns; existing cooldowns and pauses remain.
-	DisableOpenAITransportErrorCooldown bool `mapstructure:"disable_openai_transport_error_cooldown"`
 	// GrokResponseHeaderTimeout bounds the pre-first-byte wait for xAI/Grok.
 	// A zero value uses the provider-safe default instead of the generic gateway timeout.
 	GrokResponseHeaderTimeout int `mapstructure:"grok_response_header_timeout"`
 	// OpenAIFirstOutputTimeoutSeconds: native HTTP Responses 首个语义输出超时（秒），0表示禁用。
 	OpenAIFirstOutputTimeoutSeconds int `mapstructure:"openai_first_output_timeout_seconds"`
-	// Only authenticated plugin responses may opt into early metadata delivery.
-	OpenAIPluginSSEEarlyEventsEnabled bool `mapstructure:"openai_plugin_sse_early_events_enabled"`
-	// HTTP submission deadline shared across retries; zero disables it.
-	OpenAIUploadTimeoutSeconds int `mapstructure:"openai_upload_timeout_seconds"`
-	// Shared HTTP budget before the first complete model output event; zero disables it.
-	OpenAIPreOutputBudgetSeconds int `mapstructure:"openai_pre_output_budget_seconds"`
 	// OpenAIHighEffortFirstOutputTimeoutSeconds: high/xhigh/max 推理的首个语义输出超时（秒）。
 	// 0 表示回退到 OpenAIFirstOutputTimeoutSeconds。
 	OpenAIHighEffortFirstOutputTimeoutSeconds int `mapstructure:"openai_high_effort_first_output_timeout_seconds"`
+	// MinOutputTokens is the minimum max_output_tokens used by protocol conversion.
+	MinOutputTokens int `mapstructure:"min_output_tokens"`
 	// 请求体最大字节数，用于网关请求体大小限制
 	MaxBodySize int64 `mapstructure:"max_body_size"`
-	// RequestBodyMemoryBudgetBytes bounds buffered ingress allocations per instance; 0 disables it.
-	// When unset in config and env it defaults to 1/4 of the memory limit (at least 1 GiB).
-	RequestBodyMemoryBudgetBytes int64 `mapstructure:"request_body_memory_budget_bytes"`
 	// TextMaxBodySize limits endpoints that cannot carry inline image/video payloads.
 	TextMaxBodySize int64 `mapstructure:"text_max_body_size"`
+	// 非流式上游响应体读取上限（字节），用于防止无界读取导致内存放大
 	// OpenAICodexRequestCompression controls first-party Codex HTTP Responses requests.
 	OpenAICodexRequestCompression string `mapstructure:"openai_codex_request_compression"`
 	// UpstreamRequestCompression selects a supported request content coding per origin.
-	UpstreamRequestCompression []UpstreamRequestCompressionRule `mapstructure:"upstream_request_compression"`
-	// 非流式上游响应体读取上限（字节），用于防止无界读取导致内存放大
-	UpstreamResponseReadMaxBytes int64 `mapstructure:"upstream_response_read_max_bytes"`
+	UpstreamRequestCompression   []UpstreamRequestCompressionRule `mapstructure:"upstream_request_compression"`
+	UpstreamResponseReadMaxBytes int64                            `mapstructure:"upstream_response_read_max_bytes"`
 	// 上游模型列表响应体读取上限（字节）
 	ModelsListReadMaxBytes int64 `mapstructure:"models_list_read_max_bytes"`
 	// 代理探测响应体读取上限（字节）
@@ -1299,10 +1235,9 @@ type GatewayConfig struct {
 	ForceCodexCLI bool `mapstructure:"force_codex_cli"`
 	// DisableCodexIdentityEnforcement: 关闭「强制统一 Codex 出站身份」。上游 /backend-api/codex
 	// 在容量紧张时按客户端身份分优先级降载，被降载的请求会拿到 HTTP 200 + 流内
-	// server_is_overloaded，该次请求失败。默认强制统一出口：OAuth 与 OpenAI API Key 出站的
+	// server_is_overloaded，该次请求失败。默认强制统一出口：所有 OAuth 出站的
 	// User-Agent / originator / version 都改写为网关规范身份，确保没有请求带着第三方或陈旧身份
-	// 出站。API Key 的供应商专用头与显式账号 header_overrides 保留更高优先级。
-	// 置 true 后，OAuth 退回「按最终 UA 配对 originator」，API Key 恢复原有头透传，供回滚使用。
+	// 出站。置 true 后退回「仅按最终 User-Agent 配对 originator」的收口语义，供上游策略变动时回滚。
 	//
 	// 取反义命名是为了让零值安全：该开关会发布为进程级快照，未经 viper 加载而手工构造的
 	// Config（测试、工具）其零值必须落在「强制统一开启」这一侧，否则会静默丢掉这层保护。
@@ -1322,12 +1257,14 @@ type GatewayConfig struct {
 	// OpenAIPassthroughAllowTimeoutHeaders: OpenAI 透传模式是否放行客户端超时头
 	// 关闭（默认）可避免 x-stainless-timeout 等头导致上游提前断流。
 	OpenAIPassthroughAllowTimeoutHeaders bool `mapstructure:"openai_passthrough_allow_timeout_headers"`
+	// DeepSeek file upload limits bound per-user remote file inventory.
+	DeepseekFileMaxCount int   `mapstructure:"deepseek_file_max_count"`
+	DeepseekFileMaxBytes int64 `mapstructure:"deepseek_file_max_bytes"`
+	// Document parsing uploads can incur provider charges outside tool billing. Opt in explicitly.
+	AllowUnbilledDeepseekDocumentParsing bool `mapstructure:"allow_unbilled_deepseek_document_parsing"`
 	// OpenAICompactModel: /responses/compact 上游使用的模型。
 	// compact 端点支持模型滞后于普通 /responses 时，可用该配置降级规避上游错误。
 	OpenAICompactModel string `mapstructure:"openai_compact_model"`
-	// OpenAICodexTicket: ChatGPT OAuth 账号按 (账号, 模型) 捕获 292 长度
-	// x-codex-turn-state，并在住宅 IP 业务请求中注入该头。默认关闭。
-	OpenAICodexTicket OpenAICodexTicketConfig `mapstructure:"openai_codex_ticket"`
 	// OpenAIWS: OpenAI Responses WebSocket 配置（默认开启，可按需回滚到 HTTP）
 	OpenAIWS GatewayOpenAIWSConfig `mapstructure:"openai_ws"`
 	// Live: ChatGPT Frameless Live 会话配置。
@@ -1364,12 +1301,6 @@ type GatewayConfig struct {
 	// ConcurrencySlotTTLMinutes: 并发槽位过期时间（分钟）
 	// 应大于最长 LLM 请求时间，防止请求完成前槽位过期
 	ConcurrencySlotTTLMinutes int `mapstructure:"concurrency_slot_ttl_minutes"`
-	// APIKeySlotTTLSeconds: 普通 API Key 并发槽位的独立过期时间（秒）。
-	// 0 表示继承 concurrency_slot_ttl_minutes 的有效值，升级默认不改变行为；
-	// 显式正值需不低于 30 秒（配置策略下限，非实测安全 SLA，见部署文档）。
-	// 仅作用于普通共享 Redis 实现的 API Key 槽位；account/user 槽位、Live
-	// 租约及 regional concurrency authority 不受影响。
-	APIKeySlotTTLSeconds int `mapstructure:"api_key_slot_ttl_seconds"`
 	// SessionIdleTimeoutMinutes: 会话空闲超时时间（分钟），默认 5 分钟
 	// 用于 Anthropic OAuth/SetupToken 账号的会话数量限制功能
 	// 空闲超过此时间的会话将被自动释放
@@ -1377,9 +1308,8 @@ type GatewayConfig struct {
 
 	// StreamDataIntervalTimeout: 流数据间隔超时（秒），0表示禁用
 	StreamDataIntervalTimeout int `mapstructure:"stream_data_interval_timeout"`
-	// ExcelBPSStreamDataIntervalTimeout: BPS 上游读取无进展超时（秒），0禁用。
-	ExcelBPSStateRedisEnabled         bool `mapstructure:"excel_bps_state_redis_enabled"`
-	ExcelBPSStreamDataIntervalTimeout int  `mapstructure:"excel_bps_stream_data_interval_timeout"`
+	// ExcelBPSStreamDataIntervalTimeout is the BPS upstream progress timeout in seconds.
+	ExcelBPSStreamDataIntervalTimeout int `mapstructure:"excel_bps_stream_data_interval_timeout"`
 	// StreamKeepaliveInterval: 流式 keepalive 间隔（秒），0表示禁用
 	StreamKeepaliveInterval int `mapstructure:"stream_keepalive_interval"`
 	// ImageStreamDataIntervalTimeout: 图片流数据间隔超时（秒），0表示禁用
@@ -1395,6 +1325,9 @@ type GatewayConfig struct {
 	LogUpstreamErrorBody bool `mapstructure:"log_upstream_error_body"`
 	// 上游错误响应体记录最大字节数（超过会截断）
 	LogUpstreamErrorBodyMaxBytes int `mapstructure:"log_upstream_error_body_max_bytes"`
+	// RetryAfterMaxSeconds limits the Retry-After seconds sent downstream.
+	// A zero value uses the safe default of 300 seconds.
+	RetryAfterMaxSeconds int `mapstructure:"retry_after_max_seconds"`
 
 	// API-key 账号在客户端未提供 anthropic-beta 时，是否按需自动补齐（默认关闭以保持兼容）
 	InjectBetaForAPIKey bool `mapstructure:"inject_beta_for_apikey"`
@@ -1406,11 +1339,7 @@ type GatewayConfig struct {
 	MaxAccountSwitches int `mapstructure:"max_account_switches"`
 	// Gemini 账户切换最大次数（Gemini 平台单独配置，因 API 限制更严格）
 	MaxAccountSwitchesGemini int `mapstructure:"max_account_switches_gemini"`
-	// Gemini 同账号重试次数（429/5xx 等可重试错误在换号前对同一账号的重发次数，不含首次请求）
-	MaxSameAccountRetriesGemini int `mapstructure:"max_same_account_retries_gemini"`
 
-	// Let the upstream decide whether to stream thought summaries on Antigravity Gemini compatibility requests.
-	AntigravityGeminiOmitIncludeThoughts bool `mapstructure:"antigravity_gemini_omit_include_thoughts"`
 	// Antigravity 429 fallback 限流时间（分钟），解析重置时间失败时使用
 	AntigravityFallbackCooldownMinutes int `mapstructure:"antigravity_fallback_cooldown_minutes"`
 
@@ -1438,12 +1367,8 @@ type GatewayConfig struct {
 	// CNProviders: 国产 OpenAI 兼容供应商（kimi/zhipu/deepseek）的余额检测配置。
 	// 仅作用于 payg（按量付费）账号：周期探测余额，低于阈值则临时停调。
 	CNProviders GatewayCNProvidersConfig `mapstructure:"cn_providers"`
-}
-
-type GatewayPrismBrowserConfig struct {
-	Enabled bool   `mapstructure:"enabled"`
-	BaseURL string `mapstructure:"base_url"`
-	APIKey  string `mapstructure:"api_key"`
+	// DisableOpenAITransportErrorCooldown keeps accounts schedulable after classified OpenAI transport failures.
+	DisableOpenAITransportErrorCooldown bool `mapstructure:"disable_openai_transport_error_cooldown"`
 }
 
 // GatewayGrokConfig holds Grok-specific gateway scheduling knobs.
@@ -1563,38 +1488,12 @@ func (c *UserMessageQueueConfig) GetEffectiveMode() string {
 	return ""
 }
 
-// OpenAICodexTicketConfig 控制 ChatGPT OAuth 的 x-codex-turn-state 门票。
-// 打票走 harvest_proxy_url（SOCKS），业务出站仍用账号住宅 proxy_id，只替换该请求头。
-// 门票默认有效 3600 秒，临近过期前 refresh_before_seconds 重新打票。
-type OpenAICodexTicketConfig struct {
-	Enabled                      bool     `mapstructure:"enabled"`
-	TargetLength                 int      `mapstructure:"target_length"`
-	TTLSeconds                   int      `mapstructure:"ttl_seconds"`
-	RefreshBeforeSeconds         int      `mapstructure:"refresh_before_seconds"`
-	HarvestProxyURL              string   `mapstructure:"harvest_proxy_url"`
-	HarvestProbeIntervalSeconds  int      `mapstructure:"harvest_probe_interval_seconds"`
-	HarvestCooldownSeconds       int      `mapstructure:"harvest_cooldown_seconds"`
-	MaxProbesPerRound            int      `mapstructure:"max_probes_per_round"`
-	HarvestAttemptTimeoutSeconds int      `mapstructure:"harvest_attempt_timeout_seconds"`
-	FailClosed                   bool     `mapstructure:"fail_closed"`
-	Models                       []string `mapstructure:"models"`
-}
-
 // DefaultOpenAIWSClientFirstMessageTimeoutSeconds preserves the legacy ingress deadline.
 const DefaultOpenAIWSClientFirstMessageTimeoutSeconds = 30
-
-// GatewayOpenAIWSSmartProtocolConfig controls new sessions only. Disabled preserves legacy routing.
-type GatewayOpenAIWSSmartProtocolConfig struct {
-	Enabled              bool   `mapstructure:"enabled"`
-	Mode                 string `mapstructure:"mode"`
-	LargeOutputThreshold int    `mapstructure:"large_output_threshold"`
-	LongContextBytes     int    `mapstructure:"long_context_bytes"`
-}
 
 // GatewayOpenAIWSConfig OpenAI Responses WebSocket 配置。
 // 注意：默认全局开启；如需回滚可使用 force_http 或关闭 enabled。
 type GatewayOpenAIWSConfig struct {
-	SmartProtocol GatewayOpenAIWSSmartProtocolConfig `mapstructure:"smart_protocol"`
 	// ModeRouterV2Enabled: 新版 WS mode 路由开关（默认 false；关闭时保持 legacy 行为）
 	ModeRouterV2Enabled bool `mapstructure:"mode_router_v2_enabled"`
 	// IngressModeDefault: ingress 默认模式（off/ctx_pool/passthrough/http_bridge）
@@ -1634,16 +1533,9 @@ type GatewayOpenAIWSConfig struct {
 	ClientReadLimitBytes int64 `mapstructure:"client_read_limit_bytes"`
 	// HTTPBridgeEnabled: 首包过大时，保持客户端 WS，改用 HTTP Responses 上游。
 	HTTPBridgeEnabled bool `mapstructure:"http_bridge_enabled"`
-	// Explicit operator opt-in: unreadable provider state may be detached while
-	// caller-supplied completed tool history is carried as inert, unverified data.
-	ClientHistoryRecoveryEnabled bool `mapstructure:"client_history_recovery_enabled"`
-	// Explicit destructive compatibility mode for HTTP and WS: discard opaque
-	// provider state and carry tool history only as caller-supplied text.
-	LossyHistoryRestartEnabled bool `mapstructure:"lossy_history_restart_enabled"`
 	// HTTPBridgeThresholdBytes: 触发 HTTP bridge 的入站 WS payload 阈值。
 	HTTPBridgeThresholdBytes int64 `mapstructure:"http_bridge_threshold_bytes"`
-	// SSEAccelerationMaxPayloadBytes bounds the encoded HTTP-to-WS request, including its JSON newline.
-	// Larger requests remain on HTTP/SSE; native WS ingress is unaffected.
+	// SSEAccelerationMaxPayloadBytes limits HTTP-to-WS SSE request payloads; larger requests stay on HTTP.
 	SSEAccelerationMaxPayloadBytes int64 `mapstructure:"sse_acceleration_max_payload_bytes"`
 
 	// Feature 开关：v2 优先于 v1
@@ -1868,9 +1760,6 @@ type GatewaySchedulingConfig struct {
 	DbFallbackTimeoutSeconds int `mapstructure:"db_fallback_timeout_seconds"`
 	// 受控回源限流（实例级 QPS），0 表示不限制
 	DbFallbackMaxQPS int `mapstructure:"db_fallback_max_qps"`
-	// OpenAI 请求发送前账户快照的进程内缓存 TTL（秒），0 表示关闭。
-	// 启用后账户停用、换组或代理变更最坏可延迟该时长生效。
-	OpenAITurnAdmissionCacheTTLSeconds int `mapstructure:"openai_turn_admission_cache_ttl_seconds"`
 
 	// Outbox 轮询与滞后阈值配置
 	// Outbox 轮询周期（秒）
@@ -2013,6 +1902,22 @@ type OpsCleanupConfig struct {
 
 type OpsAggregationConfig struct {
 	Enabled bool `mapstructure:"enabled"`
+}
+
+// IPRiskConfig controls the shadow-only IP risk detector.
+type IPRiskConfig struct {
+	Enabled                   bool   `mapstructure:"enabled"`
+	HMACKey                   string `mapstructure:"hmac_key" json:"-" yaml:"-"`
+	IncrementalDelaySeconds   int    `mapstructure:"incremental_delay_seconds"`
+	ReconcileIntervalMinutes  int    `mapstructure:"reconcile_interval_minutes"`
+	DailyScanIntervalHours    int    `mapstructure:"daily_scan_interval_hours"`
+	EventRetentionDays        int    `mapstructure:"event_retention_days"`
+	CaseRetentionDays         int    `mapstructure:"case_retention_days"`
+	HistoricalBackfillEnabled bool   `mapstructure:"historical_backfill_enabled"`
+	HistoricalBackfillMaxDays int    `mapstructure:"historical_backfill_max_days"`
+	ManualScanMaxDays         int    `mapstructure:"manual_scan_max_days"`
+	RetentionBatchSize        int    `mapstructure:"retention_batch_size"`
+	EvaluationQueueCapacity   int    `mapstructure:"evaluation_queue_capacity"`
 }
 
 type OpsMetricsCollectorCacheConfig struct {
@@ -2213,6 +2118,7 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	if err := viper.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config error: %w", err)
 	}
+	cfg.Plugins.TrustedPublishers = withBuiltInPluginPublishers(cfg.Plugins.TrustedPublishers)
 	if trustedProxiesEnvConfigured {
 		cfg.Server.TrustedProxies = normalizeStringSlice(strings.Split(trustedProxiesEnv, ","))
 	}
@@ -2220,15 +2126,6 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 		cfg.Security.ForwardedClientIPHeaders = normalizeStringSlice(strings.Split(forwardedClientIPHeadersEnv, ","))
 	}
 	cfg.Server.TrustedProxiesConfigured = trustedProxiesConfigured
-	// Mirror viper's own precedence: an empty environment variable is ignored by
-	// viper, so it must not pin the static default either (e.g. Compose ${VAR:-}).
-	if !viper.InConfig("gateway.request_body_memory_budget_bytes") && os.Getenv("GATEWAY_REQUEST_BODY_MEMORY_BUDGET_BYTES") == "" {
-		memoryLimit := detectMemoryLimitBytes()
-		cfg.Gateway.RequestBodyMemoryBudgetBytes = autoRequestBodyMemoryBudget(memoryLimit)
-		slog.Info("gateway.request_body_memory_budget_bytes auto-sized from memory limit",
-			"budget_bytes", cfg.Gateway.RequestBodyMemoryBudgetBytes,
-			"memory_limit_bytes", memoryLimit)
-	}
 	if cfg.Gateway.OpenAIScheduler.StickyEscapeTTFTMs == 0 {
 		cfg.Gateway.OpenAIScheduler.StickyEscapeTTFTMs = 15000
 	}
@@ -2257,6 +2154,7 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	}
 	cfg.Server.FrontendURL = strings.TrimSpace(cfg.Server.FrontendURL)
 	cfg.JWT.Secret = strings.TrimSpace(cfg.JWT.Secret)
+	cfg.IPRisk.HMACKey = strings.TrimSpace(cfg.IPRisk.HMACKey)
 	cfg.LinuxDo.ClientID = strings.TrimSpace(cfg.LinuxDo.ClientID)
 	cfg.LinuxDo.ClientSecret = strings.TrimSpace(cfg.LinuxDo.ClientSecret)
 	cfg.LinuxDo.AuthorizeURL = strings.TrimSpace(cfg.LinuxDo.AuthorizeURL)
@@ -2337,6 +2235,10 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 		cfg.Gateway.UserMessageQueue.Mode = ""
 	}
 
+	cfg.NextChat.PublicURL = strings.TrimRight(strings.TrimSpace(cfg.NextChat.PublicURL), "/")
+	cfg.NextChat.ExchangeSecret = strings.TrimSpace(cfg.NextChat.ExchangeSecret)
+	cfg.AICreationSpace.PublicURL = strings.TrimRight(strings.TrimSpace(cfg.AICreationSpace.PublicURL), "/")
+
 	// Auto-generate TOTP encryption key if not set (32 bytes = 64 hex chars for AES-256)
 	cfg.Totp.EncryptionKey = strings.TrimSpace(cfg.Totp.EncryptionKey)
 	if cfg.Totp.EncryptionKey == "" {
@@ -2385,6 +2287,17 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	return &cfg, nil
 }
 
+func withBuiltInPluginPublishers(configured map[string]string) map[string]string {
+	merged := make(map[string]string, len(configured)+1)
+	for id, publicKey := range configured {
+		merged[id] = publicKey
+	}
+	if _, exists := merged[jisudengStateKitPublisherID]; !exists {
+		merged[jisudengStateKitPublisherID] = jisudengStateKitPublisherPublicKey
+	}
+	return merged
+}
+
 func configureConfigSource(setConfigFile, addConfigPath func(string)) {
 	if configFile := strings.TrimSpace(os.Getenv("CONFIG_FILE")); configFile != "" {
 		setConfigFile(configFile)
@@ -2402,31 +2315,13 @@ func configureConfigSource(setConfigFile, addConfigPath func(string)) {
 }
 
 func setDefaults() {
+	viper.SetDefault("mcp.public_url", "")
 	viper.SetDefault("gateway.disable_encrypted_agent_owner_binding", false)
 	viper.SetDefault("gateway.openai_legacy_compatibility_mode", false)
-	viper.SetDefault("gateway.upstream_routing.enabled", false)
-	viper.SetDefault("runtime.role", RuntimeRoleFull)
-	viper.SetDefault("runtime.node_id", "")
-	viper.SetDefault("runtime.image_relay_owner_origin", "")
-	viper.SetDefault("runtime.ws_node_owner.enabled", false)
-	viper.SetDefault("runtime.ws_node_owner.node_id", "")
-	viper.SetDefault("runtime.scheduler_snapshot_mode", SchedulerSnapshotModeAuto)
-	viper.SetDefault("runtime.scheduler_readiness.enabled", false)
-	viper.SetDefault("runtime.scheduler_readiness.buckets", []string{})
-	viper.SetDefault("runtime.scheduler_readiness.max_age_seconds", 900)
-	viper.SetDefault("runtime.regional_scheduler_file", "")
-	viper.SetDefault("runtime.regional_auth_file", "")
-	viper.SetDefault("runtime.regional_concurrency_file", "")
-	viper.SetDefault("runtime.regional_funds_file", "")
-	viper.SetDefault("runtime.serverless_id", "")
-	viper.SetDefault("runtime.serverless_endpoint", "")
-	viper.SetDefault("runtime.serverless_region", "")
-	viper.SetDefault("runtime.serverless_secret", "")
-	viper.SetDefault("runtime.serverless_response_header_timeout", 0)
-	viper.SetDefault("server.graceful_shutdown_timeout", 5)
-	viper.SetDefault("server.shutdown_drain_delay", 0)
 	viper.SetDefault("run_mode", RunModeStandard)
-	viper.SetDefault("gateway.min_output_tokens", 128)
+	viper.SetDefault("runtime.regional_auth_file", "")
+	viper.SetDefault("runtime.role", RuntimeRoleFull)
+	viper.SetDefault("runtime.regional_scheduler_file", "")
 	viper.SetDefault("simple_mode.auto_create_default_groups", true)
 	viper.SetDefault("simple_mode_key_rate_limit_enabled", false)
 
@@ -2436,8 +2331,7 @@ func setDefaults() {
 	viper.SetDefault("server.mode", "release")
 	viper.SetDefault("server.enable_server_timing", false)
 	viper.SetDefault("server.frontend_url", "")
-	viper.SetDefault("server.read_header_timeout", 10)      // 10秒读取请求头
-	viper.SetDefault("server.readiness_timeout_seconds", 0) // 依赖探测超时，0 保持 1 秒默认值
+	viper.SetDefault("server.read_header_timeout", 10) // 10秒读取请求头
 	viper.SetDefault("server.max_header_bytes", 64*1024)
 	viper.SetDefault("server.idle_timeout", 120) // 120秒空闲超时
 	viper.SetDefault("server.max_request_body_size", int64(256*1024*1024))
@@ -2471,7 +2365,6 @@ func setDefaults() {
 	// CORS
 	viper.SetDefault("cors.allowed_origins", []string{})
 	viper.SetDefault("cors.allow_credentials", true)
-	viper.SetDefault("mcp.public_url", "")
 
 	// WebAuthn / Passkeys are opt-in because every deployment must explicitly
 	// declare its relying-party domain and trusted browser origins.
@@ -2486,13 +2379,13 @@ func setDefaults() {
 		"api.openai.com",
 		"api.anthropic.com",
 		"api.kimi.com",
-		"api.kimi.ai",
 		"api.moonshot.ai",
 		"api.moonshot.cn",
 		"open.bigmodel.cn",
 		"api.minimaxi.com", // MiniMax CN quota + inference
 		"api.minimax.io",   // MiniMax intl; frozen allowlists must add this host to use the intl site
 		"opencode.ai",
+		"api.cline.bot",
 		"api.mistral.ai",
 		"generativelanguage.googleapis.com",
 		"cloudcode-pa.googleapis.com",
@@ -2510,6 +2403,7 @@ func setDefaults() {
 	viper.SetDefault("security.csp.enabled", true)
 	viper.SetDefault("security.csp.policy", DefaultCSPPolicy)
 	viper.SetDefault("security.proxy_probe.insecure_skip_verify", false)
+	viper.SetDefault("security.account_session_egress_enabled", false)
 	viper.SetDefault("security.trust_forwarded_ip_for_api_key_acl", true)
 
 	// Security - disable direct fallback on proxy error
@@ -2679,9 +2573,23 @@ func setDefaults() {
 	viper.SetDefault("batch_image.vertex_output_retention_hours", 72)
 	viper.SetDefault("batch_image.vertex_batch_prediction_base_url", "")
 	viper.SetDefault("batch_image.vertex_gcs_base_url", "")
+	viper.SetDefault("image_async.enabled", false)
+	viper.SetDefault("image_async.queue_enabled", false)
+	viper.SetDefault("image_async.worker_count", 4)
+	viper.SetDefault("image_async.queue_ready_key", "image_task:queue:ready")
+	viper.SetDefault("image_async.queue_active_key", "image_task:queue:active")
+	viper.SetDefault("image_async.idempotency_key_prefix", "image_task:idem:")
+	viper.SetDefault("image_async.job_lock_key_prefix", "image_task:lock:")
+	viper.SetDefault("image_async.reserve_timeout_seconds", 5)
+	viper.SetDefault("image_async.job_lock_ttl_seconds", 300)
+	viper.SetDefault("image_async.heartbeat_seconds", 30)
+	viper.SetDefault("image_async.stale_active_after_seconds", 600)
+	viper.SetDefault("image_async.recovery_interval_seconds", 60)
+	viper.SetDefault("image_async.recover_limit", 100)
 
 	// Image storage (async image task result offload to S3-compatible object storage)
 	viper.SetDefault("image_storage.enabled", false)
+	viper.SetDefault("image_storage.backend", "local")
 	viper.SetDefault("image_storage.region", "auto")
 	viper.SetDefault("image_storage.prefix", "images/")
 	viper.SetDefault("image_storage.force_path_style", false)
@@ -2696,6 +2604,10 @@ func setDefaults() {
 	viper.SetDefault("image_storage.access_key_id", "")
 	viper.SetDefault("image_storage.secret_access_key", "")
 	viper.SetDefault("image_storage.public_base_url", "")
+	viper.SetDefault("image_storage.local_dir", "")
+	viper.SetDefault("image_storage.local_url_prefix", "/v1/images/task-assets/")
+	viper.SetDefault("image_storage.cleanup_interval_seconds", 60)
+	viper.SetDefault("image_storage.cleanup_batch_size", 100)
 
 	// Ops (vNext)
 	viper.SetDefault("ops.enabled", true)
@@ -2711,6 +2623,19 @@ func setDefaults() {
 	viper.SetDefault("ops.metrics_collector_cache.enabled", true)
 	// TTL should be slightly larger than collection interval (1m) to maximize cross-replica cache hits.
 	viper.SetDefault("ops.metrics_collector_cache.ttl", 65*time.Second)
+
+	viper.SetDefault("ip_risk.enabled", true)
+	viper.SetDefault("ip_risk.hmac_key", "")
+	viper.SetDefault("ip_risk.incremental_delay_seconds", 10)
+	viper.SetDefault("ip_risk.reconcile_interval_minutes", 5)
+	viper.SetDefault("ip_risk.daily_scan_interval_hours", 24)
+	viper.SetDefault("ip_risk.event_retention_days", 90)
+	viper.SetDefault("ip_risk.case_retention_days", 365)
+	viper.SetDefault("ip_risk.historical_backfill_enabled", false)
+	viper.SetDefault("ip_risk.historical_backfill_max_days", 90)
+	viper.SetDefault("ip_risk.manual_scan_max_days", 90)
+	viper.SetDefault("ip_risk.retention_batch_size", 5000)
+	viper.SetDefault("ip_risk.evaluation_queue_capacity", 4096)
 
 	// JWT
 	viper.SetDefault("jwt.secret", "")
@@ -2812,60 +2737,36 @@ func setDefaults() {
 	viper.SetDefault("idempotency.max_stored_response_len", 64*1024)
 	viper.SetDefault("idempotency.cleanup_interval_seconds", 60)
 	viper.SetDefault("idempotency.cleanup_batch_size", 500)
+	viper.SetDefault("ai_creation_space.public_url", "https://canvas.jisudeng.com")
+	viper.SetDefault("nextchat.public_url", "/ai")
+	viper.SetDefault("nextchat.launch_token_ttl_seconds", 120)
+	viper.SetDefault("nextchat.session_ttl_seconds", 604800)
+	viper.SetDefault("nextchat.exchange_secret", "")
 
 	// Gateway
 	viper.SetDefault("gateway.response_header_timeout", 600) // 600秒(10分钟)等待上游响应头，LLM高负载时可能排队较久
 	viper.SetDefault("gateway.openai_response_header_timeout", 0)
-	viper.SetDefault("gateway.disable_openai_transport_error_cooldown", false)
 	viper.SetDefault("gateway.grok_response_header_timeout", 120)
-	viper.SetDefault("gateway.allow_unbilled_deepseek_document_parsing", false)
 	viper.SetDefault("gateway.deepseek_file_max_count", DefaultDeepseekFileMaxCount)
 	viper.SetDefault("gateway.deepseek_file_max_bytes", DefaultDeepseekFileMaxBytes)
+	viper.SetDefault("gateway.allow_unbilled_deepseek_document_parsing", false)
 	viper.SetDefault("gateway.openai_first_output_timeout_seconds", 0)
-	viper.SetDefault("gateway.openai_plugin_sse_early_events_enabled", false)
-	viper.SetDefault("gateway.openai_upload_timeout_seconds", 0)
-	viper.SetDefault("gateway.openai_pre_output_budget_seconds", 0)
 	viper.SetDefault("gateway.openai_high_effort_first_output_timeout_seconds", 0)
 	viper.SetDefault("gateway.log_upstream_error_body", true)
 	viper.SetDefault("gateway.log_upstream_error_body_max_bytes", 2048)
+	viper.SetDefault("gateway.retry_after_max_seconds", 300)
 	viper.SetDefault("gateway.inject_beta_for_apikey", false)
 	viper.SetDefault("gateway.failover_on_400", false)
 	viper.SetDefault("gateway.max_account_switches", 10)
 	viper.SetDefault("gateway.max_account_switches_gemini", 3)
 	viper.SetDefault("gateway.api_key_queue.max_waiting", defaultAPIKeyQueueMaxWaiting)
 	viper.SetDefault("gateway.api_key_queue.timeout_seconds", defaultAPIKeyQueueTimeoutSeconds)
-	viper.SetDefault("gateway.max_same_account_retries_gemini", 4)
 	viper.SetDefault("gateway.force_codex_cli", false)
-	viper.SetDefault("gateway.codex_ws_anchor.ttl_seconds", 3600)
-	viper.SetDefault("gateway.codex_gateway_pin.ttl_seconds", 230)
-	viper.SetDefault("gateway.codex_gateway_pin.node_cooldown_seconds", 3600)
-	viper.SetDefault("gateway.codex_gateway_pin.rotate_nodes", false)
-	viper.SetDefault("gateway.codex_gateway_pin.max_node_attempts", 0)
-	viper.SetDefault("gateway.codex_gateway_pin.ip_affinity", false)
-	viper.SetDefault("gateway.codex_ws_anchor.enabled", false)
-	viper.SetDefault("gateway.codex_ws_anchor.account_ids", []int64{})
-	viper.SetDefault("gateway.codex_gateway_pin.enabled", false)
-	viper.SetDefault("gateway.codex_gateway_pin.source_account_ids", []int64{})
-	viper.SetDefault("gateway.codex_gateway_pin.target_account_ids", []int64{})
 	viper.SetDefault("gateway.disable_codex_identity_enforcement", false)
 	viper.SetDefault("gateway.disable_codex_originator_normalization", false)
 	viper.SetDefault("gateway.codex_image_generation_bridge_enabled", false)
 	viper.SetDefault("gateway.openai_passthrough_allow_timeout_headers", false)
 	viper.SetDefault("gateway.openai_compact_model", "gpt-5.5")
-	viper.SetDefault("gateway.prism_browser.enabled", false)
-	viper.SetDefault("gateway.prism_browser.base_url", "http://127.0.0.1:8319/v1")
-	viper.SetDefault("gateway.prism_browser.api_key", "")
-	viper.SetDefault("gateway.openai_codex_ticket.enabled", false)
-	viper.SetDefault("gateway.openai_codex_ticket.target_length", 780)
-	viper.SetDefault("gateway.openai_codex_ticket.ttl_seconds", 240)
-	viper.SetDefault("gateway.openai_codex_ticket.refresh_before_seconds", 60)
-	viper.SetDefault("gateway.openai_codex_ticket.harvest_proxy_url", "")
-	viper.SetDefault("gateway.openai_codex_ticket.harvest_probe_interval_seconds", 180)
-	viper.SetDefault("gateway.openai_codex_ticket.harvest_cooldown_seconds", 180)
-	viper.SetDefault("gateway.openai_codex_ticket.max_probes_per_round", 6)
-	viper.SetDefault("gateway.openai_codex_ticket.harvest_attempt_timeout_seconds", 25)
-	viper.SetDefault("gateway.openai_codex_ticket.fail_closed", false)
-	viper.SetDefault("gateway.openai_codex_ticket.models", []string{"gpt-6-astra", "gpt-5.6-sol"})
 	viper.SetDefault("gateway.live.max_session_duration_seconds", 3600)
 	// OpenAI Responses WebSocket（默认开启；可通过 force_http 紧急回滚）
 	viper.SetDefault("gateway.openai_ws.enabled", true)
@@ -2883,15 +2784,9 @@ func setDefaults() {
 	viper.SetDefault("gateway.openai_ws.store_disabled_force_new_conn", true)
 	viper.SetDefault("gateway.openai_ws.prewarm_generate_enabled", false)
 	viper.SetDefault("gateway.openai_ws.client_read_limit_bytes", 64*1024*1024)
-	viper.SetDefault("gateway.openai_ws.smart_protocol.enabled", false)
-	viper.SetDefault("gateway.openai_ws.smart_protocol.mode", "auto")
-	viper.SetDefault("gateway.openai_ws.smart_protocol.large_output_threshold", 2000)
-	viper.SetDefault("gateway.openai_ws.smart_protocol.long_context_bytes", 200000)
-	viper.SetDefault("gateway.openai_ws.http_bridge_enabled", true)
-	viper.SetDefault("gateway.openai_ws.client_history_recovery_enabled", false)
-	viper.SetDefault("gateway.openai_ws.lossy_history_restart_enabled", false)
-	viper.SetDefault("gateway.openai_ws.http_bridge_threshold_bytes", 15*1024*1024)
 	viper.SetDefault("gateway.openai_ws.sse_acceleration_max_payload_bytes", 15*1024*1024)
+	viper.SetDefault("gateway.openai_ws.http_bridge_enabled", true)
+	viper.SetDefault("gateway.openai_ws.http_bridge_threshold_bytes", 15*1024*1024)
 	viper.SetDefault("gateway.openai_ws.responses_websockets", false)
 	viper.SetDefault("gateway.openai_ws.responses_websockets_v2", true)
 	viper.SetDefault("gateway.openai_ws.max_conns_per_account", 128)
@@ -2959,13 +2854,10 @@ func setDefaults() {
 	viper.SetDefault("gateway.image_concurrency.overflow_mode", ImageConcurrencyOverflowModeReject)
 	viper.SetDefault("gateway.image_concurrency.wait_timeout_seconds", 30)
 	viper.SetDefault("gateway.image_concurrency.max_waiting_requests", 100)
-	viper.SetDefault("gateway.antigravity_gemini_omit_include_thoughts", false)
 	viper.SetDefault("gateway.antigravity_fallback_cooldown_minutes", 1)
 	viper.SetDefault("gateway.antigravity_extra_retries", 10)
+	viper.SetDefault("gateway.min_output_tokens", 128)
 	viper.SetDefault("gateway.max_body_size", int64(256*1024*1024))
-	// Without explicit config or env, load() replaces this with a size derived
-	// from the memory limit (see autoRequestBodyMemoryBudget).
-	viper.SetDefault("gateway.request_body_memory_budget_bytes", defaultRequestBodyMemoryBudgetBytes)
 	viper.SetDefault("gateway.text_max_body_size", int64(32*1024*1024))
 	viper.SetDefault("gateway.openai_codex_request_compression", "zstd")
 	viper.SetDefault("gateway.upstream_response_read_max_bytes", DefaultUpstreamResponseReadMaxBytes)
@@ -2982,14 +2874,12 @@ func setDefaults() {
 	viper.SetDefault("gateway.max_upstream_clients", 5000)
 	viper.SetDefault("gateway.client_idle_ttl_seconds", 900)
 	viper.SetDefault("gateway.concurrency_slot_ttl_minutes", 30) // 并发槽位过期时间（支持超长请求）
-	viper.SetDefault("gateway.api_key_slot_ttl_seconds", 0)      // 普通 API Key 槽位独立 TTL；0=继承 concurrency_slot_ttl_minutes
 	viper.SetDefault("gateway.stream_data_interval_timeout", 180)
 	viper.SetDefault("gateway.excel_bps_stream_data_interval_timeout", 120)
-	viper.SetDefault("gateway.excel_bps_state_redis_enabled", false)
 	viper.SetDefault("gateway.stream_keepalive_interval", 10)
 	viper.SetDefault("gateway.image_stream_data_interval_timeout", 900)
 	viper.SetDefault("gateway.image_stream_keepalive_interval", 10)
-	viper.SetDefault("gateway.image_nonstream_keepalive_interval", 0)
+	viper.SetDefault("gateway.image_nonstream_keepalive_interval", 15)
 	viper.SetDefault("gateway.max_line_size", 500*1024*1024)
 	viper.SetDefault("gateway.scheduling.sticky_session_max_waiting", 3)
 	viper.SetDefault("gateway.scheduling.sticky_session_wait_timeout", 120*time.Second)
@@ -3005,7 +2895,6 @@ func setDefaults() {
 	viper.SetDefault("gateway.scheduling.db_fallback_enabled", true)
 	viper.SetDefault("gateway.scheduling.db_fallback_timeout_seconds", 0)
 	viper.SetDefault("gateway.scheduling.db_fallback_max_qps", 0)
-	viper.SetDefault("gateway.scheduling.openai_turn_admission_cache_ttl_seconds", 0)
 	viper.SetDefault("gateway.scheduling.outbox_poll_interval_seconds", 1)
 	viper.SetDefault("gateway.scheduling.outbox_lag_warn_seconds", 5)
 	viper.SetDefault("gateway.scheduling.outbox_lag_rebuild_seconds", 10)
@@ -3132,6 +3021,17 @@ func setEnvReachableDefaults() {
 		viper.SetDefault(provider+".frontend_redirect_url", "")
 	}
 
+	viper.SetDefault("forum_sso.enabled", false)
+	viper.SetDefault("forum_sso.client_id", "")
+	viper.SetDefault("forum_sso.client_secret", "")
+	viper.SetDefault("forum_sso.redirect_urls", "")
+	viper.SetDefault("forum_sso.forum_base_url", "")
+	viper.SetDefault("forum_sso.webhook_secret", "")
+	viper.SetDefault("forum_sso.login_page_path", "/login")
+	viper.SetDefault("forum_sso.auth_code_ttl_seconds", 60)
+	viper.SetDefault("forum_sso.access_token_ttl_seconds", 2592000)
+	viper.SetDefault("forum_sso.user_language", "zh-CN")
+
 	viper.SetDefault("dingtalk_connect.client_id", "")
 	viper.SetDefault("dingtalk_connect.client_secret", "")
 	viper.SetDefault("dingtalk_connect.internal_corp_id", "")
@@ -3154,23 +3054,11 @@ func setEnvReachableDefaults() {
 }
 
 func (c *Config) Validate() error {
+	if err := c.MCP.Validate(); err != nil {
+		return err
+	}
 	if _, _, err := c.Gateway.DeepseekFileQuota(); err != nil {
 		return err
-	}
-	if _, err := upstreamroute.New(c.Gateway.UpstreamRouting); err != nil {
-		return fmt.Errorf("gateway.upstream_routing: %w", err)
-	}
-	if err := c.validateRuntime(); err != nil {
-		return err
-	}
-	if err := c.Gateway.CodexWSAnchor.Validate(); err != nil {
-		return err
-	}
-	if err := c.Gateway.CodexGatewayPin.Validate(); err != nil {
-		return err
-	}
-	if c.Gateway.MinOutputTokens < 16 {
-		return fmt.Errorf("gateway.min_output_tokens must be at least 16")
 	}
 	forwardedClientIPHeaders, err := NormalizeForwardedClientIPHeaders(c.Security.ForwardedClientIPHeaders)
 	if err != nil {
@@ -3194,9 +3082,6 @@ func (c *Config) Validate() error {
 	}
 	if c.Server.ReadHeaderTimeout < 1 || c.Server.ReadHeaderTimeout > 60 {
 		return fmt.Errorf("server.read_header_timeout must be between 1 and 60 seconds")
-	}
-	if c.Server.ReadinessTimeoutSeconds < 0 || c.Server.ReadinessTimeoutSeconds > 60 {
-		return fmt.Errorf("server.readiness_timeout_seconds must be between 0 and 60 seconds")
 	}
 	if c.Server.MaxHeaderBytes < 8*1024 || c.Server.MaxHeaderBytes > 1024*1024 {
 		return fmt.Errorf("server.max_header_bytes must be between 8192 and 1048576 bytes")
@@ -3252,6 +3137,44 @@ func (c *Config) Validate() error {
 	// 选择 bytes 而不是 rune 计数，确保二进制/随机串的长度语义更接近“熵”而非“字符数”。
 	if len([]byte(jwtSecret)) < 32 {
 		return fmt.Errorf("jwt.secret must be at least 32 bytes")
+	}
+	if c.IPRisk.Enabled {
+		if configured := strings.TrimSpace(c.IPRisk.HMACKey); configured != "" {
+			keyBytes := []byte(configured)
+			if decoded, decodeErr := hex.DecodeString(configured); decodeErr == nil {
+				keyBytes = decoded
+			}
+			if len(keyBytes) < 32 {
+				return fmt.Errorf("ip_risk.hmac_key must be at least 32 bytes")
+			}
+		}
+		if c.IPRisk.IncrementalDelaySeconds < 1 || c.IPRisk.IncrementalDelaySeconds > 60 {
+			return fmt.Errorf("ip_risk.incremental_delay_seconds must be between 1 and 60")
+		}
+		if c.IPRisk.ReconcileIntervalMinutes < 1 || c.IPRisk.ReconcileIntervalMinutes > 1440 {
+			return fmt.Errorf("ip_risk.reconcile_interval_minutes must be between 1 and 1440")
+		}
+		if c.IPRisk.DailyScanIntervalHours < 1 || c.IPRisk.DailyScanIntervalHours > 168 {
+			return fmt.Errorf("ip_risk.daily_scan_interval_hours must be between 1 and 168")
+		}
+		if c.IPRisk.EventRetentionDays < 1 || c.IPRisk.EventRetentionDays > 365 {
+			return fmt.Errorf("ip_risk.event_retention_days must be between 1 and 365")
+		}
+		if c.IPRisk.CaseRetentionDays < 1 || c.IPRisk.CaseRetentionDays > 3650 {
+			return fmt.Errorf("ip_risk.case_retention_days must be between 1 and 3650")
+		}
+		if c.IPRisk.HistoricalBackfillMaxDays < 1 || c.IPRisk.HistoricalBackfillMaxDays > 90 {
+			return fmt.Errorf("ip_risk.historical_backfill_max_days must be between 1 and 90")
+		}
+		if c.IPRisk.ManualScanMaxDays < 1 || c.IPRisk.ManualScanMaxDays > 90 {
+			return fmt.Errorf("ip_risk.manual_scan_max_days must be between 1 and 90")
+		}
+		if c.IPRisk.RetentionBatchSize < 100 || c.IPRisk.RetentionBatchSize > 50000 {
+			return fmt.Errorf("ip_risk.retention_batch_size must be between 100 and 50000")
+		}
+		if c.IPRisk.EvaluationQueueCapacity < 128 || c.IPRisk.EvaluationQueueCapacity > 100000 {
+			return fmt.Errorf("ip_risk.evaluation_queue_capacity must be between 128 and 100000")
+		}
 	}
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
@@ -3317,9 +3240,6 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("gemini.oauth.client_id and gemini.oauth.client_secret must be both set or both empty")
 	}
 
-	if err := c.MCP.Validate(); err != nil {
-		return err
-	}
 	if strings.TrimSpace(c.Server.FrontendURL) != "" {
 		if err := ValidateAbsoluteHTTPURL(c.Server.FrontendURL); err != nil {
 			return fmt.Errorf("server.frontend_url invalid: %w", err)
@@ -3622,6 +3542,9 @@ func (c *Config) Validate() error {
 	if c.Redis.MinIdleConns > c.Redis.PoolSize {
 		return fmt.Errorf("redis.min_idle_conns cannot exceed redis.pool_size")
 	}
+	if c.BatchImage.Enabled && !c.BatchImage.QueueEnabled {
+		return fmt.Errorf("batch_image.enabled requires batch_image.queue_enabled")
+	}
 	if c.BatchImage.QueueEnabled {
 		if strings.TrimSpace(c.BatchImage.QueueReadyKey) == "" {
 			return fmt.Errorf("batch_image.queue_ready_key must not be empty")
@@ -3675,6 +3598,38 @@ func (c *Config) Validate() error {
 		}
 		if c.BatchImage.VertexOutputRetentionHours <= 0 {
 			return fmt.Errorf("batch_image.vertex_output_retention_hours must be positive")
+		}
+	}
+	if c.ImageAsync.Enabled && !c.ImageAsync.QueueEnabled {
+		return fmt.Errorf("image_async.enabled requires image_async.queue_enabled")
+	}
+	if c.ImageStorage.Enabled && (c.ImageStorage.CleanupIntervalSeconds <= 0 || c.ImageStorage.CleanupBatchSize <= 0) {
+		return fmt.Errorf("image_storage cleanup interval and batch size must be positive")
+	}
+	if c.ImageAsync.Enabled && !c.ImageStorage.Active() {
+		return fmt.Errorf("image_async.enabled requires active image_storage")
+	}
+	if c.ImageAsync.QueueEnabled {
+		if !c.ImageStorage.Active() {
+			return fmt.Errorf("image_async.queue_enabled requires active image_storage")
+		}
+		if !c.Totp.EncryptionKeyConfigured {
+			return fmt.Errorf("image_async.queue_enabled requires a fixed totp.encryption_key")
+		}
+		if c.ImageAsync.WorkerCount <= 0 {
+			return fmt.Errorf("image_async.worker_count must be positive")
+		}
+		if strings.TrimSpace(c.ImageAsync.QueueReadyKey) == "" || strings.TrimSpace(c.ImageAsync.QueueActiveKey) == "" || strings.TrimSpace(c.ImageAsync.IdempotencyKeyPrefix) == "" || strings.TrimSpace(c.ImageAsync.JobLockKeyPrefix) == "" {
+			return fmt.Errorf("image_async queue keys must not be empty")
+		}
+		if c.ImageAsync.ReserveTimeoutSeconds <= 0 || c.ImageAsync.JobLockTTLSeconds <= 0 || c.ImageAsync.HeartbeatSeconds <= 0 || c.ImageAsync.StaleActiveAfterSeconds <= 0 || c.ImageAsync.RecoveryIntervalSeconds <= 0 || c.ImageAsync.RecoverLimit <= 0 {
+			return fmt.Errorf("image_async queue timings and limits must be positive")
+		}
+		if c.ImageAsync.HeartbeatSeconds >= c.ImageAsync.StaleActiveAfterSeconds {
+			return fmt.Errorf("image_async.heartbeat_seconds must be less than image_async.stale_active_after_seconds")
+		}
+		if c.ImageAsync.HeartbeatSeconds >= c.ImageAsync.JobLockTTLSeconds {
+			return fmt.Errorf("image_async.heartbeat_seconds must be less than image_async.job_lock_ttl_seconds")
 		}
 	}
 	if c.Dashboard.Enabled {
@@ -3811,10 +3766,15 @@ func (c *Config) Validate() error {
 	if c.Idempotency.CleanupBatchSize <= 0 {
 		return fmt.Errorf("idempotency.cleanup_batch_size must be positive")
 	}
-	if c.Gateway.RequestBodyMemoryBudgetBytes < 0 {
-		return fmt.Errorf("gateway.request_body_memory_budget_bytes must not be negative")
+	if c.NextChat.LaunchTokenTTLSeconds <= 0 {
+		return fmt.Errorf("nextchat.launch_token_ttl_seconds must be positive")
 	}
-
+	if c.NextChat.SessionTTLSeconds <= 0 {
+		return fmt.Errorf("nextchat.session_ttl_seconds must be positive")
+	}
+	if c.Gateway.MinOutputTokens < 16 {
+		return fmt.Errorf("gateway.min_output_tokens must be at least 16")
+	}
 	if c.Gateway.MaxBodySize <= 0 {
 		return fmt.Errorf("gateway.max_body_size must be positive")
 	}
@@ -3859,15 +3819,6 @@ func (c *Config) Validate() error {
 	}
 	if c.Gateway.GrokResponseHeaderTimeout < 0 || c.Gateway.GrokResponseHeaderTimeout > 1800 {
 		return fmt.Errorf("gateway.grok_response_header_timeout must be between 0-1800 seconds")
-	}
-	if c.Gateway.OpenAIUploadTimeoutSeconds < 0 || c.Gateway.OpenAIUploadTimeoutSeconds > 1800 {
-		return fmt.Errorf("gateway.openai_upload_timeout_seconds must be between 0-1800 seconds")
-	}
-	if c.Gateway.OpenAIPreOutputBudgetSeconds < 0 || c.Gateway.OpenAIPreOutputBudgetSeconds > 3600 {
-		return fmt.Errorf("gateway.openai_pre_output_budget_seconds must be between 0-3600 seconds")
-	}
-	if c.Gateway.MaxSameAccountRetriesGemini < 0 || c.Gateway.MaxSameAccountRetriesGemini > 10 {
-		return fmt.Errorf("gateway.max_same_account_retries_gemini must be between 0-10")
 	}
 	if c.Gateway.OpenAIFirstOutputTimeoutSeconds < 0 || c.Gateway.OpenAIFirstOutputTimeoutSeconds > 600 ||
 		(c.Gateway.OpenAIFirstOutputTimeoutSeconds > 0 && c.Gateway.OpenAIFirstOutputTimeoutSeconds < 30) {
@@ -3927,14 +3878,6 @@ func (c *Config) Validate() error {
 	if c.Gateway.ConcurrencySlotTTLMinutes <= 0 {
 		return fmt.Errorf("gateway.concurrency_slot_ttl_minutes must be positive")
 	}
-	if c.Gateway.APIKeySlotTTLSeconds < 0 {
-		return fmt.Errorf("gateway.api_key_slot_ttl_seconds must be non-negative")
-	}
-	// 30 秒下限是配置策略：更短的租约会压缩既有 watchdog/续租超时公式的余量，
-	// 不是实测安全 SLA。
-	if c.Gateway.APIKeySlotTTLSeconds != 0 && c.Gateway.APIKeySlotTTLSeconds < 30 {
-		return fmt.Errorf("gateway.api_key_slot_ttl_seconds must be 0 (inherit concurrency_slot_ttl_minutes) or at least 30 seconds")
-	}
 	if c.Gateway.StreamDataIntervalTimeout < 0 {
 		return fmt.Errorf("gateway.stream_data_interval_timeout must be non-negative")
 	}
@@ -3942,7 +3885,7 @@ func (c *Config) Validate() error {
 		(c.Gateway.StreamDataIntervalTimeout < 30 || c.Gateway.StreamDataIntervalTimeout > 300) {
 		return fmt.Errorf("gateway.stream_data_interval_timeout must be 0 or between 30-300 seconds")
 	}
-	if n := c.Gateway.ExcelBPSStreamDataIntervalTimeout; n != 0 && (n < 30 || n > 300) {
+	if idle := c.Gateway.ExcelBPSStreamDataIntervalTimeout; idle != 0 && (idle < 30 || idle > 300) {
 		return fmt.Errorf("gateway.excel_bps_stream_data_interval_timeout must be 0 or between 30-300 seconds")
 	}
 	if c.Gateway.StreamKeepaliveInterval < 0 {
@@ -4036,14 +3979,6 @@ func (c *Config) Validate() error {
 	}
 	if c.Gateway.OpenAIWS.SSEAccelerationMaxPayloadBytes <= 0 {
 		return fmt.Errorf("gateway.openai_ws.sse_acceleration_max_payload_bytes must be positive")
-	}
-	switch c.Gateway.OpenAIWS.SmartProtocol.Mode {
-	case "", "auto", "shadow", "http", "ws":
-	default:
-		return fmt.Errorf("gateway.openai_ws.smart_protocol.mode must be auto|shadow|http|ws")
-	}
-	if c.Gateway.OpenAIWS.SmartProtocol.LargeOutputThreshold < 0 || c.Gateway.OpenAIWS.SmartProtocol.LongContextBytes < 0 {
-		return fmt.Errorf("gateway.openai_ws.smart_protocol thresholds must be non-negative")
 	}
 	if c.Gateway.OpenAIWS.HTTPBridgeThresholdBytes < 0 {
 		return fmt.Errorf("gateway.openai_ws.http_bridge_threshold_bytes must be non-negative")
@@ -4253,9 +4188,6 @@ func (c *Config) Validate() error {
 	if c.Gateway.Scheduling.DbFallbackMaxQPS < 0 {
 		return fmt.Errorf("gateway.scheduling.db_fallback_max_qps must be non-negative")
 	}
-	if c.Gateway.Scheduling.OpenAITurnAdmissionCacheTTLSeconds < 0 {
-		return fmt.Errorf("gateway.scheduling.openai_turn_admission_cache_ttl_seconds must be non-negative")
-	}
 	if c.Gateway.Scheduling.OutboxPollIntervalSeconds <= 0 {
 		return fmt.Errorf("gateway.scheduling.outbox_poll_interval_seconds must be positive")
 	}
@@ -4297,8 +4229,8 @@ func (c *Config) Validate() error {
 	if c.Ops.Cleanup.Enabled && strings.TrimSpace(c.Ops.Cleanup.Schedule) == "" {
 		return fmt.Errorf("ops.cleanup.schedule is required when ops.cleanup.enabled=true")
 	}
-	if c.Concurrency.PingInterval != 0 && (c.Concurrency.PingInterval < 5 || c.Concurrency.PingInterval > 30) {
-		return fmt.Errorf("concurrency.ping_interval must be 0 (disabled) or between 5-30 seconds")
+	if c.Concurrency.PingInterval < 5 || c.Concurrency.PingInterval > 30 {
+		return fmt.Errorf("concurrency.ping_interval must be between 5-30 seconds")
 	}
 	if c.Gateway.Grok.FreeQuotaSoftGateEnabled {
 		if c.Gateway.Grok.FreeQuotaTokenLimit <= 0 {
@@ -4408,7 +4340,10 @@ func ValidateAbsoluteHTTPURL(raw string) error {
 	if strings.TrimSpace(u.Host) == "" {
 		return fmt.Errorf("missing host")
 	}
-	if u.Fragment != "" {
+	// url.URL cannot distinguish an absent fragment from a trailing empty '#'.
+	// Reject the raw separator as well, otherwise a configured base URL such as
+	// https://www.jisudeng.com/# swallows every appended reset/redirect path.
+	if u.Fragment != "" || strings.Contains(raw, "#") {
 		return fmt.Errorf("must not include fragment")
 	}
 	return nil
@@ -4470,17 +4405,4 @@ func warnIfInsecureURL(field, raw string) {
 	if strings.EqualFold(u.Scheme, "http") {
 		slog.Warn("url uses http scheme; use https in production to avoid token leakage", "field", field)
 	}
-}
-
-func (c *Config) OpenAIWSClientHistoryRecoveryEnabled() bool {
-	return c != nil && c.Gateway.OpenAIWS.ClientHistoryRecoveryEnabled
-}
-
-func (c *Config) OpenAILossyHistoryRestartEnabled() bool {
-	return c != nil && c.Gateway.OpenAIWS.LossyHistoryRestartEnabled
-}
-
-// OpenAILegacyCompatibilityEnabled exposes the startup policy to gateway adapters.
-func (c *Config) OpenAILegacyCompatibilityEnabled() bool {
-	return c != nil && c.Gateway.OpenAILegacyCompatibilityMode
 }

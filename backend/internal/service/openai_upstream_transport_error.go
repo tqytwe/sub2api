@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/requestledger"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -25,9 +26,6 @@ const (
 // ultimately exhausted.
 var openAITransportFailoverBody = []byte(`{"error":{"type":"upstream_error","message":"Upstream request failed"}}`)
 
-// upstreamTransportErrorClass describes how to react to a transport-level upstream
-// failure — i.e. the HTTP round-trip never completed (proxy / DNS / TCP / TLS
-// error, no HTTP status code received).
 type upstreamTransportErrorClass uint8
 
 const (
@@ -36,38 +34,50 @@ const (
 	upstreamTransportProxyAuth
 )
 
-// Match specific reachability errors so a proxy timeout keeps its transient classification.
-var upstreamReachabilityErrorMarkers = []string{
-	"connection refused",
+// persistentUpstreamTransportErrorMarkers are substrings (matched case-insensitively
+// against the raw transport error) that indicate a durable proxy/network fault.
+// Matched signals are intentionally specific failure *reasons*, not the operation
+// (e.g. we match "connection refused", not "proxyconnect") so that a transient
+// failure of the same operation (a proxy timeout) is NOT misclassified as durable.
+var persistentUpstreamTransportErrorMarkers = []string{
+	"connection refused", // proxy/upstream endpoint down
 	"no route to host",
 	"network is unreachable",
-	"no such host",
+	"no such host", // DNS resolution failure (bad/expired proxy hostname)
 }
 
-// classifyUpstreamTransportError distinguishes reachability failures that can
-// recover when the network returns from rejected proxy credentials that require
-// operator intervention. Prefer typed errors and fall back to transport messages.
+// classifyUpstreamTransportError decides whether a transport-level upstream error
+// is durable (Persistent — evict the account + alert) or a transient blip
+// (fail over to a healthy account but keep this one schedulable).
+//
+// Motivating incident: a SOCKS5 proxy whose subscription lapsed returned
+// `username/password authentication failed`; the account was nonetheless
+// rescheduled on every request, hard-failing users with 502s.
+//
+// Classification strategy (mirrors sanitizeStreamError in gateway_service.go):
+//  1. Typed-error checks first (syscall constants, *net.DNSError) — portable and
+//     unambiguous.
+//  2. String-marker fallback for errors that have no typed form (e.g. the plain
+//     string returned by golang.org/x/net/proxy for SOCKS5 credential rejection).
+//     The network-layer string markers ("connection refused", "no route to host",
+//     "network is unreachable", "no such host") are kept as a cross-platform safety
+//     net even though the typed checks should cover them on modern Go+Linux.
 func classifyUpstreamTransportError(err error) upstreamTransportErrorClass {
 	if err == nil {
 		return upstreamTransportTransient
 	}
-
-	if errors.Is(err, syscall.ECONNREFUSED) ||
-		errors.Is(err, syscall.EHOSTUNREACH) ||
-		errors.Is(err, syscall.ENETUNREACH) {
+	if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) {
 		return upstreamTransportReachability
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
 		return upstreamTransportReachability
 	}
-
-	// SOCKS5 and HTTP CONNECT report rejected credentials as plain errors.
 	msg := strings.ToLower(err.Error())
 	if strings.Contains(msg, "authentication failed") || strings.Contains(msg, "proxy authentication required") {
 		return upstreamTransportProxyAuth
 	}
-	for _, marker := range upstreamReachabilityErrorMarkers {
+	for _, marker := range persistentUpstreamTransportErrorMarkers {
 		if strings.Contains(msg, marker) {
 			return upstreamTransportReachability
 		}
@@ -87,8 +97,9 @@ func isClientCanceledTransportError(ctx context.Context, err error) bool {
 // (Do/DoWithTLS returned a non-HTTP error: proxy/DNS/TCP/TLS). It:
 //  1. records the failure in Ops error logs (status 0, kind=request_error),
 //     except when the client disconnected (see isClientCanceledTransportError);
-//  2. temporarily unschedules the account (DB + in-memory) for reachability
-//     failures and rejected proxy credentials, with a cooldown for each class;
+//  2. for durable faults (expired/rejected proxy creds, dead proxy, DNS/routing)
+//     temporarily unschedules the account (DB + in-memory) and logs a stable
+//     warn event that alert rules can key on;
 //  3. returns an error that is *UpstreamFailoverError (so the handler fails over
 //     to a healthy account) for all non-canceled errors, or a plain error for
 //     context.Canceled (client gone — no failover, no eviction).
@@ -98,40 +109,24 @@ func isClientCanceledTransportError(ctx context.Context, err error) bool {
 //
 // passthrough tags the Ops error event for the OpenAI passthrough forward path.
 func (s *OpenAIGatewayService) handleOpenAIUpstreamTransportError(ctx context.Context, c *gin.Context, account *Account, err error, passthrough bool) error {
-	var fileErr *deepseekDestinationError
-	if errors.As(err, &fileErr) {
-		return writeDeepseekReferenceError(c, fileErr.error)
-	}
-	var phaseTimeout *openAIHTTPPhaseTimeout
-	if errors.As(err, &phaseTimeout) {
-		return handleOpenAIHTTPPhaseError(c, account, err)
-	}
-	// A peer reset can arrive after the POST was consumed but before headers.
-	// Absence of response headers is not evidence that replay is safe.
-	if resetErr, handled := handleOpenAIHTTP2PeerReset(c, account, "", err); handled {
-		return resetErr
-	}
-	if routeErr, ok := s.astraRouteFailover(ctx, account, err).(*UpstreamFailoverError); ok {
-		return routeErr
-	}
-	if IsOpenAITurnAdmissionError(err) || IsOpenAIRPMError(err) {
+	if IsOpenAIRPMError(err) {
 		return err
 	}
-	if errors.Is(err, ErrCodexTicketResponseRejected) {
-		if c != nil && !c.Writer.Written() {
-			c.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": gin.H{"type": "ticket_response_rejected", "message": err.Error()}})
+	if errors.Is(err, requestledger.ErrUnavailable) {
+		if c != nil {
+			requestledger.Reject(c)
 		}
-		return err // terminal: never convert an already-sent request into failover
+		return err
 	}
 	if isClientCanceledTransportError(ctx, err) {
 		return err
 	}
 	safeErr := sanitizeUpstreamErrorMessage(err.Error())
 	setOpsUpstreamError(c, 0, safeErr, "")
-	proxyID, proxyName := runtimeProxyErrorAttribution(account, err)
 	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
-		ProxyID:            proxyID,
-		ProxyName:          proxyName,
+		LedgerReceipt:      requestledger.ErrorReceipt(err),
+		ProxyID:            opsUpstreamProxyID(account),
+		ProxyName:          opsUpstreamProxyName(account),
 		Platform:           account.Platform,
 		AccountID:          account.ID,
 		AccountName:        account.Name,
@@ -174,10 +169,11 @@ func (s *OpenAIGatewayService) handleOpenAIUpstreamTransportError(ctx context.Co
 		}
 	}
 	return failoverErr
+
 }
 
 // tempUnscheduleOpenAITransportError marks an account temporarily unschedulable
-// after a transport failure, both persistently (DB, survives restart)
+// after a durable transport failure, both persistently (DB, survives restart)
 // and in-memory (immediate scheduler effect before the DB/account cache propagates).
 //
 // Log semantics:
