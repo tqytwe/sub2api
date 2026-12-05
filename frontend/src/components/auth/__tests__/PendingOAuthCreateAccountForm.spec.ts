@@ -146,7 +146,7 @@ describe('PendingOAuthCreateAccountForm', () => {
   })
 
   // 后端 createPendingOAuthAccount → RegisterOAuthEmailAccount 无条件校验本地邮箱验证码，
-  // 与全局 email_verify_enabled 无关（#9103）。关闭全局邮箱验证时，表单仍须提供发码入口并提交验证码，
+  // 与全局 email_verify_enabled 无关（issue 9103）。关闭全局邮箱验证时，表单仍须提供发码入口并提交验证码，
   // 否则用户只能拿到 EMAIL_VERIFY_REQUIRED 且无从补救。
   it('keeps email verification controls when public settings disable email verification', async () => {
     getPublicSettings.mockResolvedValue({

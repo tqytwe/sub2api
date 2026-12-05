@@ -1,5 +1,7 @@
 <template>
+  <!-- design-governance-allow: page-shell-ownership - Public OAuth consent is rendered outside AppLayout so authentication can complete before the authenticated page frame is available. -->
   <main class="min-h-screen bg-gray-50 px-4 py-8 dark:bg-dark-950 sm:py-12">
+    <!-- design-governance-allow: page-shell-ownership - The public consent card owns its compact width because this route intentionally renders outside the authenticated AppLayout. -->
     <section class="card mx-auto max-w-2xl p-5 sm:p-8" aria-labelledby="mcp-consent-title" :aria-busy="loading || submitting">
       <div class="mb-6 flex items-start gap-3">
         <div class="rounded-lg bg-primary-50 p-3 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400"><Icon name="mcp" size="lg" /></div>

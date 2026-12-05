@@ -114,9 +114,7 @@
             {{ t(`admin.accounts.headerOverride.variables.${variable}.desc`) }}
           </span>
         </span>
-        <svg class="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-gray-300 transition-colors group-hover:text-primary-500 dark:text-dark-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-        </svg>
+        <Icon name="plus" size="xs" class="mt-0.5 flex-shrink-0 text-gray-300 transition-colors group-hover:text-primary-500 dark:text-dark-400" aria-hidden="true" />
       </button>
     </div>
 
@@ -132,9 +130,7 @@
     class="flex items-start gap-1.5 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500 dark:bg-dark-700/40 dark:text-gray-400"
     data-testid="header-override-variables-unavailable"
   >
-    <svg class="mt-0.5 h-3.5 w-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
-    </svg>
+    <Icon name="lock" size="xs" class="mt-0.5 flex-shrink-0" aria-hidden="true" />
     <span>{{ t('admin.accounts.headerOverride.variablesUnavailable') }}</span>
   </p>
 
