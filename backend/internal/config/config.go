@@ -1367,6 +1367,8 @@ type GatewayConfig struct {
 	// CNProviders: 国产 OpenAI 兼容供应商（kimi/zhipu/deepseek）的余额检测配置。
 	// 仅作用于 payg（按量付费）账号：周期探测余额，低于阈值则临时停调。
 	CNProviders GatewayCNProvidersConfig `mapstructure:"cn_providers"`
+	// DisableOpenAITransportErrorCooldown keeps accounts schedulable after classified OpenAI transport failures.
+	DisableOpenAITransportErrorCooldown bool `mapstructure:"disable_openai_transport_error_cooldown"`
 }
 
 // GatewayGrokConfig holds Grok-specific gateway scheduling knobs.

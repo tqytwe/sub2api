@@ -85,6 +85,7 @@ export type LocaleRouteName =
   | 'Affiliate'
   | 'UserAvailableChannels'
   | 'MCP'
+  | 'SecurityRecords'
   | 'MCPOAuthAuthorize'
   | 'Profile'
   | 'Subscriptions'
@@ -211,6 +212,7 @@ export const ROUTE_LOCALE_SCOPES = {
   Affiliate: [...WORKSPACE, 'user-dashboard', 'user-misc'],
   UserAvailableChannels: [...WORKSPACE, 'user-dashboard'],
   MCP: WORKSPACE,
+  SecurityRecords: WORKSPACE,
   MCPOAuthAuthorize: WORKSPACE,
   Profile: [...WORKSPACE, 'user-dashboard'],
   Subscriptions: [...WORKSPACE, 'user-dashboard', 'user-misc'],
@@ -239,7 +241,7 @@ export const ROUTE_LOCALE_SCOPES = {
   AdminAccountQuality: [...ADMIN, 'admin-resources', 'admin-accounts'],
   AdminPelicanTests: [...ADMIN, 'admin-resources', 'user-dashboard', 'admin-pelican-tests'],
   AdminTokenGuardV2: [...ADMIN, 'admin-token-guard-v2', 'admin-accounts'],
-  AdminAccountOps: [...ADMIN, 'admin-account-ops', 'admin-accounts'],
+  AdminAccountOps: [...ADMIN, 'admin-account-ops', 'admin-accounts', 'admin-channels'],
   // The monitor embeds UsageProgressBar, which reads account usage-window
   // labels. Keep admin accounts explicit for a cold direct visit.
   AdminChannelMonitor: [...ADMIN, 'admin-channels', 'channel-monitor', 'admin-settings', 'admin-accounts', 'user-dashboard'],

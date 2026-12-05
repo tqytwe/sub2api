@@ -170,6 +170,7 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 	account.Extra = stripQualityIsolationFromExtra(account.Extra)
 
 	builder := client.Account.Create().
+		SetName(account.Name).
 		SetPlatform(account.Platform).
 		SetType(account.Type).
 		SetCredentials(normalizeJSONMap(account.Credentials)).

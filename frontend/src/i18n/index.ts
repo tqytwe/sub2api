@@ -59,12 +59,13 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: jisudengPagesEn }
     },
     'workspace-shell': async () => {
-      const [shell, matureProviders, mcp] = await Promise.all([
+      const [shell, matureProviders, mcp, securityRecords] = await Promise.all([
         import('./locales/en/workspaceShell'),
         import('./locales/en/matureProviders'),
         import('./locales/en/mcp'),
+        import('./locales/en/securityRecords'),
       ])
-      return { default: mergeLocaleMessages(shell.default, { matureProviders: matureProviders.default, mcp: mcp.default }) }
+      return { default: mergeLocaleMessages(shell.default, { matureProviders: matureProviders.default, mcp: mcp.default, securityRecords: securityRecords.default }) }
     },
     'support-tickets': () => import('./locales/en/supportTickets'),
     'admin-shell': () => import('./locales/en/adminShell'),
@@ -141,7 +142,7 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
         import('./locales/en/profitOps'),
         import('./locales/en/matureProviders'),
       ])
-      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, matureProviders: matureProviders.default, channelConfig: { costMode: 'Cost mode', estimate: 'Estimate', wallet: 'Provider wallet', costHelp: 'Estimate uses the current accounting projection; wallet uses a verified provider spend snapshot when available.' } }) }
+      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, matureProviders: matureProviders.default, channelConfig: { memberDetails: '{count} members', costMode: 'Cost mode', estimate: 'Estimate', wallet: 'Provider wallet', costHelp: 'Estimate uses the current accounting projection; wallet uses a verified provider spend snapshot when available.' } }) }
     },
     'admin-ops': async () => {
       const [module, legacy, requestTiming, connections, latencyObservability, traffic, aiOps, aiOpsFoundation, errorInsights] = await Promise.all([
@@ -223,12 +224,13 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: jisudengPagesZh }
     },
     'workspace-shell': async () => {
-      const [shell, matureProviders, mcp] = await Promise.all([
+      const [shell, matureProviders, mcp, securityRecords] = await Promise.all([
         import('./locales/zh/workspaceShell'),
         import('./locales/zh/matureProviders'),
         import('./locales/zh/mcp'),
+        import('./locales/zh/securityRecords'),
       ])
-      return { default: mergeLocaleMessages(shell.default, { matureProviders: matureProviders.default, mcp: mcp.default }) }
+      return { default: mergeLocaleMessages(shell.default, { matureProviders: matureProviders.default, mcp: mcp.default, securityRecords: securityRecords.default }) }
     },
     'support-tickets': () => import('./locales/zh/supportTickets'),
     'admin-shell': () => import('./locales/zh/adminShell'),
@@ -305,7 +307,7 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
         import('./locales/zh/profitOps'),
         import('./locales/zh/matureProviders'),
       ])
-      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, matureProviders: matureProviders.default, channelConfig: { costMode: '成本模式', estimate: '估算', wallet: '服务商钱包', costHelp: '估算使用当前账务投影；钱包模式在有可验证的服务商消费快照时使用该快照。' } }) }
+      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, matureProviders: matureProviders.default, channelConfig: { memberDetails: '{count} 个成员', costMode: '成本模式', estimate: '估算', wallet: '服务商钱包', costHelp: '估算使用当前账务投影；钱包模式在有可验证的服务商消费快照时使用该快照。' } }) }
     },
     'admin-ops': async () => {
       const [module, legacy, requestTiming, connections, latencyObservability, traffic, aiOps, aiOpsFoundation, errorInsights] = await Promise.all([
@@ -531,6 +533,7 @@ function routeNameForPath(path: string): LocaleRouteName | null {
   if (path === '/affiliate') return 'Affiliate'
   if (path === '/available-channels') return 'UserAvailableChannels'
   if (path === '/settings/mcp') return 'MCP'
+  if (path === '/security-records') return 'SecurityRecords'
   if (path === '/oauth/mcp/authorize') return 'MCPOAuthAuthorize'
   if (path === '/profile') return 'Profile'
   if (path === '/subscriptions') return 'Subscriptions'
