@@ -43,7 +43,7 @@ func (s *defaultOpenAIAccountScheduler) checkOpenAIAgentRecoveryCooldown(ctx con
 		(account.TempUnschedulableUntil != nil && account.TempUnschedulableUntil.After(now)) ||
 		(account.IsAPIKeyOrBedrock() && account.IsQuotaExceeded()) ||
 		account.HasManagedOpenAIConnections() || account.AuthConnectionID != "" ||
-		!account.IsOpenAI() || !s.service.openAIAccountMatchesSchedulingGroup(account, req.GroupID) ||
+		!account.IsOpenAI() || !s.service.openAIAccountMatchesSchedulingGroup(ctx, account, req.GroupID) ||
 		(req.RequirePrivacySet && !account.IsPrivacySet()) ||
 		!s.isAccountRequestCompatible(ctx, account, req) ||
 		!account.IsModelAllowedInGroup(req.GroupID, req.RequestedModel) ||

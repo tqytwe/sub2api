@@ -394,6 +394,10 @@ func (s *defaultOpenAIAccountScheduler) Select(
 	ctx context.Context,
 	req OpenAIAccountScheduleRequest,
 ) (selection *AccountSelectionResult, decision OpenAIAccountScheduleDecision, err error) {
+	if _, restricted := primaryOnlyGroupFromContext(ctx); restricted && strings.TrimSpace(req.PreviousResponseID) != "" {
+		req.PreviousResponseCanMove = false
+		req.StickyWeighted = false
+	}
 	recovery := openAIAgentRecoveryFromContext(ctx)
 	if recovery != nil && recovery.lookupErr != nil {
 		return nil, decision, recovery.lookupErr
@@ -458,6 +462,23 @@ func (s *defaultOpenAIAccountScheduler) Select(
 		return nil, decision, err
 	}
 	previousResponseID := strings.TrimSpace(req.PreviousResponseID)
+	if previousResponseID != "" && NormalizeOpenAICompatiblePlatform(req.Platform) == PlatformOpenAI {
+		if _, restricted := primaryOnlyGroupFromContext(ctx); restricted {
+			store := s.service.getOpenAIWSStateStore()
+			if store != nil {
+				ownerID, readErr := store.GetResponseAccount(ctx, derefGroupID(req.GroupID), previousResponseID)
+				if readErr == nil && ownerID > 0 {
+					owner, accountErr := s.service.accountRepo.GetByID(ctx, ownerID)
+					if accountErr == nil && owner != nil && !accountAllowedByAPIKeyGroup(ctx, owner) {
+						return nil, decision, denyOpenAITurn("group_membership_changed")
+					}
+					if _, excluded := req.ExcludedIDs[ownerID]; excluded {
+						return nil, decision, ErrNoAvailableAccounts
+					}
+				}
+			}
+		}
+	}
 	if !recovery.ownerBindingRequired() && pointerOwner == 0 {
 		var affinityErr error
 		req, affinityErr = s.prepareStrictSession(ctx, req)
@@ -543,7 +564,7 @@ func (s *defaultOpenAIAccountScheduler) Select(
 			hasGroupMetadata := len(selection.Account.GroupIDs) > 0 || len(selection.Account.AccountGroups) > 0
 			groupCompatible := !hasGroupMetadata || openAIStickyAccountMatchesGroup(selection.Account, req.GroupID)
 			if hasGroupMetadata && s.service != nil {
-				groupCompatible = s.service.openAIAccountMatchesSchedulingGroup(selection.Account, req.GroupID)
+				groupCompatible = s.service.openAIAccountMatchesSchedulingGroup(ctx, selection.Account, req.GroupID)
 			}
 			if observeOpenAIRoutingVeto(previousCtx, selection.Account, "group_mismatch", !groupCompatible && compatible) || !groupCompatible ||
 				!compatible || !s.isAccountTransportCompatibleForRouting(previousCtx, selection.Account, req.RequiredTransport, req.RequestedModel) {
@@ -563,6 +584,10 @@ func (s *defaultOpenAIAccountScheduler) Select(
 			}
 			return selection, decision, nil
 		}
+	}
+
+	if _, restricted := primaryOnlyGroupFromContext(ctx); restricted && previousResponseID != "" {
+		return nil, decision, denyOpenAITurn("group_membership_changed")
 	}
 
 	if req.GuardianParentAccountID > 0 {
@@ -695,7 +720,7 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 		return nil, false, nil
 	}
 	account = s.service.recheckSelectedOpenAIAccountFromDB(ctx, account, req.GroupID, req.Platform, req.RequestedModel, req.RequireCompact, req.RequiredCapability)
-	if account == nil || observeOpenAIRoutingVeto(ctx, account, "group_mismatch", !s.service.openAIAccountMatchesSchedulingGroup(account, req.GroupID)) || !s.isAccountRequestCompatible(ctx, account, req) || !s.isAccountTransportCompatibleForRouting(ctx, account, req.RequiredTransport, req.RequestedModel) {
+	if account == nil || observeOpenAIRoutingVeto(ctx, account, "group_mismatch", !s.service.openAIAccountMatchesSchedulingGroup(ctx, account, req.GroupID)) || !s.isAccountRequestCompatible(ctx, account, req) || !s.isAccountTransportCompatibleForRouting(ctx, account, req.RequiredTransport, req.RequestedModel) {
 		clearBinding()
 		return nil, false, nil
 	}
@@ -1496,7 +1521,7 @@ func (s *defaultOpenAIAccountScheduler) tryFallbackToWeightedSticky(
 			}
 			continue
 		}
-		if observeOpenAIRoutingVeto(ctx, account, "group_mismatch", !s.service.openAIAccountMatchesSchedulingGroup(account, req.GroupID)) {
+		if observeOpenAIRoutingVeto(ctx, account, "group_mismatch", !s.service.openAIAccountMatchesSchedulingGroup(ctx, account, req.GroupID)) {
 			if accountID == req.StickyAccountID && strings.TrimSpace(req.SessionHash) != "" {
 				_ = s.service.deleteStickySessionAccountID(ctx, req.GroupID, req.SessionHash)
 			}
@@ -2018,6 +2043,9 @@ func (s *defaultOpenAIAccountScheduler) isAccountRequestCompatibleReason(ctx con
 	}()
 	if account == nil {
 		return false, "account_nil"
+	}
+	if !accountAllowedByAPIKeyGroup(ctx, account) {
+		return false, "group_mismatch"
 	}
 	if source, ok := CompositeRouteSourceFromContext(ctx); ok && source == CompositeRouteSourceAccount {
 		if publicModel, modelOK := accountModelRoutePublicModelFromContext(ctx); modelOK && !explicitModelMappingClaims(*account, publicModel) {
@@ -2559,9 +2587,12 @@ func (s *OpenAIGatewayService) selectLegacyAccountByPreviousResponse(
 		ExcludedIDs:             excludedIDs,
 		RequirePrivacySet:       s.openAIGroupRequiresPrivacySet(ctx, groupID),
 	})
-	if observeOpenAIRoutingGroupAfterCompatibility(ctx, account, compatible, s.openAIAccountMatchesSchedulingGroup(account, groupID)) || !compatible || !scheduler.isAccountTransportCompatibleForRouting(ctx, account, requiredTransport, requestedModel) {
+	if observeOpenAIRoutingGroupAfterCompatibility(ctx, account, compatible, s.openAIAccountMatchesSchedulingGroup(ctx, account, groupID)) || !compatible || !scheduler.isAccountTransportCompatibleForRouting(ctx, account, requiredTransport, requestedModel) {
 		if selection.ReleaseFunc != nil {
 			selection.ReleaseFunc()
+		}
+		if _, restricted := primaryOnlyGroupFromContext(ctx); restricted {
+			return nil, false, denyOpenAITurn("group_membership_changed")
 		}
 		return nil, false, nil
 	}
@@ -2597,6 +2628,12 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 		}
 		endRouting(id, wait, selectionErr != nil)
 	}()
+	if err := s.checkPrimaryOnlyPreviousResponseOwner(ctx, groupID, previousResponseID); err != nil {
+		return nil, OpenAIAccountScheduleDecision{}, err
+	}
+	if _, restricted := primaryOnlyGroupFromContext(ctx); restricted && strings.TrimSpace(previousResponseID) != "" {
+		previousResponseCanMove = false
+	}
 	ctx = withOpenAIForwardModelDefault(ctx, requestedModel, requireCompact)
 	if requiredCapability == OpenAIEndpointCapabilityVideos || requiredCapability == OpenAIEndpointCapabilityStarframe {
 		ctx = WithStarframeVideoRequest(ctx)
@@ -2613,6 +2650,24 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 		ctx = s.withOpenAIProfitControlGate(ctx, groupID)
 	}
 	platform = NormalizeOpenAICompatiblePlatform(platform)
+	primaryOnlyResponseOwnerID := int64(0)
+	if previousResponseID = strings.TrimSpace(previousResponseID); previousResponseID != "" && platform == PlatformOpenAI {
+		if _, restricted := primaryOnlyGroupFromContext(ctx); restricted && s != nil {
+			if store := s.getOpenAIWSStateStore(); store != nil {
+				ownerID, readErr := store.GetResponseAccount(ctx, derefGroupID(groupID), previousResponseID)
+				if readErr == nil && ownerID > 0 {
+					primaryOnlyResponseOwnerID = ownerID
+					owner, accountErr := s.accountRepo.GetByID(ctx, ownerID)
+					if accountErr == nil && owner != nil && !accountAllowedByAPIKeyGroup(ctx, owner) {
+						return nil, OpenAIAccountScheduleDecision{}, denyOpenAITurn("group_membership_changed")
+					}
+					if _, excluded := excludedIDs[ownerID]; excluded {
+						return nil, OpenAIAccountScheduleDecision{}, ErrNoAvailableAccounts
+					}
+				}
+			}
+		}
+	}
 	decision := OpenAIAccountScheduleDecision{}
 	preserveGuardianParentBinding := preserveOpenAIGuardianParentBinding(ctx, sessionHash)
 	guardianParentAccountID := int64(0)
@@ -2650,6 +2705,9 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 				}
 				excludedIDs[selection.Account.ID] = struct{}{}
 			}
+		}
+		if primaryOnlyResponseOwnerID > 0 {
+			return nil, decision, ErrNoAvailableAccounts
 		}
 		if guardianParentAccountID > 0 {
 			if s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
@@ -2815,6 +2873,11 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 		}
 	}
 	stickyWeighted := s.isOpenAIAdvancedSchedulerStickyWeightedEnabled(ctx)
+	if _, restricted := primaryOnlyGroupFromContext(ctx); restricted {
+		// A response_id continuation must stay with its producer; the primary-only
+		// account scope is not a weighted preference that may spill to siblings.
+		stickyWeighted = false
+	}
 	subscriptionPriority := s.isOpenAIAdvancedSchedulerSubscriptionPriorityEnabled(ctx)
 	stickyPreviousAccountID := int64(0)
 	if stickyWeighted && previousResponseCanMove && strings.TrimSpace(previousResponseID) != "" && platform == PlatformOpenAI {

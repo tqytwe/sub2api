@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -119,6 +120,7 @@ type schedulerActiveGroupIDLister interface {
 }
 
 type SchedulerSnapshotService struct {
+	localSnapshotReader          LocalSchedulerSnapshotReader
 	cache                        SchedulerCache
 	outboxRepo                   SchedulerOutboxRepository
 	accountRepo                  AccountRepository
@@ -172,8 +174,13 @@ func NewSchedulerSnapshotService(
 	}
 }
 
+// SetLocalSnapshotReader configures the authoritative reader before Start.
+func (s *SchedulerSnapshotService) SetLocalSnapshotReader(reader LocalSchedulerSnapshotReader) {
+	s.localSnapshotReader = reader
+}
+
 func (s *SchedulerSnapshotService) Start() {
-	if s == nil || s.cache == nil {
+	if s == nil || s.cache == nil || s.localSnapshotReader != nil {
 		return
 	}
 
@@ -227,6 +234,23 @@ func (s *SchedulerSnapshotService) ListSchedulableAccounts(ctx context.Context, 
 	canPublish := false
 	if err := ctx.Err(); err != nil {
 		return nil, useMixed, err
+	}
+
+	if s.localSnapshotReader != nil {
+		accounts, hit, err := s.localSnapshotReader.GetLocalSnapshot(ctx, bucket)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, useMixed, ctxErr
+		}
+		if err != nil {
+			return nil, useMixed, err
+		}
+		if !hit {
+			return nil, useMixed, ErrLocalSchedulerSnapshotUnavailable
+		}
+		// The snapshot includes pause state. Querying the primary here would
+		// bypass the isolation (and availability) of regional scheduling.
+		values := derefAccounts(accounts)
+		return slices.DeleteFunc(values, func(a Account) bool { return a.PerformancePaused }), useMixed, nil
 	}
 
 	if s.cache != nil {
@@ -292,6 +316,21 @@ func (s *SchedulerSnapshotService) GetAccount(ctx context.Context, accountID int
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if s.localSnapshotReader != nil {
+		reader, ok := s.localSnapshotReader.(LocalSchedulerDetailReader)
+		if !ok {
+			return nil, ErrLocalSchedulerSnapshotUnavailable
+		}
+		accounts, err := reader.GetLocalAccounts(ctx, []int64{accountID})
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if err != nil {
+			return nil, err
+		}
+		return accounts[accountID], nil
+	}
+
 	if s.cache != nil {
 		account, err := s.cache.GetAccount(ctx, accountID)
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -326,6 +365,10 @@ func (s *SchedulerSnapshotService) GetAccount(ctx context.Context, accountID int
 
 // GetGroupByID 获取分组信息（供调度器使用）
 func (s *SchedulerSnapshotService) GetGroupByID(ctx context.Context, groupID int64) (*Group, error) {
+	if s.localSnapshotReader != nil {
+		return s.getLocalSchedulerGroup(ctx, groupID)
+	}
+
 	if s.groupRepo == nil {
 		return nil, nil
 	}
@@ -337,10 +380,29 @@ func (s *SchedulerSnapshotService) GetGroupByID(ctx context.Context, groupID int
 // 查询纯属浪费——composite / 模型路由 / fallback 每次装门都要付一次，WS 更是
 // 每个 turn 一次，且发生在「是否启用利润控制」判定之前。
 func (s *SchedulerSnapshotService) GetGroupByIDLite(ctx context.Context, groupID int64) (*Group, error) {
+	if s.localSnapshotReader != nil {
+		return s.getLocalSchedulerGroup(ctx, groupID)
+	}
+
 	if s.groupRepo == nil {
 		return nil, nil
 	}
 	return s.groupRepo.GetByIDLite(ctx, groupID)
+}
+
+func (s *SchedulerSnapshotService) getLocalSchedulerGroup(ctx context.Context, groupID int64) (*Group, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	reader, ok := s.localSnapshotReader.(LocalSchedulerDetailReader)
+	if !ok {
+		return nil, ErrLocalSchedulerSnapshotUnavailable
+	}
+	group, err := reader.GetLocalGroup(ctx, groupID)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+	return group, err
 }
 
 // UpdateAccountInCache 立即更新 Redis 中单个账号的数据（用于模型限流后立即生效）
@@ -1851,4 +1913,35 @@ func (l *fallbackLimiter) Allow() bool {
 	}
 	l.count++
 	return true
+}
+
+// GetAccounts hydrates full account details from the same authoritative local
+// snapshot used for single-account reads. Missing details never fall through to
+// the primary repository when regional mode is active.
+func (s *SchedulerSnapshotService) GetAccounts(ctx context.Context, ids []int64) (map[int64]*Account, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s.localSnapshotReader != nil {
+		reader, ok := s.localSnapshotReader.(LocalSchedulerDetailReader)
+		if !ok {
+			return nil, ErrLocalSchedulerSnapshotUnavailable
+		}
+		accounts, err := reader.GetLocalAccounts(ctx, ids)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return accounts, err
+	}
+	values, err := s.accountRepo.GetByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	accounts := make(map[int64]*Account, len(values))
+	for _, account := range values {
+		if account != nil {
+			accounts[account.ID] = account
+		}
+	}
+	return accounts, nil
 }

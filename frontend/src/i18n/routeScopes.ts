@@ -84,6 +84,8 @@ export type LocaleRouteName =
   | 'CheckIn'
   | 'Affiliate'
   | 'UserAvailableChannels'
+  | 'MCP'
+  | 'MCPOAuthAuthorize'
   | 'Profile'
   | 'Subscriptions'
   | 'PurchaseSubscription'
@@ -208,6 +210,8 @@ export const ROUTE_LOCALE_SCOPES = {
   CheckIn: [...WORKSPACE, 'public-pages', 'user-dashboard'],
   Affiliate: [...WORKSPACE, 'user-dashboard', 'user-misc'],
   UserAvailableChannels: [...WORKSPACE, 'user-dashboard'],
+  MCP: WORKSPACE,
+  MCPOAuthAuthorize: WORKSPACE,
   Profile: [...WORKSPACE, 'user-dashboard'],
   Subscriptions: [...WORKSPACE, 'user-dashboard', 'user-misc'],
   PurchaseSubscription: [...WORKSPACE, 'user-misc'],

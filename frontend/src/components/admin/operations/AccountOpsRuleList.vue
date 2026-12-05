@@ -4,9 +4,15 @@
     data-testid="account-ops-rules"
   >
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4 dark:border-dark-700">
-      <div>
+      <div v-if="!channelView">
         <h3 class="text-sm font-semibold">{{ t('accountOps.accountRules') }}</h3>
         <p class="mt-1 text-xs text-gray-500">{{ t('accountOps.rulesOnceSummary') }}</p>
+      </div>
+      <div v-else class="flex flex-wrap items-center gap-1">
+        <button v-for="view in channelViews" :key="view" type="button" :aria-pressed="activeView === view"
+          :data-testid="`channel-view-${view}`" class="rounded-lg px-3 py-2 text-sm font-medium"
+          :class="activeView === view ? 'bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300' : 'text-gray-600 dark:text-gray-300'"
+          @click="activeView = view">{{ t(`channelConfig.${view}`) }}</button>
       </div>
       <div class="flex flex-wrap gap-2">
         <input v-model="search" class="input w-48 text-sm" :placeholder="t('accountOps.search')" :aria-label="t('accountOps.search')" />
@@ -43,7 +49,7 @@
             <th class="w-12 py-3 pl-5 pr-2">
               <input type="checkbox" data-testid="select-visible-groups" :aria-label="t('accountOps.selectVisibleGroups')" :checked="allVisibleSelected" :indeterminate="selectedGroups.length > 0 && !allVisibleSelected" :disabled="selectionUnavailable || !filtered.length" @change="selectVisible(($event.target as HTMLInputElement).checked)" />
             </th>
-            <th class="px-3 py-3">{{ t('accountOps.accountGroup') }}</th>
+            <th class="px-3 py-3">{{ t(channelView ? `channelConfig.${activeView}` : 'accountOps.accountGroup') }}</th>
             <th class="px-4 py-3">{{ t('accountOps.metric') }}</th>
             <th class="px-4 py-3">{{ t('accountOps.currentValue') }}</th>
             <th class="px-4 py-3">{{ t('accountOps.ruleSummary') }}</th>
@@ -51,7 +57,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in filtered" :key="row.group.id" class="border-t border-gray-100 dark:border-dark-700" :data-testid="`rule-row-${row.group.id}`">
+          <tr v-for="row in visibleRows" :key="row.group.id" class="border-t border-gray-100 dark:border-dark-700" :data-testid="`rule-row-${row.group.id}`">
             <td class="py-4 pl-5 pr-2">
               <input type="checkbox" :data-testid="`select-group-${row.group.id}`" :aria-label="t('accountOps.selectGroup', { name: row.group.name })" :checked="selectedIds.has(row.group.id)" :disabled="selectionUnavailable" @change="selectGroup(row.group.id, ($event.target as HTMLInputElement).checked)" />
             </td>
@@ -59,6 +65,22 @@
               <p class="font-medium text-gray-900 dark:text-gray-100">{{ row.group.name }}</p>
               <p class="mt-1 text-xs text-gray-500">{{ row.group.site || row.group.provider || '—' }} · {{ t('accountOps.groupMemberCount', { count: row.accounts.length }) }}</p>
               <p class="mt-1 max-w-72 truncate text-xs text-gray-500" :title="row.memberNames">{{ row.memberNames || t('accountOps.noAccountGroups') }}</p>
+              <details v-if="channelView && row.accounts.length" class="mt-1 text-xs text-gray-500">
+                <summary class="cursor-pointer">{{ t('channelConfig.memberDetails', { count: row.accounts.length }) }}</summary>
+                <label v-for="account in row.accounts" :key="account.account_id" class="mt-1 flex items-center gap-2">
+                  <input v-if="account.type === 'apikey'" type="checkbox" :data-testid="`balance-notification-${account.account_id}`"
+                    :checked="config.balance_thresholds?.find(rule => rule.account_id === account.account_id)?.enabled ?? false" :disabled="selectionUnavailable"
+                    @change="emit('toggle', row.group, [account], ($event.target as HTMLInputElement).checked)" />
+                  <span>{{ account.account_name }}</span>
+                </label>
+              </details>
+              <template v-else-if="!channelView">
+                <span v-for="account in row.balanceAccounts" :key="`balance-status-${account.account_id}`" :data-testid="`balance-status-${account.account_id}`" class="mt-1 block text-xs text-gray-500">
+                  {{ account.balance_status === 'ok' && account.balance != null ? `${account.balance.toFixed(2)} ${account.unit}` : t(`accountOps.observations.${account.balance_status}`) }}
+                  <button v-if="'probe_enabled' in account && account.probe_enabled" type="button" class="ml-2 text-primary-600 hover:underline"
+                    :data-testid="`refresh-balance-${account.account_id}`" :disabled="selectionUnavailable" @click="emit('refresh-balance', account.account_id)">{{ t('accountOps.refresh') }}</button>
+                </span>
+              </template>
             </td>
             <td class="px-4 py-4 text-xs text-gray-500">
               <span v-if="row.balanceAccounts.length" class="block">{{ t('accountOps.balanceMetric') }}</span>
@@ -92,6 +114,9 @@
         </tbody>
       </table>
     </div>
+    <Pagination v-if="channelView && filtered.length > pageSize" :page="page" :page-size="pageSize" :total="filtered.length"
+      :show-page-size-selector="false" :show-jump="false" @update:page="page = $event" />
+    <p v-if="error" role="alert" class="border-t border-amber-200 px-5 py-3 text-sm text-amber-800 dark:border-amber-900 dark:text-amber-200">{{ error }}</p>
     <p v-if="loading" role="status" class="p-8 text-center text-sm text-gray-500">{{ t('common.loading') }}</p>
     <p v-else-if="!filtered.length && !error" class="p-8 text-center text-sm text-gray-500">{{ t('accountOps.noThresholdAccounts') }}</p>
   </section>
@@ -101,6 +126,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AccountOpsConfig, AccountOpsGroup, AccountOpsThresholdAccount } from '@/api/admin/accountOps'
+import Pagination from '@/components/common/Pagination.vue'
 
 interface GroupRow {
   group: AccountOpsGroup
@@ -116,10 +142,13 @@ interface GroupRow {
   state: string
 }
 
-const props = withDefaults(defineProps<{ accounts: AccountOpsThresholdAccount[]; groups?: AccountOpsGroup[]; config: AccountOpsConfig; loading: boolean; ready: boolean; error: string; busy?: boolean }>(), { groups: () => [] })
-const emit = defineEmits<{ (event: 'batch-edit', accounts: AccountOpsThresholdAccount[]): void; (event: 'edit-group', group: AccountOpsGroup): void; (event: 'toggle', group: AccountOpsGroup, accounts: AccountOpsThresholdAccount[], enabled: boolean): void }>()
+const props = withDefaults(defineProps<{ accounts: AccountOpsThresholdAccount[]; groups?: AccountOpsGroup[]; config: AccountOpsConfig; loading: boolean; ready: boolean; error: string; busy?: boolean; channelView?: boolean; scoped?: boolean }>(), { groups: () => [], channelView: false, scoped: false })
+const emit = defineEmits<{ (event: 'batch-edit', accounts: AccountOpsThresholdAccount[]): void; (event: 'edit-group', group: AccountOpsGroup): void; (event: 'toggle', group: AccountOpsGroup, accounts: AccountOpsThresholdAccount[], enabled: boolean): void; (event: 'refresh-balance', accountId: number): void }>()
 const { t } = useI18n()
 const search = ref(''), type = ref('all'), state = ref('all'), selectedIds = ref(new Set<string>())
+const channelViews = ['wallets', 'official', 'other'] as const
+const activeView = ref<(typeof channelViews)[number]>('wallets')
+const page = ref(1), pageSize = 10
 const states = ['warning', 'normal', 'unknown', 'unconfigured', 'disabled']
 const accountByID = computed(() => new Map(props.accounts.map(account => [account.account_id, account])))
 const groups = computed(() => {
@@ -152,7 +181,34 @@ function metricValue(account: AccountOpsThresholdAccount, rule: GroupRow['balanc
   const current = account.usage_windows.find(item => (selected === 'any' || selected === '' || selected === item.window) && item.status === 'ok' && item.used_percent != null)
   return current ? `${current.used_percent!.toFixed(1)}%` : t('accountOps.observations.unknown')
 }
-const rows = computed<GroupRow[]>(() => groups.value.map(group => {
+const displayedGroups = computed(() => {
+  if (!props.channelView) return groups.value
+  const accountByID = new Map(props.accounts.map(account => [account.account_id, account]))
+  const assigned = new Set<number>()
+  const visible: AccountOpsGroup[] = []
+  for (const group of groups.value) {
+    const wallet = !!group.provider_id
+    const account_ids = group.account_ids.filter(id => {
+      const account = accountByID.get(id)
+      if (!account) return false
+      assigned.add(id)
+      if (account.type === 'oauth') return activeView.value === 'official'
+      return wallet ? activeView.value === 'wallets' : activeView.value === 'other'
+    })
+    if (account_ids.length || (!props.scoped && !group.account_ids.length && !wallet && activeView.value === 'other')) {
+      visible.push({ ...group, account_ids })
+    }
+  }
+  for (const account of props.accounts) {
+    if (assigned.has(account.account_id)) continue
+    const view = account.type === 'oauth' ? 'official' : 'other'
+    if (activeView.value !== view) continue
+    visible.push({ id: `account:${account.account_id}`, name: account.account_name, default_name: account.account_name,
+      site: '', provider: account.platform, mode: 'account', account_ids: [account.account_id] })
+  }
+  return visible
+})
+const rows = computed<GroupRow[]>(() => displayedGroups.value.map(group => {
   const accounts = group.account_ids.map(id => accountByID.value.get(id)).filter((account): account is AccountOpsThresholdAccount => !!account)
   const balanceAccounts = accounts.filter(account => account.type === 'apikey')
   const quotaAccounts = accounts.filter(account => account.type === 'oauth')
@@ -170,15 +226,20 @@ const filtered = computed(() => {
     return hasType && (state.value === 'all' || row.state === state.value) && matches
   })
 })
+const visibleRows = computed(() => props.channelView ? filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize) : filtered.value)
+const selectableRows = computed(() => visibleRows.value.filter(row => row.group.mode !== 'account'))
+watch([search, type, state], () => { page.value = 1 })
+watch(activeView, () => { type.value = 'all'; state.value = 'all'; search.value = ''; page.value = 1; clearSelection() })
+watch(() => filtered.value.length, length => { page.value = Math.min(page.value, Math.max(1, Math.ceil(length / pageSize))) })
 const selectionUnavailable = computed(() => props.busy || props.loading || !props.ready || !!props.error)
-const selectedGroups = computed(() => filtered.value.filter(row => selectedIds.value.has(row.group.id)))
+const selectedGroups = computed(() => visibleRows.value.filter(row => selectedIds.value.has(row.group.id)))
 const selectedAccounts = computed(() => {
   const unique = new Map<number, AccountOpsThresholdAccount>()
   for (const row of selectedGroups.value) for (const account of row.accounts) unique.set(account.account_id, account)
   return [...unique.values()]
 })
 const selectedTypes = computed(() => [...(selectedAccounts.value.some(account => account.type === 'apikey') ? ['API Key'] : []), ...(selectedAccounts.value.some(account => account.type === 'oauth') ? ['OAuth'] : [])])
-const allVisibleSelected = computed(() => filtered.value.length > 0 && filtered.value.every(row => selectedIds.value.has(row.group.id)))
+const allVisibleSelected = computed(() => selectableRows.value.length > 0 && selectableRows.value.every(row => selectedIds.value.has(row.group.id)))
 const policy = (row: GroupRow) => {
   const rules = [row.balanceRule, row.quotaRule].filter(Boolean)
   const alert = rules.some(rule => rule?.notify_alert ?? true), recovery = rules.some(rule => rule?.notify_recovery ?? true)
@@ -188,10 +249,18 @@ function clearSelection() { selectedIds.value = new Set() }
 watch([type, state], clearSelection, { flush: 'sync' })
 watch(filtered, visible => { const visibleIDs = new Set(visible.map(row => row.group.id)); selectedIds.value = new Set([...selectedIds.value].filter(id => visibleIDs.has(id))) }, { flush: 'sync' })
 function selectGroup(id: string, checked: boolean) { if (selectionUnavailable.value) return; const next = new Set(selectedIds.value); if (checked) next.add(id); else next.delete(id); selectedIds.value = next }
-function selectVisible(checked: boolean) { if (selectionUnavailable.value) return; selectedIds.value = new Set(checked ? filtered.value.map(row => row.group.id) : []) }
+function selectVisible(checked: boolean) {
+  if (selectionUnavailable.value) return
+  const next = new Set(selectedIds.value)
+  for (const row of selectableRows.value) {
+    if (checked) next.add(row.group.id)
+    else next.delete(row.group.id)
+  }
+  selectedIds.value = next
+}
 function editRow(row: GroupRow) {
   if (selectionUnavailable.value) return
-  if (row.accounts.length) emit('batch-edit', row.accounts)
+  if (row.group.mode !== 'account' && row.accounts.length) emit('batch-edit', row.accounts)
   else emit('edit-group', row.group)
 }
 function editBatch() { if (!selectionUnavailable.value && selectedAccounts.value.length) emit('batch-edit', selectedAccounts.value) }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/typesafe"
 	"github.com/stretchr/testify/require"
 )
 
@@ -156,6 +158,14 @@ func (r *contentModerationTestRepo) CleanupExpiredLogs(ctx context.Context, hitB
 
 func (r *contentModerationTestRepo) UpdateLogEmailSent(ctx context.Context, id int64, sent bool) error {
 	return nil
+}
+
+func (r *contentModerationTestRepo) SearchModerationAccounts(context.Context, ContentModerationAccountSearchFilter) ([]ContentModerationExcludedAccount, error) {
+	return []ContentModerationExcludedAccount{}, nil
+}
+
+func (r *contentModerationTestRepo) ListModerationAccountsByIDs(context.Context, []int64) ([]ContentModerationExcludedAccount, error) {
+	return []ContentModerationExcludedAccount{}, nil
 }
 
 func (r *contentModerationTestRepo) snapshotLogs() []ContentModerationLog {
@@ -525,6 +535,7 @@ func TestContentModerationCheck_PreBlockKeywordHitSkipsUpstreamCall(t *testing.T
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	body := []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`)
 	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
@@ -576,6 +587,7 @@ func TestContentModerationCheck_KeywordsIgnoredInObserveMode(t *testing.T) {
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	body := []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`)
 	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
@@ -622,6 +634,7 @@ func TestContentModerationCheck_KeywordOnlyStrategySkipsAPIOnMiss(t *testing.T) 
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	body := []byte(`{"messages":[{"role":"user","content":"absolutely clean prompt"}]}`)
 	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
@@ -669,6 +682,7 @@ func TestContentModerationCheck_APIOnlyStrategyIgnoresKeywordList(t *testing.T) 
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	body := []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`)
 	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
@@ -831,6 +845,7 @@ func newContentModerationModelFilterTestService(t *testing.T, cfg *ContentModera
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 	return svc, repo
 }
 
@@ -1097,6 +1112,7 @@ func TestContentModerationCheck_OpenAIResponsesRecordsNonHitForCodexPayload(t *t
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	body := []byte(`{
 		"model":"gpt-5.5",
@@ -1162,6 +1178,7 @@ func TestContentModerationCheck_PreBlockBlocksCodexResponsesLatestUserInput(t *t
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	body := []byte(`{
 		"model":"gpt-5.5",
@@ -1232,6 +1249,7 @@ func TestContentModerationStatusTracksPreBlockSyncMetrics(t *testing.T) {
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	for _, prompt := range []string{"blocked prompt", "clean prompt"} {
 		_, err := svc.Check(context.Background(), ContentModerationCheckInput{
@@ -1283,6 +1301,7 @@ func TestContentModerationStatusTracksPreBlockAPIKeyLoad(t *testing.T) {
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	for idx := 0; idx < 4; idx++ {
 		_, err := svc.Check(context.Background(), ContentModerationCheckInput{
@@ -1329,6 +1348,7 @@ func TestContentModerationStatusTracksPreBlockLocalBlocks(t *testing.T) {
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	for _, prompt := range []string{"blocked prompt", "clean prompt"} {
 		_, err := svc.Check(context.Background(), ContentModerationCheckInput{
@@ -1495,6 +1515,7 @@ func TestContentModerationCheck_PreHashUsesRedisHashCache(t *testing.T) {
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
 		UserID:   1001,
@@ -1564,6 +1585,7 @@ func TestContentModerationCheck_HashBlockLogsDoNotIncreaseNextViolationCount(t *
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
 		UserID:   userID,
@@ -1704,6 +1726,7 @@ func TestContentModerationCheck_PreBlockFlaggedWritesRedisHashCache(t *testing.T
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	body := []byte(`{"messages":[{"role":"user","content":"repeat blocked prompt"}]}`)
 	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
@@ -1818,6 +1841,7 @@ func TestContentModerationCheck_AsyncFlaggedWritesRedisHashCache(t *testing.T) {
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	decision := svc.checkSync(context.Background(), ContentModerationCheckInput{
 		Protocol: ContentModerationProtocolOpenAIChat,
@@ -1894,3 +1918,49 @@ func TestContentModerationUpdateConfig_CyberPolicyExcludeFromBanCount(t *testing
 	require.NoError(t, err)
 	require.False(t, view.CyberPolicyExcludeFromBanCount)
 }
+
+func categoryFixtureService(t *testing.T, category string, score float64, enabled bool) (*ContentModerationService, *contentModerationTestSettingRepo, *int) {
+	t.Helper()
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled, cfg.Engine, cfg.RecordNonHits = true, "typesafe", true
+	cfg.EmailOnHit, cfg.AutoBanEnabled, cfg.RetryCount = false, false, 0
+	cfg.TypeSafe = moderationEngineDefaults("typesafe")
+	cfg.TypeSafe.APIKeys, cfg.TypeSafe.RetryCount = []string{"offline-fixture"}, 0
+	cfg.TypeSafe.Thresholds[category] = 0.80 // Boundary fixture, not a calibration.
+	cfg.TypeSafe.CategorySettings[category] = ContentModerationCategorySetting{Enabled: enabled}
+	raw, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	settings := &contentModerationTestSettingRepo{values: map[string]string{SettingKeyRiskControlEnabled: "true", SettingKeyContentModerationConfig: string(raw)}}
+	calls := new(int)
+	s := &ContentModerationService{settingRepo: settings, repo: &contentModerationTestRepo{}, asyncQueue: make(chan contentModerationTask, 32)}
+	s.httpClient = &http.Client{Transport: typeSafeURLRoundTripper(func(req *http.Request) (*http.Response, error) {
+		*calls++
+		require.Equal(t, typesafe.SystemOnePath, req.URL.Path)
+		var request typesafe.Request
+		require.NoError(t, json.NewDecoder(req.Body).Decode(&request))
+		require.Len(t, request.Questions, 15)
+		require.Equal(t, "noul", request.Questions[category].Type)
+		require.Contains(t, request.Questions["control_bypass"].Instructions, "不推断是否违法或未经授权")
+		answers := map[string]any{}
+		for _, id := range ContentModerationCategories() {
+			answers[id] = map[string]any{"type": "noul", "noul": 0.01}
+		}
+		answers[category] = map[string]any{"type": "noul", "noul": score}
+		raw, err := json.Marshal(map[string]any{"model": "jev-fixture", "answers": answers})
+		require.NoError(t, err)
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(raw)))}, nil
+	})}
+	return s, settings, calls
+}
+
+func exemptionInput(hit bool) ContentModerationCheckInput {
+	text := "ordinary fixture"
+	if hit {
+		text = "blocked-word fixture"
+	}
+	return ContentModerationCheckInput{UserID: 306, Protocol: ContentModerationProtocolAnthropicMessages, Body: []byte(fmt.Sprintf(`{"messages":[{"role":"user","content":%q}]}`, text))}
+}
+
+type typeSafeURLRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f typeSafeURLRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

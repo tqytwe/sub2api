@@ -114,6 +114,8 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			nil,              // billing_request_fingerprint: legacy logs have no settlement proof
 			false,            // billing_settled
 			sql.NullString{}, // platform
+			nil,              // customer_cost_details
+			nil,              // procurement_cost_snapshot
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(99), createdAt))
 
@@ -220,6 +222,8 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			nil,              // billing_request_fingerprint: legacy logs have no settlement proof
 			false,            // billing_settled
 			sql.NullString{}, // platform
+			nil,              // customer_cost_details
+			nil,              // procurement_cost_snapshot
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(100), createdAt))
 
@@ -296,7 +300,7 @@ func TestPrepareUsageLogInsert_PersistsAudioUsageBreakdown(t *testing.T) {
 		CacheReadAudioTokens:     3,
 	})
 	require.Len(t, prepared.args, len(usageLogInsertArgTypes))
-	require.Equal(t, []any{36, 5, 4, 3}, prepared.args[len(prepared.args)-7:len(prepared.args)-3])
+	require.Equal(t, []any{36, 5, 4, 3}, prepared.args[len(prepared.args)-9:len(prepared.args)-5])
 }
 
 func TestPrepareUsageLogInsert_PersistsBillingSurchargeSnapshot(t *testing.T) {
@@ -315,10 +319,10 @@ func TestPrepareUsageLogInsert_PersistsBillingSurchargeSnapshot(t *testing.T) {
 		CreatedAt:             time.Date(2025, 1, 5, 12, 0, 0, 0, time.UTC),
 	})
 
-	require.Equal(t, 0.05, prepared.args[len(prepared.args)-11])
-	require.Equal(t, 0.30, prepared.args[len(prepared.args)-10])
-	require.Equal(t, service.BillingSurchargeModeAdditiveMultiplier, prepared.args[len(prepared.args)-9])
-	require.Equal(t, 0.2, prepared.args[len(prepared.args)-8])
+	require.Equal(t, 0.05, prepared.args[len(prepared.args)-13])
+	require.Equal(t, 0.30, prepared.args[len(prepared.args)-12])
+	require.Equal(t, service.BillingSurchargeModeAdditiveMultiplier, prepared.args[len(prepared.args)-11])
+	require.Equal(t, 0.2, prepared.args[len(prepared.args)-10])
 }
 
 func TestPrepareUsageLogInsert_PersistsImageSizeMetadata(t *testing.T) {
@@ -932,6 +936,8 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0.0,
 			0, 0, 0, 0,
 			sql.NullString{}, // platform
+			sql.NullString{}, // customer_cost_details
+			sql.NullString{}, // procurement_cost_snapshot
 		}})
 		require.NoError(t, err)
 		require.Equal(t, 2, log.ImageCount)
@@ -1018,6 +1024,8 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0.0,
 			0, 0, 0, 0,
 			sql.NullString{}, // platform
+			sql.NullString{}, // customer_cost_details
+			sql.NullString{}, // procurement_cost_snapshot
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -1087,6 +1095,8 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0.0,
 			0, 0, 0, 0,
 			sql.NullString{}, // platform
+			sql.NullString{}, // customer_cost_details
+			sql.NullString{}, // procurement_cost_snapshot
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -1156,6 +1166,8 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0.1,
 			0, 0, 0, 0,
 			sql.NullString{}, // platform
+			sql.NullString{}, // customer_cost_details
+			sql.NullString{}, // procurement_cost_snapshot
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)

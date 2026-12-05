@@ -1,0 +1,18 @@
+# 33ccaf48cba0105de45db42999ed644d2959bd01..e51db71ff7dceea1b343ad39bf48e84c0fb1ce95
+commit	subject
+f24a74f4fb9b2785884a65b8a6163bcbc2bc0114	Merge pull request #1136 from ranxi2001/test/issue1093-threshold-evidence-20261201
+7612052bbf875a32bd0b7082c2405cbd62677e2c	Merge pull request #1137 from ranxi2001/fix/readable-compaction-recovery-20261202
+96ce92a0dbefdc8fac2b01fc4f7296b5f4144fa4	Merge pull request #1134 from ranxi2001/fix/issue1126-recovery-followup-20261201
+a534002405519b5320b2aa493d97ecd255fc76c9	Merge pull request #1138 from ranxi2001/fix/recovery-notice-display-20261202
+a3fdcb78059e4e56b0789fda10a8db9b0c591a94	Merge pull request #1140 from ranxi2001/feat/ai-ops-group-recovery-20261202
+bad0e63230f011b2447a9d8c8a5aa570a2d4237e	Merge pull request #1141 from ranxi2001/feat/error-request-insights
+a1ab4781fc05dc67de6d99c090b33d251cc29136	Merge pull request #1142 from ranxi2001/fix/error-insights-unassigned-followup-20261202
+23fcc61452f7011e75425c89abb0062a816fef52	Merge pull request #1143 from ranxi2001/fix/recovery-error-display-followup-20261202
+627c7928572d3e094ecf61dec49588adfe5aaa68	Merge pull request #1135 from Roins-hub/fix/ccswitch-codex-bearer-token
+4b086cc8128c60993d3ffa4ec5b30f64cc47d414	Merge pull request #1144 from ranxi2001/fix/claude-context-error-passthrough
+d6d99d04ded59b89df6505169090dc4d870b879d	Merge pull request #1145 from ranxi2001/feat/bepusdt-rate-sources-lock
+bb0f93d0f47b22665b4a0e018eb5c1393219ea69	Merge pull request #1148 from ranxi2001/fix/rpm-provider-balance-status
+8ce60f178c81d9f64dfdb73439f9acc2efc5c3ee	Merge pull request #1150 from Yukino-Akane/fix/anthropic-400-unprocessable-failover
+9e7c25dcc4b96b5ca038a7f6c0062cdb1ff23a09	Merge pull request #1149 from ranxi2001/test/issue1109-persisted-tools-20261202
+d8795db1f10fd7b8475fc55b8caf6c53b7ea8280	Merge pull request #1147 from ranxi2001/sync/upstream-v0.2.27
+e51db71ff7dceea1b343ad39bf48e84c0fb1ce95	chore(release): prepare v2.27.0

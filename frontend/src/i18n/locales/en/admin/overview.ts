@@ -950,6 +950,12 @@ export default {
 
     // Groups
     groups: {
+      deepseekToolPricing: {
+        hint: 'Tool and model prices use the same balance unit, based on USD list prices. For example, deepseek-flash off-peak uncached input costs $0.15 per million tokens. The effective group multiplier applies to both tool and token charges. Leave a price blank to use channel pricing or, if unset, the official USD price. Enter 0 for free use. Sites selling one balance unit for ¥1 can use the CNY references to set their multiplier.',
+        managedByRule: 'Managed by {rule} in per-model pricing.',
+        reference: 'Official list prices USD {usd} / CNY {cny}',
+        title: 'DeepSeek tool prices',
+      },
       antiDistillation: {
         title: 'OpenAI anti-distillation protection (zero-cache rule)',
         enable: 'Enable protection for this OpenAI group',
@@ -1330,6 +1336,8 @@ export default {
         }
       },
       codexModelsManifest: {
+        keepHiddenAutoModes: 'Keep upstream-hidden Codex automatic modes',
+        keepHiddenAutoModesHint: 'Keep automatic modes such as codex-auto-review that upstream already hides from the model picker instead of removing them. Codex then reviews approvals with its dedicated reviewer model, and an otherwise unchanged upstream manifest keeps its ETag. Off by default.',
         title: 'Pinned Accounts for Model Lists',
         hint: 'When enabled, ordinary model lists and Codex Model Manifest are discovered from the pinned accounts first, then merged and filtered using account mappings and the group model list. Rate-limited or overloaded pinned accounts are still used.',
         enable: 'Fetch model lists with specific accounts',

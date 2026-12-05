@@ -383,6 +383,14 @@ func validateQualityConfig(config *PelicanTestConfig) error {
 			}
 		}
 	}
+	if config.QuestionKind == QualityCialloQuestionKind {
+		if config.Quality.Action != QualityActionObserveOnly || config.Quality.AutoRestore || config.Quality.OAuth401MaxRounds != 0 || config.Quality.TriggerOnUpstream5xx {
+			return infraerrors.BadRequest("QUALITY_CIALLO_ACTION_INVALID", "Ciallo supports observe-only quality rules")
+		}
+		config.Prompt, config.Quality.ExpectedAnswer = "ciallo", ""
+		config.Quality.Judge = &QualityJudgeConfig{Kind: "ciallo"}
+		return nil
+	}
 	if config.QuestionKind != QualityRandomQuestionKind && (strings.TrimSpace(config.Prompt) == "" || len(strings.TrimSpace(config.Quality.ExpectedAnswer)) == 0) {
 		return infraerrors.BadRequest("QUALITY_ANSWER_REQUIRED", "quality probes require a prompt and expected answer")
 	}

@@ -15,6 +15,7 @@ import (
 )
 
 func nextWithAPIKeyAdmissionOwner(c *gin.Context, apiKeyService *service.APIKeyService, credential string, trustedClientIP string, key *service.APIKey, googleStyle bool) {
+	c.Request = c.Request.WithContext(service.WithAPIKeyGroupConstraint(c.Request.Context(), key))
 	var writer *apiKeyAdmissionWriter
 	// A WS connection outlives one capacity decision: install the revalidator
 	// (and its lightweight control owner) even when the handshake key is
@@ -22,10 +23,11 @@ func nextWithAPIKeyAdmissionOwner(c *gin.Context, apiKeyService *service.APIKeyS
 	// HTTP non-queue requests keep their existing shape.
 	installRevalidator := key.ConcurrencyLimit > 0 || isResponsesWebSocketRoute(c)
 	if installRevalidator {
-		base := service.WithAPIKeyQueueAuthRevalidator(
-			c.Request.Context(),
-			newAPIKeyQueueAuthRevalidator(apiKeyService, credential, trustedClientIP, key),
-		)
+		revalidate := newAPIKeyQueueAuthRevalidator(apiKeyService, credential, trustedClientIP, key)
+		if apiKeyService != nil && isResponsesWebSocketRoute(c) {
+			revalidate = newAPIKeyAuthRevalidatorWithPin(apiKeyService.GetByKeyUncached, apiKeyService.PinAPIKeyGroup, credential, trustedClientIP, key)
+		}
+		base := service.WithAPIKeyQueueAuthRevalidator(c.Request.Context(), revalidate)
 		base = service.WithAPIKeyQueueImagePermission(base, service.NewAPIKeyQueueImagePermission())
 		ctx, cancel := service.WithAPIKeyAdmissionOwner(base)
 		defer cancel()
@@ -53,16 +55,32 @@ func nextWithAPIKeyAdmissionOwner(c *gin.Context, apiKeyService *service.APIKeyS
 // queue wait with the same application error the middleware would return; any
 // other failure is classified by the queue as a service error.
 func newAPIKeyQueueAuthRevalidator(apiKeyService *service.APIKeyService, credential string, trustedClientIP string, initial *service.APIKey) service.APIKeyQueueAuthRevalidator {
+	if apiKeyService == nil {
+		return newAPIKeyAuthRevalidator(nil, credential, trustedClientIP, initial)
+	}
+	return newAPIKeyAuthRevalidatorWithPin(apiKeyService.GetByKey, apiKeyService.PinAPIKeyGroup, credential, trustedClientIP, initial)
+}
+
+func newAPIKeyAuthRevalidator(lookup func(context.Context, string) (*service.APIKey, error), credential, trustedClientIP string, initial *service.APIKey) service.APIKeyQueueAuthRevalidator {
+	return newAPIKeyAuthRevalidatorWithPin(lookup, nil, credential, trustedClientIP, initial)
+}
+
+func newAPIKeyAuthRevalidatorWithPin(
+	lookup func(context.Context, string) (*service.APIKey, error),
+	pin func(context.Context, *service.APIKey, int64) (*service.APIKey, error),
+	credential, trustedClientIP string,
+	initial *service.APIKey,
+) service.APIKeyQueueAuthRevalidator {
 	initialIdentity := captureAPIKeyQueueIdentity(initial)
 	return func(ctx context.Context) (int, error) {
 		identity := initialIdentity
 		if selected, ok := ctx.Value(apiKeyQueueSelectedGroupKey{}).(apiKeyQueueInitialIdentity); ok {
 			identity = selected
 		}
-		if apiKeyService == nil || credential == "" || initial == nil {
+		if lookup == nil || credential == "" || initial == nil {
 			return 0, service.NewAPIKeyQueueAuthRejected(infraerrors.ServiceUnavailable("API_KEY_AUTH_UNAVAILABLE", "API key authentication is temporarily unavailable"))
 		}
-		latest, err := apiKeyService.GetByKey(ctx, credential)
+		latest, err := lookup(ctx, credential)
 		if err != nil {
 			if errors.Is(err, service.ErrAPIKeyNotFound) {
 				return 0, service.NewAPIKeyQueueAuthRejected(infraerrors.Unauthorized("INVALID_API_KEY", "Invalid API key"))
@@ -89,9 +107,9 @@ func newAPIKeyQueueAuthRevalidator(apiKeyService *service.APIKeyService, credent
 		if latest.User == nil || !latest.User.IsActive() {
 			return 0, service.NewAPIKeyQueueAuthRejected(infraerrors.Unauthorized("USER_INACTIVE", "User account is not active"))
 		}
-		if identity.groupID != nil && (latest.GroupID == nil || *latest.GroupID != *identity.groupID) &&
+		if pin != nil && identity.groupID != nil && (latest.GroupID == nil || *latest.GroupID != *identity.groupID) &&
 			slices.Contains(latest.ConfiguredGroupIDs(), *identity.groupID) {
-			latest, err = apiKeyService.PinAPIKeyGroup(ctx, latest, *identity.groupID)
+			latest, err = pin(ctx, latest, *identity.groupID)
 			if errors.Is(err, service.ErrGroupNotAllowed) || errors.Is(err, service.ErrGroupNotFound) {
 				return 0, service.NewAPIKeyQueueAuthRejected(infraerrors.Forbidden("GROUP_NOT_ALLOWED", "API Key 所属专属分组不再允许当前用户使用"))
 			}
@@ -143,11 +161,12 @@ type apiKeyQueueSelectedGroupKey struct{}
 
 // apiKeyQueueInitialIdentity holds the key owner and the group selected for this request.
 type apiKeyQueueInitialIdentity struct {
-	keyID            int64
-	userID           int64
-	groupID          *int64
-	platform         string
-	subscriptionType string
+	primaryOnlyGroupID int64
+	keyID              int64
+	userID             int64
+	groupID            *int64
+	platform           string
+	subscriptionType   string
 }
 
 func captureAPIKeyQueueIdentity(initial *service.APIKey) apiKeyQueueInitialIdentity {
@@ -156,6 +175,7 @@ func captureAPIKeyQueueIdentity(initial *service.APIKey) apiKeyQueueInitialIdent
 		return identity
 	}
 	identity.keyID = initial.ID
+	identity.primaryOnlyGroupID = initial.PrimaryOnlyGroupID()
 	identity.userID = initial.UserID
 	if initial.GroupID != nil {
 		groupID := *initial.GroupID
@@ -173,7 +193,7 @@ func captureAPIKeyQueueIdentity(initial *service.APIKey) apiKeyQueueInitialIdent
 // pricing, routing, permission tweaks and nil/empty collection shapes are not
 // authorization identity.
 func apiKeyQueueCoreIdentityChanged(initial apiKeyQueueInitialIdentity, latest *service.APIKey) bool {
-	if latest == nil {
+	if latest == nil || initial.primaryOnlyGroupID != latest.PrimaryOnlyGroupID() {
 		return true
 	}
 	if initial.userID != 0 && latest.UserID != initial.userID {

@@ -517,6 +517,9 @@ func (s *OpenAIGatewayService) selectAccountByPreviousResponseIDForCapability(
 	}
 	accountID, account, responseID, store := s.resolveAccountByPreviousResponseIDForCapability(ctx, groupID, previousResponseID, requestedModel, excludedIDs, requiredCapability, requireCompact)
 	if accountID <= 0 || account == nil || store == nil {
+		if _, restricted := primaryOnlyGroupFromContext(ctx); restricted && strings.TrimSpace(previousResponseID) != "" {
+			return nil, denyOpenAITurn("group_membership_changed")
+		}
 		return nil, nil
 	}
 
@@ -596,9 +599,19 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 		}
 	}
 
+	_, restricted := primaryOnlyGroupFromContext(ctx)
+	clearBinding := func() {
+		if !restricted {
+			_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+		}
+	}
 	account, err := s.getSchedulableAccount(ctx, accountID)
 	if err != nil || account == nil {
-		_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+		clearBinding()
+		return 0, nil, "", nil
+	}
+	if !accountAllowedByAPIKeyGroup(ctx, account) {
+		recordOpenAIRoutingVeto(ctx, account, "group_mismatch")
 		return 0, nil, "", nil
 	}
 	// OAuth/SetupToken continuation state lives on the WSv2 session and cannot
@@ -610,12 +623,12 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 		return 0, nil, "", nil
 	}
 	if observeOpenAIRoutingVeto(ctx, account, "sticky_unhealthy", s.shouldClearOpenAIStickySessionForRequest(ctx, account, requestedModel, requireCompact)) || observeOpenAIRoutingVeto(ctx, account, "platform_mismatch", !account.IsOpenAI()) || observeOpenAIRoutingVeto(ctx, account, "not_schedulable", !account.IsSchedulable()) {
-		_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+		clearBinding()
 		return 0, nil, "", nil
 	}
 	if !parentHealthyForShadow(account, s.parentAccountLookup(ctx)) {
 		recordOpenAIRoutingVeto(ctx, account, "shadow_parent_unhealthy")
-		_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+		clearBinding()
 		return 0, nil, "", nil
 	}
 	if requestedModel != "" && !account.IsModelSupportedInGroup(groupID, requestedModel) {
@@ -648,14 +661,14 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 				reason = "account_read_failed"
 			}
 			recordOpenAIRoutingVeto(ctx, account, reason)
-			_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+			clearBinding()
 			return 0, nil, "", nil
 		}
 		if observeOpenAIRoutingVeto(ctx, latest, "sticky_unhealthy", s.shouldClearOpenAIStickySessionForRequest(ctx, latest, requestedModel, requireCompact)) || observeOpenAIRoutingVeto(ctx, latest, "platform_mismatch", !latest.IsOpenAI()) || observeOpenAIRoutingVeto(ctx, latest, "not_schedulable", !latest.IsSchedulable()) {
-			_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+			clearBinding()
 			return 0, nil, "", nil
 		}
-		if !s.openAIAccountMatchesSchedulingGroup(latest, groupID) {
+		if !s.openAIAccountMatchesSchedulingGroup(ctx, latest, groupID) {
 			recordOpenAIRoutingVeto(ctx, latest, "group_mismatch")
 			return 0, nil, "", nil
 		}
@@ -665,7 +678,7 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 		}
 		if !parentHealthyForShadow(latest, s.parentAccountLookup(ctx)) {
 			recordOpenAIRoutingVeto(ctx, latest, "shadow_parent_unhealthy")
-			_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+			clearBinding()
 			return 0, nil, "", nil
 		}
 		if requestedModel != "" && !latest.IsModelSupportedInGroup(groupID, requestedModel) {
@@ -686,14 +699,14 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 		}
 		if s.isOpenAIAccountRequestRuntimeBlockedForRequest(ctx, latest, requestedModel, requireCompact) {
 			recordOpenAIRoutingVeto(ctx, latest, "runtime_blocked")
-			_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+			clearBinding()
 			return 0, nil, "", nil
 		}
 		account = latest
 	}
 	if requireCompact && openAICompactSupportTier(account) == 0 {
 		recordOpenAIRoutingVeto(ctx, account, "compact_unsupported")
-		_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+		clearBinding()
 		return 0, nil, "", nil
 	}
 	return accountID, account, responseID, store

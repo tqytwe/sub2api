@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -25,6 +26,24 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// Aiwanwu rejects the thinking envelope on this specific Anthropic route.
+// Keep the client request intact and let the failover policy try another account.
+func aiwanwuThinkingRoute(account *Account, model string) bool {
+	if account == nil || account.Platform != PlatformAnthropic || account.Type != AccountTypeAPIKey || model != "claude-opus-5-5" {
+		return false
+	}
+	origin, err := url.Parse(account.GetBaseURL())
+	return err == nil && origin.Scheme == "https" && (strings.EqualFold(origin.Hostname(), "www.aiwanwu.cc") || strings.EqualFold(origin.Hostname(), "aiwanwu.cc"))
+}
+
+func aiwanwuThinkingFailover(c *gin.Context, account *Account, resp *http.Response, body []byte) *UpstreamFailoverError {
+	if account == nil || resp == nil || !gjson.ValidBytes(body) || gjson.GetBytes(body, "error.message").String() != "Unsupported field in thinking" {
+		return nil
+	}
+	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{ProxyID: opsUpstreamProxyID(account), Platform: account.Platform, AccountID: account.ID, UpstreamStatusCode: resp.StatusCode, UpstreamRequestID: resp.Header.Get("x-request-id"), Kind: "failover", Message: "Unsupported field in thinking"})
+	return &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: body, RequestScopedTransient: true}
+}
 
 // isClaudeCodeClient 判断请求是否来自真正的 Claude Code 客户端。
 // 判定条件：
@@ -108,6 +127,10 @@ func sseEventIndex(event map[string]any) (int, bool) {
 // mappedModel 用于按 thinking 协议族分流：passback-required (DeepSeek/Kimi/GLM 等) 上游
 // 的 400 不是签名缺失问题，retry 任何 thinking 变形都会破坏「原样回传」契约——直接透传
 // 错误给客户端。详见 thinking_protocol.go。
+func gatewaySSEStarted(c *gin.Context) bool {
+	return c.Writer.Written() && strings.HasPrefix(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream")
+}
+
 func (s *GatewayService) shouldRectifySignatureError(ctx context.Context, account *Account, respBody []byte, mappedModel string) bool {
 	if !ShouldRectifyThinkingSignatureError(mappedModel) {
 		return false
@@ -232,6 +255,13 @@ func (s *GatewayService) shouldFailoverOn400(respBody []byte) bool {
 		return true
 	}
 	if strings.Contains(msg, "tool_use") || strings.Contains(msg, "tool_result") || strings.Contains(msg, "tools") {
+		return true
+	}
+
+	// Some compatible Anthropic relays return this generic 400 when an account
+	// cannot handle the request shape. A different account can succeed; concrete
+	// parameter errors remain terminal.
+	if strings.Contains(msg, "the request could not be processed") {
 		return true
 	}
 
@@ -402,7 +432,7 @@ func handleAnthropicRequestTooLarge(c *gin.Context, resp *http.Response) (*Forwa
 		IntendedStatus: http.StatusRequestEntityTooLarge,
 		RequestScoped:  true,
 	})
-	if strings.HasPrefix(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream") {
+	if gatewaySSEStarted(c) {
 		if _, err := fmt.Fprintf(c.Writer, "event: error\ndata: %s\n\n", payload); err != nil {
 			_ = c.Error(err)
 		}
@@ -414,6 +444,9 @@ func handleAnthropicRequestTooLarge(c *gin.Context, resp *http.Response) (*Forwa
 func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, requestedModel ...string) (*ForwardResult, error) {
 	if isAnthropicRequestTooLarge(account, resp) {
 		return handleAnthropicRequestTooLarge(c, resp)
+	}
+	if s.interceptAnthropicContextRejection(c, account, resp) {
+		return nil, errGatewayContextRejection
 	}
 	// Upstream returned a non-success HTTP status; count Ollama Cloud / OpenCode Go activity.
 	scheduleOllamaCloudUsageActivity(s.deferredService, account)

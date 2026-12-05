@@ -30,7 +30,7 @@ func (r *accountRepository) UpdateAdminAccount(ctx context.Context, account *ser
 		}
 	}
 	writer := newAccountRepositoryWithSQL(client, client, nil)
-	if err := writer.UpdateWithAccountBillingSettings(ctx, account, options.ProbeEnabled, options.RateSyncEnabled, options.RateMultiplier); err != nil {
+	if err := writer.UpdateWithAccountBillingSettings(ctx, account, options.AccountBillingSettingsUpdate); err != nil {
 		return nil, err
 	}
 	changedIDs := []int64{account.ID}

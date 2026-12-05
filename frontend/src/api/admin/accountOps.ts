@@ -58,6 +58,8 @@ export interface AccountOpsThresholdAccount {
   }>
 }
 export interface AccountOpsGroup {
+  /** Upstream wallet link. Fork group responses may omit it. */
+  provider_id?: number
   id: string
   name: string
   default_name: string

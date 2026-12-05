@@ -107,6 +107,7 @@ func RegisterGatewayRoutes(
 	compositeTarget := compositeTargetPlatformMiddleware(compositeResolver)
 	compositeGeminiTarget := compositeGeminiTargetPlatformMiddleware(compositeResolver)
 	groupModelAllowlist := middleware.GroupModelAllowlist()
+	rejectConflictingFields := middleware.RejectConflictingRequestFields()
 	groupStreamOnly := middleware.GroupStreamOnly()
 	groupCodexCLIOnly := middleware.GroupCodexCLIOnly(settingService)
 	groupBlockSubagents := middleware.GroupBlockSubagents()
@@ -192,7 +193,11 @@ func RegisterGatewayRoutes(
 		})
 	}
 	videoCreateHandler := func(c *gin.Context) {
-		if getGroupPlatform(c) == service.PlatformOpenAI {
+		platform := getGroupPlatform(c)
+		if platform == service.PlatformQwen && h.OpenAIGateway.TryOpenAIVideoGeneration(c) {
+			return
+		}
+		if platform == service.PlatformOpenAI {
 			if h.OpenAIGateway.TryOpenAIVideoGeneration(c) {
 				return
 			}
@@ -203,7 +208,7 @@ func RegisterGatewayRoutes(
 	}
 	openAIVideoLookup := func(c *gin.Context, suffix string) bool {
 		platform := getGroupPlatform(c)
-		if (platform != service.PlatformOpenAI && platform != service.PlatformComposite) ||
+		if (platform != service.PlatformOpenAI && platform != service.PlatformComposite && platform != service.PlatformQwen) ||
 			!strings.HasSuffix(c.FullPath(), suffix) || !service.IsOpenAIVideoTaskID(c.Param("request_id")) {
 			return false
 		}
@@ -312,7 +317,7 @@ func RegisterGatewayRoutes(
 	gateway.Use(middleware.GatewayErrorProtocolForPrefix("/v1/images/", middleware.OpenAIErrorWriter))
 	gateway.Use(gin.HandlerFunc(apiKeyAuth), imageAdmission, groupAntiDistillation)
 	gateway.GET("/sub2api/billing", h.Gateway.KeyBillingInfo)
-	gateway.Use(groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy)
+	gateway.Use(groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy)
 	gateway.Use(compositeTarget, apiKeyLongContext)
 	gateway.Use(requireGroupAnthropic)
 	{
@@ -336,6 +341,9 @@ func RegisterGatewayRoutes(
 		gateway.GET("/models", modelsHandler)
 		gateway.GET("/models/:model", h.Gateway.Models)
 		gateway.GET("/usage", h.Gateway.Usage)
+		if h.UsageRecords != nil {
+			gateway.GET("/usage/records", h.UsageRecords.List)
+		}
 		gateway.POST("/live", h.OpenAIGateway.Live)
 		gateway.GET("/live/:call_id", h.OpenAIGateway.LiveSideband)
 		// OpenAI Responses API: auto-route based on group platform
@@ -462,7 +470,7 @@ func RegisterGatewayRoutes(
 	gemini.Use(opsErrorLogger)
 	gemini.Use(endpointNorm)
 	gemini.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, cfg, h.Gateway.GeminiCachedContentGroup))
-	gemini.Use(groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy)
+	gemini.Use(groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy)
 	gemini.Use(compositeGeminiTarget, apiKeyLongContext)
 	gemini.Use(requireGroupGoogle)
 	{
@@ -494,7 +502,7 @@ func RegisterGatewayRoutes(
 		h.Gateway.Responses(c)
 	}
 	rootRoute := func(method, path string, limit gin.HandlerFunc, handler gin.HandlerFunc) {
-		r.Handle(method, path, traffic, limit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), imageAdmission, groupAntiDistillation, groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, handler)
+		r.Handle(method, path, traffic, limit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), imageAdmission, groupAntiDistillation, groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, handler)
 	}
 	// Seedance keeps its native Ark path and is exposed under every supported
 	// gateway prefix. Register these aliases beside the other root OpenAI
@@ -510,11 +518,11 @@ func RegisterGatewayRoutes(
 	rootRoute(http.MethodGet, "/responses", bodyLimit, func(c *gin.Context) {
 		h.OpenAIGateway.ResponsesWebSocket(c)
 	})
-	r.GET("/models", traffic, modelsCompatibilityVary, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, modelsHandler)
+	r.GET("/models", traffic, modelsCompatibilityVary, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, modelsHandler)
 	rootRoute(http.MethodGet, "/models/:model", bodyLimit, h.Gateway.Models)
 	rootRoute(http.MethodPost, "/messages/count_tokens", bodyLimit, countTokensHandler)
 	codexDirect := r.Group("/backend-api/codex")
-	codexDirect.Use(traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), imageAdmission, groupAntiDistillation, groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic)
+	codexDirect.Use(traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), imageAdmission, groupAntiDistillation, groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic)
 	{
 		codexDirect.POST("/realtime/calls", h.OpenAIGateway.Live)
 		codexDirect.GET("/:call_id", h.OpenAIGateway.LiveSideband)
@@ -527,7 +535,7 @@ func RegisterGatewayRoutes(
 		codexDirect.GET("/models", codexModelsHandler)
 	}
 	// OpenAI Chat Completions API（不带v1前缀的别名）— auto-route based on group platform
-	r.POST("/chat/completions", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), imageAdmission, groupAntiDistillation, groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, func(c *gin.Context) {
+	r.POST("/chat/completions", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), imageAdmission, groupAntiDistillation, groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, func(c *gin.Context) {
 		if isOpenAIResponsesCompatibleGatewayPlatform(c) {
 			h.OpenAIGateway.ChatCompletions(c)
 			return
@@ -535,7 +543,7 @@ func RegisterGatewayRoutes(
 		requestledger.RoutingUnsupported(c.Request.Context())
 		h.Gateway.ChatCompletions(c)
 	})
-	r.POST("/embeddings", traffic, textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, func(c *gin.Context) {
+	r.POST("/embeddings", traffic, textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, func(c *gin.Context) {
 		if !isOpenAIOnlyEndpointGatewayPlatform(c) {
 			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
 			c.JSON(http.StatusNotFound, gin.H{
@@ -550,17 +558,17 @@ func RegisterGatewayRoutes(
 	})
 	openAIImagesErrorProtocol := middleware.GatewayErrorProtocol(middleware.OpenAIErrorWriter)
 	requireGroupOpenAI := middleware.RequireGroupAssignment(settingService, middleware.OpenAIErrorWriter)
-	r.POST("/images/generations", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupOpenAI, imagesHandler)
-	r.POST("/images/edits", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupOpenAI, imagesHandler)
-	r.POST("/images/generations/async", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupOpenAI, h.AsyncImage.Submit)
-	r.POST("/images/edits/async", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupOpenAI, h.AsyncImage.Submit)
+	r.POST("/images/generations", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupOpenAI, imagesHandler)
+	r.POST("/images/edits", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupOpenAI, imagesHandler)
+	r.POST("/images/generations/async", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupOpenAI, h.AsyncImage.Submit)
+	r.POST("/images/edits/async", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupOpenAI, h.AsyncImage.Submit)
 	r.GET("/images/task-assets/*filepath", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), requireGroupOpenAI, h.AsyncImage.GetAsset)
 	r.GET("/images/results/:result_id/:index", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), requireGroupOpenAI, h.AsyncImage.GetResult)
 	r.GET("/images/tasks/:task_id", traffic, openAIImagesErrorProtocol, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), requireGroupOpenAI, h.AsyncImage.Get)
-	r.POST("/videos", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, videoCreateHandler)
-	r.POST("/videos/generations", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, videoGenerationHandler)
-	r.POST("/videos/edits", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, videoEditHandler)
-	r.POST("/videos/extensions", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, videoExtensionHandler)
+	r.POST("/videos", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, videoCreateHandler)
+	r.POST("/videos/generations", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, videoGenerationHandler)
+	r.POST("/videos/edits", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, videoEditHandler)
+	r.POST("/videos/extensions", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, videoExtensionHandler)
 	r.GET("/videos/generations/:request_id/content", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), compositeTarget, requireGroupAnthropic, videoContentHandler)
 	r.GET("/videos/edits/:request_id/content", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), compositeTarget, requireGroupAnthropic, videoContentHandler)
 	r.GET("/videos/extensions/:request_id/content", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), compositeTarget, requireGroupAnthropic, videoContentHandler)
@@ -581,10 +589,10 @@ func RegisterGatewayRoutes(
 			h.OpenAIGateway.GrokVoice(c, endpoint)
 		}
 	}
-	r.POST("/tts", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, rootVoiceHandler("tts"))
-	r.POST("/stt", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, rootVoiceHandler("stt"))
-	r.POST("/custom-voices", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, rootVoiceHandler("custom-voices"))
-	r.GET("/tts", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, func(c *gin.Context) {
+	r.POST("/tts", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, rootVoiceHandler("tts"))
+	r.POST("/stt", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, rootVoiceHandler("stt"))
+	r.POST("/custom-voices", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, rootVoiceHandler("custom-voices"))
+	r.GET("/tts", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, func(c *gin.Context) {
 		if getGroupPlatform(c) != service.PlatformGrok {
 			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
 			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"type": "not_found_error", "message": "Voice API is not supported for this platform"}})
@@ -605,7 +613,7 @@ func RegisterGatewayRoutes(
 	r.GET("/custom-voices/:voice_id", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), compositeTarget, requireGroupAnthropic, rootCustomVoicePathHandler)
 	r.PATCH("/custom-voices/:voice_id", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), compositeTarget, requireGroupAnthropic, rootCustomVoicePathHandler)
 	r.DELETE("/custom-voices/:voice_id", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), compositeTarget, requireGroupAnthropic, rootCustomVoicePathHandler)
-	r.GET("/realtime", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, h.OpenAIGateway.Realtime)
+	r.GET("/realtime", traffic, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, compositeTarget, apiKeyLongContext, requireGroupAnthropic, h.OpenAIGateway.Realtime)
 
 	// Antigravity 模型列表
 	r.GET("/antigravity/models", traffic, gin.HandlerFunc(apiKeyAuth), requireGroupAnthropic, h.Gateway.AntigravityModels)
@@ -618,7 +626,7 @@ func RegisterGatewayRoutes(
 	antigravityV1.Use(endpointNorm)
 	antigravityV1.Use(middleware.ForcePlatform(service.PlatformAntigravity))
 	antigravityV1.Use(gin.HandlerFunc(apiKeyAuth))
-	antigravityV1.Use(groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, apiKeyLongContext)
+	antigravityV1.Use(groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, apiKeyLongContext)
 	antigravityV1.Use(requireGroupAnthropic)
 	{
 		antigravityV1.POST("/messages", h.Gateway.Messages)
@@ -634,7 +642,7 @@ func RegisterGatewayRoutes(
 	antigravityV1Beta.Use(endpointNorm)
 	antigravityV1Beta.Use(middleware.ForcePlatform(service.PlatformAntigravity))
 	antigravityV1Beta.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, cfg))
-	antigravityV1Beta.Use(groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, apiKeyModelPolicy, apiKeyLongContext)
+	antigravityV1Beta.Use(groupStreamOnly, groupCodexCLIOnly, groupBlockSubagents, groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy, apiKeyLongContext)
 	antigravityV1Beta.Use(requireGroupGoogle)
 	{
 		antigravityV1Beta.GET("/models", h.Gateway.GeminiV1BetaListModels)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
@@ -35,6 +36,9 @@ func NewAPIKeyAuthMiddleware(apiKeyService *service.APIKeyService, subscriptionS
 // usage 允许过期/配额耗尽的 Key 查询自身用量，billing 用于读取当前 Key 的倍率配置，
 // 异步生图查询允许已耗尽额度的 Key 拉取自身任务结果。
 func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config) gin.HandlerFunc {
+	if apiKeyService.UsesRegionalAuth() {
+		return regionalAPIKeyPreview(apiKeyService.GetRegionalByKey, cfg, false)
+	}
 	var authenticate gin.HandlerFunc
 	authenticate = func(c *gin.Context) {
 		authDone := requesttiming.Observe(c.Request.Context(), "api_key_auth")
@@ -108,11 +112,18 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			lookup = apiKeyService.GetByKeyUncached
 		}
 		apiKey, err := lookup(c.Request.Context(), apiKeyString)
+		if err == nil && c.Request.Method == http.MethodGet && c.FullPath() == gatewayUsageRecordsPath {
+			apiKey, err = revalidateUsageRecordsKey(c.Request.Context(), apiKeyService, apiKeyString, apiKey)
+		}
 		if err != nil {
 			if errors.Is(err, service.ErrAPIKeyNotFound) {
 				recordInvalidAuthFailure(c, apiKeyService)
 				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 				AbortWithError(c, 401, "INVALID_API_KEY", "Invalid API key")
+				return
+			}
+			if errors.Is(err, service.ErrAPIKeyPrimaryGroupRequired) || errors.Is(err, service.ErrAPIKeyGroupPolicyUnavailable) {
+				AbortWithError(c, infraerrors.Code(err), infraerrors.Reason(err), infraerrors.Message(err))
 				return
 			}
 			if errors.Is(err, service.ErrAPIKeyAuthOverloaded) {
@@ -206,7 +217,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		// Async image task polling only reads data that already belongs to the
 		// authenticated key and must remain available after the completed
 		// generation consumes the key's remaining balance.
-		skipBilling := c.Request.URL.Path == "/v1/usage" || billingInfoRequest || modelListingRequest || isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path)
+		skipBilling := IsGatewayUsagePath(c.Request.URL.Path) || billingInfoRequest || modelListingRequest || isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path)
 
 		// ── 4. SimpleMode → early return ─────────────────────────────
 
@@ -347,6 +358,22 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		nextWithAPIKeyAdmissionOwner(c, apiKeyService, apiKeyString, ip.GetSecurityClientIP(c, cfg.TrustForwardedIPForAPIKeyACL()), apiKey, false)
 	}
 	return authenticate
+}
+
+// revalidateUsageRecordsKey uses the primary identity before applying request
+// policy. A cached identity cannot authorize reads after deletion or reassignment.
+func revalidateUsageRecordsKey(ctx context.Context, keys *service.APIKeyService, credential string, cached *service.APIKey) (*service.APIKey, error) {
+	if cached == nil || cached.ID <= 0 || cached.UserID <= 0 || cached.User == nil || cached.User.ID != cached.UserID {
+		return nil, service.ErrAPIKeyNotFound
+	}
+	fresh, err := keys.GetByKeyUncached(ctx, credential)
+	if err != nil {
+		return nil, err
+	}
+	if fresh == nil || fresh.ID != cached.ID || fresh.UserID != cached.UserID || (fresh.User != nil && fresh.User.ID != cached.UserID) {
+		return nil, service.ErrAPIKeyNotFound
+	}
+	return fresh, nil
 }
 
 func apiKeyHeadersTooLarge(c *gin.Context) bool {

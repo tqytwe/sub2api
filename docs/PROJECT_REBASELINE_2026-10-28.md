@@ -1,4 +1,6 @@
-# 当前项目推进基线
+# 2026-10-28 项目基线
+
+> 历史记录。维护者从 [工程接手](./ENGINEERING_HANDOFF.md) 开始。
 
 > **2026-11-25 当前上游交付**：目标仍为 `v2.23.1@00e00796080c632188cf9df7912050b144a1a44f`。生产基线是 [PR #457](https://github.com/tqytwe/sub2api/pull/457) 的 `81090b0cdec8c35ed31f00938e28717e6a94d1e5`，Zeabur 部署 `7962954907` 成功。当前为 `deployed_partial`。以 [版本账本](./upstream-migrations/v2.23.1/README.md) 与 [逐提交处置](./upstream-migrations/v2.23.1/dispositions.json) 跟进所有差异。后续版本立项、审查、部署和验收执行 [版本差异与完成门禁](./UPSTREAM_SYNC_PLAYBOOK.md#版本差异与完成门禁)。
 

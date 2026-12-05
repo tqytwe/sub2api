@@ -1,6 +1,6 @@
 package service
 
-// 国产供应商 Anthropic 协议转换路径的上游 SSE 行泵。
+// Anthropic 原生与兼容转发路径共用的上游 SSE 行泵。
 //
 // 这两条转换链（CC×anthropic / Responses×anthropic）的上游 ctx 是
 // WithoutCancel（detachStreamUpstreamContext）、http.Client 无整体 Timeout，
@@ -16,7 +16,6 @@ package service
 import (
 	"bufio"
 	"errors"
-	"io"
 	"time"
 )
 
@@ -68,24 +67,9 @@ func newAnthropicNativeLinePump(scanner *bufio.Scanner, interval time.Duration) 
 	return p
 }
 
-// next 阻塞返回下一行。返回 io.EOF 表示上游正常收流；errAnthropicNativeStreamIdle
-// 表示 interval 内无任何数据到达（计时从收到上一行时起算，事件处理耗时不算入，
-// 与 readOpenAICompatBufferedTerminal 的 resetTimeout 语义一致）。
+// next blocks until a line, a read error, or the upstream idle timeout.
 func (p *anthropicNativeLinePump) next() (string, error) {
-	var timeoutCh <-chan time.Time
-	if p.timer != nil {
-		timeoutCh = p.timer.C
-	}
-	select {
-	case ev, ok := <-p.events:
-		if !ok {
-			return "", io.EOF
-		}
-		p.resetTimer()
-		return ev.line, ev.err
-	case <-timeoutCh:
-		return "", errAnthropicNativeStreamIdle
-	}
+	return p.nextOrClientGone(nil)
 }
 
 // resetTimer 在收到一行后重启间隔计时器。
@@ -114,13 +98,4 @@ func (p *anthropicNativeLinePump) stop() {
 			}
 		}
 	}
-}
-
-// anthropicNativeStreamInterval 返回本组转换路径适用的读间隔上限；
-// gateway.stream_data_interval_timeout <= 0 时视为禁用。
-func (s *OpenAIGatewayService) anthropicNativeStreamInterval() time.Duration {
-	if s.cfg != nil && s.cfg.Gateway.StreamDataIntervalTimeout > 0 {
-		return time.Duration(s.cfg.Gateway.StreamDataIntervalTimeout) * time.Second
-	}
-	return 0
 }

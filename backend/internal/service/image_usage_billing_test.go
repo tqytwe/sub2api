@@ -3,6 +3,7 @@
 package service
 
 import (
+	"context"
 	"math"
 	"testing"
 
@@ -64,4 +65,20 @@ func TestImageBillingReceiptRequiresVerifiedSettlement(t *testing.T) {
 	count, err := receipt.EquivalentTokens()
 	require.NoError(t, err)
 	require.EqualValues(t, 1234567, count)
+}
+
+// imageReceiptRepo is the minimal durable billing repository used by receipt replay tests.
+type imageReceiptRepo struct {
+	DurableUsageBillingRepository
+	recovery *UsageBillingRecovery
+	created  bool
+	stageErr error
+	applyErr error
+}
+
+func (r *imageReceiptRepo) StageUsageBillingForReceipt(context.Context, *UsageBillingCommand, *UsageLog) (bool, error) {
+	return r.created, r.stageErr
+}
+func (r *imageReceiptRepo) ApplyStagedUsageBilling(context.Context, UsageBillingEventKey) (*UsageBillingRecovery, error) {
+	return r.recovery, r.applyErr
 }

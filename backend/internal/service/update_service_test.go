@@ -39,7 +39,7 @@ func (c *sourcePolicyClient) FetchChecksumFile(context.Context, string) ([]byte,
 	panic("unverified checksum download")
 }
 func policyRelease() *GitHubRelease {
-	return &GitHubRelease{TagName: "v2.23.1", HTMLURL: "https://github.com/ranxi2001/sub2api/releases/tag/v2.23.1", Assets: []GitHubAsset{{Name: "sub2api_linux_amd64.tar.gz", BrowserDownloadURL: "https://github.com/ranxi2001/sub2api/releases/download/v2.23.1/sub2api_linux_amd64.tar.gz"}}}
+	return &GitHubRelease{TagName: "v2.27.0", HTMLURL: "https://github.com/ranxi2001/sub2api/releases/tag/v2.27.0", Assets: []GitHubAsset{{Name: "sub2api_linux_amd64.tar.gz", BrowserDownloadURL: "https://github.com/ranxi2001/sub2api/releases/download/v2.27.0/sub2api_linux_amd64.tar.gz"}}}
 }
 
 func TestUpdateSourcePolicyRejectsAllBinaryMutation(t *testing.T) {
@@ -68,7 +68,7 @@ func TestUpdateSourcePolicyCheckAndCache(t *testing.T) {
 	client := &sourcePolicyClient{release: policyRelease()}
 	svc := NewUpdateService(cache, client, "0.2.14", "release")
 	info, err := svc.CheckUpdate(context.Background(), false)
-	if err != nil || info.LatestVersion != "2.23.1" || info.Cached || client.repo != "ranxi2001/sub2api" {
+	if err != nil || info.LatestVersion != "2.27.0" || info.Cached || client.repo != "ranxi2001/sub2api" {
 		t.Fatalf("old cache/source reused: %+v %v %s", info, err, client.repo)
 	}
 	if len(info.ReleaseInfo.Assets) != 0 {
@@ -77,7 +77,7 @@ func TestUpdateSourcePolicyCheckAndCache(t *testing.T) {
 	body, _ := json.Marshal(info)
 	var response map[string]any
 	_ = json.Unmarshal(body, &response)
-	if response["upstream_fully_migrated"] != false || response["upstream_baseline"] != "2.23.1" {
+	if response["upstream_fully_migrated"] != false || response["upstream_baseline"] != "2.27.0" || response["upstream_commit"] != "e51db71ff7dceea1b343ad39bf48e84c0fb1ce95" {
 		t.Fatalf("upstream source target must be independent of migration completion: %s", body)
 	}
 	if response["install_supported"] != false || response["install_repository"] != "tqytwe/sub2api" {
@@ -94,13 +94,13 @@ func TestUpdateSourcePolicyCheckAndCache(t *testing.T) {
 	cache.data = string(changed)
 	client.err = fmt.Errorf("offline")
 	info, err = svc.CheckUpdate(context.Background(), true)
-	if err != nil || info.Cached || info.HasUpdate || info.Warning == "" || info.UpstreamBaseline != "2.23.1" {
+	if err != nil || info.Cached || info.HasUpdate || info.Warning == "" || info.UpstreamBaseline != "2.27.0" {
 		t.Fatalf("wrong-source cache accepted on failure: %+v %v", info, err)
 	}
 }
 
 func TestUpdateSourcePolicyRejectsUnofficialRelease(t *testing.T) {
-	for _, change := range []func(*GitHubRelease){func(r *GitHubRelease) { r.Draft = true }, func(r *GitHubRelease) { r.Prerelease = true }, func(r *GitHubRelease) { r.HTMLURL = "https://github.com/Wei-Shaw/sub2api/releases/tag/v2.23.1" }, func(r *GitHubRelease) { r.TagName = "v2.23.1-rc1" }} {
+	for _, change := range []func(*GitHubRelease){func(r *GitHubRelease) { r.Draft = true }, func(r *GitHubRelease) { r.Prerelease = true }, func(r *GitHubRelease) { r.HTMLURL = "https://github.com/Wei-Shaw/sub2api/releases/tag/v2.27.0" }, func(r *GitHubRelease) { r.TagName = "v2.27.0-rc1" }} {
 		release := policyRelease()
 		change(release)
 		svc := NewUpdateService(&sourcePolicyCache{}, &sourcePolicyClient{release: release}, "0.2.14", "release")
@@ -120,8 +120,8 @@ func TestUpdateSourcePolicyComparesUpstreamPinNotForkVersion(t *testing.T) {
 		if err != nil || info.HasUpdate {
 			t.Fatalf("the pinned upstream release is not a new fork update: %+v %v", info, err)
 		}
-		release.TagName = "v2.24.0"
-		release.HTMLURL = "https://github.com/ranxi2001/sub2api/releases/tag/v2.24.0"
+		release.TagName = "v2.28.0"
+		release.HTMLURL = "https://github.com/ranxi2001/sub2api/releases/tag/v2.28.0"
 		info, err = svc.CheckUpdate(context.Background(), true)
 		if err != nil || !info.HasUpdate {
 			t.Fatalf("new upstream should be compared to review pin: %+v %v", info, err)

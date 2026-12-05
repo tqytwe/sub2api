@@ -56,6 +56,8 @@ type SystemSettings struct {
 	SMTPPort               int    `json:"smtp_port"`
 	SMTPUsername           string `json:"smtp_username"`
 	SMTPPasswordConfigured bool   `json:"smtp_password_configured"`
+	EmailProvider          string `json:"email_provider"`
+	ResendAPIKeyConfigured bool   `json:"resend_api_key_configured"`
 	SMTPFrom               string `json:"smtp_from_email"`
 	SMTPFromName           string `json:"smtp_from_name"`
 	SMTPUseTLS             bool   `json:"smtp_use_tls"`
@@ -164,6 +166,7 @@ type SystemSettings struct {
 	HideCcsImportButton         bool                         `json:"hide_ccs_import_button"`
 	PurchaseSubscriptionEnabled bool                         `json:"purchase_subscription_enabled"`
 	SubscriptionEnabled         bool                         `json:"subscription_enabled"`
+	APIKeyMultiGroupEnabled     bool                         `json:"api_key_multi_group_enabled"`
 	PurchaseSubscriptionURL     string                       `json:"purchase_subscription_url"`
 	TableDefaultPageSize        int                          `json:"table_default_page_size"`
 	TablePageSizeOptions        []int                        `json:"table_page_size_options"`
@@ -357,10 +360,12 @@ type SystemSettings struct {
 	AvailableChannelsEnabled bool `json:"available_channels_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
-	ModelPlazaEnabled       bool   `json:"model_plaza_enabled"`
-	ModelPlazaRequireAuth   bool   `json:"model_plaza_require_auth"`
-	ModelPlazaDescription   string `json:"model_plaza_description"`
-	PluginManagementEnabled bool   `json:"plugin_management_enabled"`
+	ModelPlazaEnabled       bool                               `json:"model_plaza_enabled"`
+	ModelPlazaRequireAuth   bool                               `json:"model_plaza_require_auth"`
+	ModelPlazaDescription   string                             `json:"model_plaza_description"`
+	ModelPlazaUSDToCNYRate  float64                            `json:"model_plaza_usd_to_cny_rate"`
+	ModelPlazaCurrency      service.ModelPlazaCurrencySettings `json:"model_plaza_currency"`
+	PluginManagementEnabled bool                               `json:"plugin_management_enabled"`
 
 	// Support tickets ("网站工单") switch + form config
 	SupportTicketEnabled bool                        `json:"support_ticket_enabled"`
@@ -393,10 +398,11 @@ type SystemSettings struct {
 	DefaultPlatformQuotas map[string]*service.DefaultPlatformQuotaSetting `json:"default_platform_quotas,omitempty"`
 
 	// 允许终端用户在用量页查看自己的失败请求
-	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
-	UsageShowCacheRate         bool `json:"usage_show_cache_rate"`
-	UsageShowCacheRateToUsers  bool `json:"usage_show_cache_rate_to_users"`
-	UsageShowLongContextBadge  bool `json:"usage_show_long_context_badge"`
+	AllowUserViewErrorRequests bool   `json:"allow_user_view_error_requests"`
+	ErrorRequestsBalanceMode   string `json:"error_requests_balance_mode"`
+	UsageShowCacheRate         bool   `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers  bool   `json:"usage_show_cache_rate_to_users"`
+	UsageShowLongContextBadge  bool   `json:"usage_show_long_context_badge"`
 }
 
 type DefaultSubscriptionSetting struct {
@@ -458,9 +464,11 @@ type PublicSettings struct {
 	GoogleOAuthEnabled                  bool                         `json:"google_oauth_enabled"`
 	SoraClientEnabled                   bool                         `json:"sora_client_enabled"`
 	BackendModeEnabled                  bool                         `json:"backend_mode_enabled"`
+	MCPEnabled                          bool                         `json:"mcp_enabled"`
 	PaymentEnabled                      bool                         `json:"payment_enabled"`
 	PaymentBalanceDisabled              bool                         `json:"payment_balance_disabled"`
 	SubscriptionEnabled                 bool                         `json:"subscription_enabled"`
+	APIKeyMultiGroupEnabled             bool                         `json:"api_key_multi_group_enabled"`
 	Version                             string                       `json:"version"`
 	// 服务器全局时区（IANA 名称与当前 UTC 偏移，如 "Asia/Shanghai" / "+08:00"）。
 	// 高峰时段等按服务器本地时间判定的窗口，前端展示时据此标注，避免用户按浏览器本地时间误读。

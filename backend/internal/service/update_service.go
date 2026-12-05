@@ -23,11 +23,12 @@ const (
 	upstreamRepository = "ranxi2001/sub2api"
 	forkRepository     = "tqytwe/sub2api"
 	// This is the upstream source target, not the installed fork's version number.
-	upstreamReviewVersion = "2.23.1"
+	upstreamReviewVersion = "2.27.0"
+	upstreamReviewCommit  = "e51db71ff7dceea1b343ad39bf48e84c0fb1ce95"
 	// Keep this aligned with the committed source lock.
 	upstreamFullyMigrated = false
 	// Change this identity when source, review pin or installation policy changes.
-	UpdateSourceIdentity = upstreamRepository + ":stable:v" + upstreamReviewVersion + "|" + forkRepository + ":source-only:v1"
+	UpdateSourceIdentity = upstreamRepository + ":stable:v" + upstreamReviewVersion + ":" + upstreamReviewCommit + "|" + forkRepository + ":source-only:v1"
 )
 
 var stableReleaseTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
@@ -68,6 +69,7 @@ func NewUpdateService(cache UpdateCache, githubClient GitHubReleaseClient, versi
 type UpdateInfo struct {
 	UpstreamRepository    string       `json:"upstream_repository"`
 	UpstreamBaseline      string       `json:"upstream_baseline"`
+	UpstreamCommit        string       `json:"upstream_commit"`
 	UpstreamFullyMigrated bool         `json:"upstream_fully_migrated"`
 	InstallRepository     string       `json:"install_repository"`
 	InstallSupported      bool         `json:"install_supported"`
@@ -175,6 +177,7 @@ func (s *UpdateService) baseInfo() *UpdateInfo {
 		BuildType:             s.buildType,
 		UpstreamRepository:    upstreamRepository,
 		UpstreamBaseline:      upstreamReviewVersion,
+		UpstreamCommit:        upstreamReviewCommit,
 		UpstreamFullyMigrated: upstreamFullyMigrated,
 		InstallRepository:     forkRepository,
 		InstallSupported:      false,

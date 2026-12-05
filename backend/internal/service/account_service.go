@@ -10,9 +10,10 @@ import (
 )
 
 var (
-	ErrAccountNotFound      = infraerrors.NotFound("ACCOUNT_NOT_FOUND", "account not found")
-	ErrAccountNilInput      = infraerrors.BadRequest("ACCOUNT_NIL_INPUT", "account input cannot be nil")
-	ErrAccountNotInFallback = infraerrors.BadRequest("ACCOUNT_NOT_IN_FALLBACK", "account is not in proxy fallback state")
+	ErrAccountUpdateConflict = infraerrors.Conflict("ACCOUNT_UPDATE_CONFLICT", "account changed during group sync; retry the sync")
+	ErrAccountNotFound       = infraerrors.NotFound("ACCOUNT_NOT_FOUND", "account not found")
+	ErrAccountNilInput       = infraerrors.BadRequest("ACCOUNT_NIL_INPUT", "account input cannot be nil")
+	ErrAccountNotInFallback  = infraerrors.BadRequest("ACCOUNT_NOT_IN_FALLBACK", "account is not in proxy fallback state")
 )
 
 const AccountListGroupUngrouped int64 = -1
@@ -148,21 +149,24 @@ type AccountDuplicateRepository interface {
 // rate_multiplier that a successful upstream probe synchronized after the edit
 // form was loaded. A nil rateMultiplier means the request did not edit it.
 type AccountBillingSettingsRepository interface {
-	UpdateWithAccountBillingSettings(
-		ctx context.Context,
-		account *Account,
-		probeEnabled *bool,
-		rateSyncEnabled *bool,
-		rateMultiplier *float64,
-	) error
+	UpdateWithAccountBillingSettings(context.Context, *Account, AccountBillingSettingsUpdate) error
+}
+
+// AccountBillingSettingsUpdate carries explicit edits to the account fields shared with the probe.
+type AccountBillingSettingsUpdate struct {
+	ExpectedUpdatedAt *time.Time
+	ProbeEnabled      *bool
+	RateSyncEnabled   *bool
+	GroupSyncEnabled  *bool
+	RateMultiplier    *float64
+	SetName           bool
+	SetNotes          bool
 }
 
 // AccountAdminUpdateOptions preserves explicit billing intent while committing
 // the account, inherited shadow proxies, memberships and policies together.
 type AccountAdminUpdateOptions struct {
-	ProbeEnabled       *bool
-	RateSyncEnabled    *bool
-	RateMultiplier     *float64
+	AccountBillingSettingsUpdate
 	GroupIDs           *[]int64
 	GroupAllowedModels map[int64][]string
 	PropagateProxy     bool

@@ -70,7 +70,7 @@ const authStore = useAuthStore()
 interface Props {
   modelValue: number[]
   groups: (Group & { account_count?: number })[]
-  platform?: GroupPlatform // Optional platform filter
+  platform?: GroupPlatform | 'gateway' // Optional platform filter
   mixedScheduling?: boolean // For antigravity accounts: allow anthropic/gemini groups
   searchable?: boolean | 'auto'
 }
@@ -95,8 +95,10 @@ const filteredGroups = computed(() => {
     ? props.groups.filter((g) => g.platform !== 'composite')
     : props.groups
   if (props.platform) {
-    // antigravity 账户启用混合调度后，可选择 anthropic/gemini 分组
-    if (props.platform === 'antigravity' && props.mixedScheduling) {
+    if (props.platform === 'gateway') {
+      result = result.filter(group => !group.require_oauth_only)
+    } else if (props.platform === 'antigravity' && props.mixedScheduling) {
+      // antigravity 账户启用混合调度后，可选择 anthropic/gemini 分组
       result = result.filter(
         (g) => g.platform === 'antigravity' || g.platform === 'anthropic' || g.platform === 'gemini' || g.platform === 'composite'
       )

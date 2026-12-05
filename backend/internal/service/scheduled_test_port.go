@@ -32,32 +32,35 @@ type ScheduledTestPlan struct {
 // PelicanTestConfig is an optional quality probe configuration. A nil value
 // preserves the legacy account connectivity test contract.
 type PelicanTestConfig struct {
-	RandomQuestion  *QualityRandomQuestion `json:"random_question,omitempty"`
-	QualityBatch    *QualityBatchEvidence  `json:"quality_batch,omitempty"`
-	TriggerSource   string                 `json:"trigger_source,omitempty"`
-	RuleName        string                 `json:"rule_name,omitempty"`
-	Quality         *QualityPolicy         `json:"quality,omitempty"`
-	QuestionKind    string                 `json:"question_kind,omitempty"`
-	TestChannel     string                 `json:"test_channel,omitempty"`
-	Prompt          string                 `json:"prompt,omitempty"`
-	PromptMode      string                 `json:"prompt_mode,omitempty"`
-	PelicanQuestion *PelicanQuestion       `json:"pelican_question,omitempty"`
-	ActualPrompt    string                 `json:"actual_prompt,omitempty"`
-	ReasoningEffort string                 `json:"reasoning_effort,omitempty"`
-	ParallelCount   int                    `json:"parallel_count,omitempty"`
-	ModelID         string                 `json:"model_id,omitempty"`
-	ModelIDs        []string               `json:"model_ids,omitempty"`
+	QualityHTTPStatus int                    `json:"quality_http_status,omitempty"`
+	Quality429Streak  int                    `json:"quality_429_streak,omitempty"`
+	RandomQuestion    *QualityRandomQuestion `json:"random_question,omitempty"`
+	QualityBatch      *QualityBatchEvidence  `json:"quality_batch,omitempty"`
+	TriggerSource     string                 `json:"trigger_source,omitempty"`
+	RuleName          string                 `json:"rule_name,omitempty"`
+	Quality           *QualityPolicy         `json:"quality,omitempty"`
+	QuestionKind      string                 `json:"question_kind,omitempty"`
+	TestChannel       string                 `json:"test_channel,omitempty"`
+	Prompt            string                 `json:"prompt,omitempty"`
+	PromptMode        string                 `json:"prompt_mode,omitempty"`
+	PelicanQuestion   *PelicanQuestion       `json:"pelican_question,omitempty"`
+	ActualPrompt      string                 `json:"actual_prompt,omitempty"`
+	ReasoningEffort   string                 `json:"reasoning_effort,omitempty"`
+	ParallelCount     int                    `json:"parallel_count,omitempty"`
+	ModelID           string                 `json:"model_id,omitempty"`
+	ModelIDs          []string               `json:"model_ids,omitempty"`
 }
 
 type QualityPolicy struct {
-	OAuth401MaxRounds    int                 `json:"oauth_401_max_rounds,omitempty"`
-	TriggerOnUpstream5xx bool                `json:"trigger_on_upstream_5xx"`
-	RetestRestMinutes    int                 `json:"retest_rest_minutes,omitempty"`
-	Action               string              `json:"action,omitempty"`
-	RemoveGroupIDs       []int64             `json:"remove_group_ids,omitempty"`
-	ExpectedAnswer       string              `json:"expected_answer,omitempty"`
-	AutoRestore          bool                `json:"auto_restore,omitempty"`
-	Judge                *QualityJudgeConfig `json:"judge,omitempty"`
+	Admission            *OpenAITwoFAAdmissionConfig `json:"admission,omitempty"`
+	OAuth401MaxRounds    int                         `json:"oauth_401_max_rounds,omitempty"`
+	TriggerOnUpstream5xx bool                        `json:"trigger_on_upstream_5xx"`
+	RetestRestMinutes    int                         `json:"retest_rest_minutes,omitempty"`
+	Action               string                      `json:"action,omitempty"`
+	RemoveGroupIDs       []int64                     `json:"remove_group_ids,omitempty"`
+	ExpectedAnswer       string                      `json:"expected_answer,omitempty"`
+	AutoRestore          bool                        `json:"auto_restore,omitempty"`
+	Judge                *QualityJudgeConfig         `json:"judge,omitempty"`
 }
 
 type QualityJudgeConfig struct {
@@ -69,6 +72,7 @@ type QualityJudgeConfig struct {
 
 // ScheduledTestResult represents a single test execution result.
 type ScheduledTestResult struct {
+	qualityHTTPStatus     int
 	grokRecovery          *grokTestRecovery
 	DirectOAuth401        bool               `json:"-"`
 	DirectOAuthRevoked401 bool               `json:"-"`

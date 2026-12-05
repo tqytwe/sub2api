@@ -59,27 +59,29 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: jisudengPagesEn }
     },
     'workspace-shell': async () => {
-      const [shell, matureProviders] = await Promise.all([
+      const [shell, matureProviders, mcp] = await Promise.all([
         import('./locales/en/workspaceShell'),
         import('./locales/en/matureProviders'),
+        import('./locales/en/mcp'),
       ])
-      return { default: mergeLocaleMessages(shell.default, { matureProviders: matureProviders.default }) }
+      return { default: mergeLocaleMessages(shell.default, { matureProviders: matureProviders.default, mcp: mcp.default }) }
     },
     'support-tickets': () => import('./locales/en/supportTickets'),
     'admin-shell': () => import('./locales/en/adminShell'),
     'user-dashboard': async () => {
-      const [dashboard, pelican, policy, keyRisk, legacy] = await Promise.all([
+      const [dashboard, pelican, policy, keyRisk, legacy, autoCredit] = await Promise.all([
         import('./locales/en/dashboard'),
         import('./locales/en/pelicanShowcase'),
         import('./locales/en/apiKeyModelPolicy'),
         import('./locales/en/ipAudit'),
         import('./locales/en/legacy/user-dashboard'),
+        import('./locales/en/autoCredit'),
       ])
-      return { default: mergeLocaleMessages(mergeLocaleMessages(mergeLocaleMessages(legacy.default, dashboard.default), pelican.default), { apiKeyModelPolicy: policy.default, ipAudit: keyRisk.default }) }
+      return { default: mergeLocaleMessages(mergeLocaleMessages(mergeLocaleMessages(legacy.default, dashboard.default), pelican.default), { apiKeyModelPolicy: policy.default, ipAudit: keyRisk.default, autoCredit: autoCredit.default }) }
     },
     'user-usage': async () => {
-      const [usage, traffic] = await Promise.all([import('./locales/en/userUsage'), import('./locales/en/traffic')])
-      return { default: mergeLocaleMessages(usage.default, { traffic: traffic.default }) }
+      const [usage, traffic, usageApi] = await Promise.all([import('./locales/en/userUsage'), import('./locales/en/traffic'), import('./locales/en/usageApi')])
+      return { default: mergeLocaleMessages(mergeLocaleMessages(usage.default, { traffic: traffic.default }), { usageApi: usageApi.default }) }
     },
     'user-wallet': () => import('./locales/en/wallet'),
     'user-batch': () => import('./locales/en/batchImage'),
@@ -111,7 +113,7 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: adminMessages(module.default) }
     },
     'admin-accounts': async () => {
-      const [accounts, resources, pelicanShowcase, pelicanTests, openaiAuth, accountPerformance, upstreamEntities, profitOps, legacy, modelTrace, accountTestTiming, autoConfig, siwc] = await Promise.all([
+      const [accounts, resources, pelicanShowcase, pelicanTests, openaiAuth, accountPerformance, upstreamEntities, profitOps, legacy, modelTrace, accountTestTiming, autoConfig, siwc, qualityOps] = await Promise.all([
         import('./locales/en/admin/accounts'),
         import('./locales/en/admin/resources'),
         import('./locales/en/pelicanShowcase'),
@@ -125,10 +127,11 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
         import('./locales/en/accountTestTiming'),
         import('./locales/en/autoConfig'),
         import('./locales/en/siwc'),
+        import('./locales/en/qualityOps'),
       ])
       const admin = mergeLocaleMessages(legacy.default, adminMessages(accounts.default, resources.default))
       const withShowcase = mergeLocaleMessages(admin, pelicanShowcase.default)
-      return { default: mergeLocaleMessages(withShowcase, { pelicanTests: pelicanTests.default, openaiAuth: openaiAuth.default, accountPerformance: accountPerformance.default, upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, modelTrace: modelTrace.default, accountTestTiming: accountTestTiming.default, autoConfig: autoConfig.default, siwc: siwc.default }) }
+      return { default: mergeLocaleMessages(withShowcase, { pelicanTests: pelicanTests.default, openaiAuth: openaiAuth.default, accountPerformance: accountPerformance.default, upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, modelTrace: modelTrace.default, accountTestTiming: accountTestTiming.default, autoConfig: autoConfig.default, siwc: siwc.default, qualityOps: qualityOps.default }) }
     },
     'admin-channels': async () => {
       const [module, legacy, upstreamEntities, profitOps, matureProviders] = await Promise.all([
@@ -141,15 +144,18 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, matureProviders: matureProviders.default, channelConfig: { costMode: 'Cost mode', estimate: 'Estimate', wallet: 'Provider wallet', costHelp: 'Estimate uses the current accounting projection; wallet uses a verified provider spend snapshot when available.' } }) }
     },
     'admin-ops': async () => {
-      const [module, legacy, requestTiming, connections, latencyObservability, traffic] = await Promise.all([
+      const [module, legacy, requestTiming, connections, latencyObservability, traffic, aiOps, aiOpsFoundation, errorInsights] = await Promise.all([
         import('./locales/en/admin/ops'),
         import('./locales/en/legacy/admin-ops'),
         import('./locales/en/requestTiming'),
         import('./locales/en/connections'),
         import('./locales/en/latencyObservability'),
         import('./locales/en/traffic'),
+        import('./locales/en/aiOps'),
+        import('./locales/en/aiOpsFoundation'),
+        import('./locales/en/errorInsights'),
       ])
-      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { requestTiming: requestTiming.default, connections: connections.default, latencyObservability: latencyObservability.default, traffic: traffic.default }) }
+      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { requestTiming: requestTiming.default, connections: connections.default, latencyObservability: latencyObservability.default, traffic: traffic.default, aiOps: aiOps.default, aiOpsFoundation: aiOpsFoundation.default, errorInsights: errorInsights.default }) }
     },
     'admin-play': async () => {
       const [module, legacy] = await Promise.all([
@@ -173,13 +179,14 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(overview.default, resources.default, scheduling.default, moderationUsers.default)), { pelicanTests: pelican.default, apiKeyModelPolicy: policy.default, ipAudit: keyRisk.default, autoCredit: autoCredit.default }) }
     },
     'admin-settings': async () => {
-      const [module, legacy, accountPerformance, adminAccessKeys] = await Promise.all([
+      const [module, legacy, accountPerformance, adminAccessKeys, errorInsights] = await Promise.all([
         import('./locales/en/admin/settings'),
         import('./locales/en/legacy/admin-settings'),
         import('./locales/en/accountPerformance'),
         import('./locales/en/adminAccessKeys'),
+        import('./locales/en/errorInsights'),
       ])
-      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { accountPerformance: accountPerformance.default, adminAccessKeys: adminAccessKeys.default }) }
+      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { accountPerformance: accountPerformance.default, adminAccessKeys: adminAccessKeys.default, errorInsights: errorInsights.default }) }
     },
     'admin-plugins': async () => {
       const module = await import('./locales/en/admin/plugins')
@@ -216,27 +223,29 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: jisudengPagesZh }
     },
     'workspace-shell': async () => {
-      const [shell, matureProviders] = await Promise.all([
+      const [shell, matureProviders, mcp] = await Promise.all([
         import('./locales/zh/workspaceShell'),
         import('./locales/zh/matureProviders'),
+        import('./locales/zh/mcp'),
       ])
-      return { default: mergeLocaleMessages(shell.default, { matureProviders: matureProviders.default }) }
+      return { default: mergeLocaleMessages(shell.default, { matureProviders: matureProviders.default, mcp: mcp.default }) }
     },
     'support-tickets': () => import('./locales/zh/supportTickets'),
     'admin-shell': () => import('./locales/zh/adminShell'),
     'user-dashboard': async () => {
-      const [dashboard, pelican, policy, keyRisk, legacy] = await Promise.all([
+      const [dashboard, pelican, policy, keyRisk, legacy, autoCredit] = await Promise.all([
         import('./locales/zh/dashboard'),
         import('./locales/zh/pelicanShowcase'),
         import('./locales/zh/apiKeyModelPolicy'),
         import('./locales/zh/ipAudit'),
         import('./locales/zh/legacy/user-dashboard'),
+        import('./locales/zh/autoCredit'),
       ])
-      return { default: mergeLocaleMessages(mergeLocaleMessages(mergeLocaleMessages(legacy.default, dashboard.default), pelican.default), { apiKeyModelPolicy: policy.default, ipAudit: keyRisk.default }) }
+      return { default: mergeLocaleMessages(mergeLocaleMessages(mergeLocaleMessages(legacy.default, dashboard.default), pelican.default), { apiKeyModelPolicy: policy.default, ipAudit: keyRisk.default, autoCredit: autoCredit.default }) }
     },
     'user-usage': async () => {
-      const [usage, traffic] = await Promise.all([import('./locales/zh/userUsage'), import('./locales/zh/traffic')])
-      return { default: mergeLocaleMessages(usage.default, { traffic: traffic.default }) }
+      const [usage, traffic, usageApi] = await Promise.all([import('./locales/zh/userUsage'), import('./locales/zh/traffic'), import('./locales/zh/usageApi')])
+      return { default: mergeLocaleMessages(mergeLocaleMessages(usage.default, { traffic: traffic.default }), { usageApi: usageApi.default }) }
     },
     'user-wallet': () => import('./locales/zh/wallet'),
     'user-batch': () => import('./locales/zh/batchImage'),
@@ -268,7 +277,7 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: adminMessages(module.default) }
     },
     'admin-accounts': async () => {
-      const [accounts, resources, pelicanShowcase, pelicanTests, openaiAuth, accountPerformance, upstreamEntities, profitOps, legacy, modelTrace, accountTestTiming, autoConfig, siwc] = await Promise.all([
+      const [accounts, resources, pelicanShowcase, pelicanTests, openaiAuth, accountPerformance, upstreamEntities, profitOps, legacy, modelTrace, accountTestTiming, autoConfig, siwc, qualityOps] = await Promise.all([
         import('./locales/zh/admin/accounts'),
         import('./locales/zh/admin/resources'),
         import('./locales/zh/pelicanShowcase'),
@@ -282,10 +291,11 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
         import('./locales/zh/accountTestTiming'),
         import('./locales/zh/autoConfig'),
         import('./locales/zh/siwc'),
+        import('./locales/zh/qualityOps'),
       ])
       const admin = mergeLocaleMessages(legacy.default, adminMessages(accounts.default, resources.default))
       const withShowcase = mergeLocaleMessages(admin, pelicanShowcase.default)
-      return { default: mergeLocaleMessages(withShowcase, { pelicanTests: pelicanTests.default, openaiAuth: openaiAuth.default, accountPerformance: accountPerformance.default, upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, modelTrace: modelTrace.default, accountTestTiming: accountTestTiming.default, autoConfig: autoConfig.default, siwc: siwc.default }) }
+      return { default: mergeLocaleMessages(withShowcase, { pelicanTests: pelicanTests.default, openaiAuth: openaiAuth.default, accountPerformance: accountPerformance.default, upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, modelTrace: modelTrace.default, accountTestTiming: accountTestTiming.default, autoConfig: autoConfig.default, siwc: siwc.default, qualityOps: qualityOps.default }) }
     },
     'admin-channels': async () => {
       const [module, legacy, upstreamEntities, profitOps, matureProviders] = await Promise.all([
@@ -298,15 +308,18 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { upstreamEntities: upstreamEntities.default, profitOps: profitOps.default, matureProviders: matureProviders.default, channelConfig: { costMode: '成本模式', estimate: '估算', wallet: '服务商钱包', costHelp: '估算使用当前账务投影；钱包模式在有可验证的服务商消费快照时使用该快照。' } }) }
     },
     'admin-ops': async () => {
-      const [module, legacy, requestTiming, connections, latencyObservability, traffic] = await Promise.all([
+      const [module, legacy, requestTiming, connections, latencyObservability, traffic, aiOps, aiOpsFoundation, errorInsights] = await Promise.all([
         import('./locales/zh/admin/ops'),
         import('./locales/zh/legacy/admin-ops'),
         import('./locales/zh/requestTiming'),
         import('./locales/zh/connections'),
         import('./locales/zh/latencyObservability'),
         import('./locales/zh/traffic'),
+        import('./locales/zh/aiOps'),
+        import('./locales/zh/aiOpsFoundation'),
+        import('./locales/zh/errorInsights'),
       ])
-      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { requestTiming: requestTiming.default, connections: connections.default, latencyObservability: latencyObservability.default, traffic: traffic.default }) }
+      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { requestTiming: requestTiming.default, connections: connections.default, latencyObservability: latencyObservability.default, traffic: traffic.default, aiOps: aiOps.default, aiOpsFoundation: aiOpsFoundation.default, errorInsights: errorInsights.default }) }
     },
     'admin-play': async () => {
       const [module, legacy] = await Promise.all([
@@ -330,13 +343,14 @@ const localeLoaders: Record<LocaleCode, Record<LocaleLoadScope, LocaleLoader>> =
       return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(overview.default, resources.default, scheduling.default, moderationUsers.default)), { pelicanTests: pelican.default, apiKeyModelPolicy: policy.default, ipAudit: keyRisk.default, autoCredit: autoCredit.default }) }
     },
     'admin-settings': async () => {
-      const [module, legacy, accountPerformance, adminAccessKeys] = await Promise.all([
+      const [module, legacy, accountPerformance, adminAccessKeys, errorInsights] = await Promise.all([
         import('./locales/zh/admin/settings'),
         import('./locales/zh/legacy/admin-settings'),
         import('./locales/zh/accountPerformance'),
         import('./locales/zh/adminAccessKeys'),
+        import('./locales/zh/errorInsights'),
       ])
-      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { accountPerformance: accountPerformance.default, adminAccessKeys: adminAccessKeys.default }) }
+      return { default: mergeLocaleMessages(mergeLocaleMessages(legacy.default, adminMessages(module.default)), { accountPerformance: accountPerformance.default, adminAccessKeys: adminAccessKeys.default, errorInsights: errorInsights.default }) }
     },
     'admin-plugins': async () => {
       const module = await import('./locales/zh/admin/plugins')
@@ -516,6 +530,8 @@ function routeNameForPath(path: string): LocaleRouteName | null {
   if (path === '/check-in') return 'CheckIn'
   if (path === '/affiliate') return 'Affiliate'
   if (path === '/available-channels') return 'UserAvailableChannels'
+  if (path === '/settings/mcp') return 'MCP'
+  if (path === '/oauth/mcp/authorize') return 'MCPOAuthAuthorize'
   if (path === '/profile') return 'Profile'
   if (path === '/subscriptions') return 'Subscriptions'
   if (path === '/purchase') return 'PurchaseSubscription'

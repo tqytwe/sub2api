@@ -332,3 +332,21 @@ func TestOpenAITurnAdmissionUsesCompositePublicModel(t *testing.T) {
 	ctx = context.WithValue(ctx, ctxkey.RequestedPublicModel, "public-alias")
 	require.Equal(t, "public-alias", openAITurnRequestModel(ctx, "outbound-model"))
 }
+
+func TestOpenAITurnAdmissionShadowExcludesCodexTicketMaterial(t *testing.T) {
+	const privateKey = "codex_turn_ticket:test-model"
+	parent := admittedOAuthTokenTestAccount()
+	parent.Extra = map[string]any{privateKey: "sample-parent-state", "codex_harvest_proxy_url": "sample-private-proxy", "openai_compact_mode": "auto"}
+	shadow := &Account{ID: 902, Platform: PlatformOpenAI, Type: AccountTypeOAuth, ParentAccountID: &parent.ID,
+		Status: StatusActive, Schedulable: true, Extra: map[string]any{privateKey: "sample-shadow-state"}}
+	repo := &turnAdmissionRepo{account: shadow, parent: parent}
+	svc := newTurnAdmissionGateway(repo, false)
+	admitted, err := svc.AdmitOpenAITurn(context.Background(), nil, shadow, "test-model")
+	require.NoError(t, err)
+	require.NotNil(t, admitted.openAITurnCredentialParent)
+	require.NotContains(t, admitted.Extra, privateKey)
+	require.Equal(t, map[string]any{"openai_compact_mode": "auto"}, admitted.openAITurnCredentialParent.Extra)
+	require.Equal(t, parent.GetCredential("access_token"), admitted.openAITurnCredentialParent.GetCredential("access_token"))
+	require.Contains(t, parent.Extra, privateKey)
+	require.Contains(t, shadow.Extra, privateKey)
+}

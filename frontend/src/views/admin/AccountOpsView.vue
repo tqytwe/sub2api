@@ -111,7 +111,7 @@
               </div>
               <p class="mt-2 truncate text-xs text-gray-500">{{ remote.config.email_name ? `${t('accountOps.providers.email')} · ` : '' }}{{ remote.config.recipient }}</p>
               <div class="mt-3 flex gap-4 text-xs"><button type="button" class="text-primary-600" data-testid="edit-email-channel"
-                  @click="showEmail = true">{{ t('common.edit') }}</button><button type="button" :disabled="mutating"
+                  @click="openEmailEditor(false)">{{ t('common.edit') }}</button><button type="button" :disabled="mutating"
                   class="text-gray-500 hover:text-red-600 disabled:opacity-40" data-testid="delete-email-channel"
                   @click="removeEmail">{{ t('common.delete') }}</button></div>
             </div>
@@ -147,7 +147,7 @@
         </section>
         <AccountOpsRuleList ref="ruleList" :accounts="thresholdAccounts" :groups="accountGroups" :config="remote.config" :loading="thresholdLoading"
           :ready="thresholdReady" :error="thresholdError" :busy="mutating"
-          @batch-edit="batchAccounts = $event" @edit-group="showGroupDialog = true" @toggle="toggleGroup">
+          @batch-edit="batchAccounts = $event" @edit-group="showGroupDialog = true" @toggle="toggleGroup" @refresh-balance="refreshBalance">
           <template #global-settings>
             <AccountOpsGlobalSettings :config="remote.config" :disabled="mutating" @saving="globalSaving = $event" @saved="acceptConfig"
               @error="app.showError" />
@@ -157,13 +157,27 @@
       <template v-if="remote && auth.user">
         <AccountOpsBatchRuleDialog :show="batchAccounts.length > 0" :accounts="batchAccounts" :config="remote.config" @close="batchAccounts = []"
           @saved="acceptBatchConfig" @error="app.showError" />
-        <AccountOpsAddChannelDialog :show="showAddChannel" :email-configured="!!remote.config.recipient"
+        <AccountOpsAddChannelDialog :show="showAddChannel" :email-count="emailRecipientCount"
           :webhook-count="remote.config.webhooks?.length ?? 0" :encryption-configured="remote.encryption_key_configured === true"
           @close="showAddChannel = false" @select="addChannel" />
         <AccountOpsWebhookDialog :show="showWebhook" :hook="editingHook" :encryption-configured="remote.encryption_key_configured === true"
           :testing-id="testingId" @close="showWebhook = false" @saved="acceptConfig" @error="app.showError" @test="testWebhook" />
-        <AccountOpsEmailDialog :show="showEmail" :config="remote.config" :smtp-configured="remote.smtp_configured"
-          @close="showEmail = false" @saved="acceptConfig" @error="app.showError" />
+        <BaseDialog :show="showEmail" :title="t('accountOps.editEmail')" width="normal" @close="showEmail = false">
+          <form id="account-ops-email-form" class="space-y-4" @submit.prevent="saveEmailRecipients">
+            <label class="block space-y-2 text-sm" for="account-ops-email-name">
+              <span>{{ t('accountOps.channelName') }}</span>
+              <input id="account-ops-email-name" v-model.trim="emailNameDraft" type="text" maxlength="80" class="input w-full" />
+            </label>
+            <label class="block space-y-2 text-sm" for="account-ops-email">
+              <span>{{ t('accountOps.recipient') }}</span>
+              <textarea id="account-ops-email" v-model.trim="emailRecipientDraft" rows="4" maxlength="5120" required class="input w-full" />
+            </label>
+          </form>
+          <template #footer>
+            <button type="button" class="btn btn-secondary" @click="showEmail = false">{{ t('common.cancel') }}</button>
+            <button type="submit" form="account-ops-email-form" :disabled="mutating" class="btn btn-primary">{{ t('accountOps.saveChannel') }}</button>
+          </template>
+        </BaseDialog>
         <AccountOpsGroupDialog :show="showGroupDialog" :groups="accountGroups" :accounts="thresholdAccounts"
           @close="showGroupDialog = false" @saved="acceptGroupConfig" @error="app.showError" />
       </template>
@@ -185,13 +199,15 @@ import AccountOpsRuleList from '@/components/admin/operations/AccountOpsRuleList
 import AccountOpsBatchRuleDialog from '@/components/admin/operations/AccountOpsBatchRuleDialog.vue'
 import AccountOpsDeliveryDetails from '@/components/admin/operations/AccountOpsDeliveryDetails.vue'
 import AccountOpsWebhookDialog from '@/components/admin/operations/AccountOpsWebhookDialog.vue'
-import AccountOpsEmailDialog from '@/components/admin/operations/AccountOpsEmailDialog.vue'
 import AccountOpsAddChannelDialog from '@/components/admin/operations/AccountOpsAddChannelDialog.vue'
 import AccountOpsGlobalSettings from '@/components/admin/operations/AccountOpsGlobalSettings.vue'
 import AccountOpsGroupDialog from '@/components/admin/operations/AccountOpsGroupDialog.vue'
+import BaseDialog from '@/components/common/BaseDialog.vue'
 import { getAccountOpsSettings, saveAccountOpsNotificationSettings, getAccountOpsEvents, getAccountOpsThresholdAccounts, getAccountOpsThresholdGroups, testAccountOpsWebhook, saveAccountOpsRuleGroups, deleteAccountOpsWebhook } from '@/api/admin/accountOps'
 import type { AccountOpsConfig, AccountOpsEvent, AccountOpsThresholdAccount, AccountOpsWebhook, AccountOpsGroup, AccountOpsRuleBatchGroup } from '@/api/admin/accountOps'
 import { extractApiErrorMessage } from '@/utils/apiError'
+import { accountOpsRecipients } from '@/utils/accountOpsRecipients'
+import { apiClient } from '@/api/client'
 const { t } = useI18n(), auth = useAuthStore(), app = useAppStore()
 const { remote, events, hasMore } = storeToRefs(useAccountOpsStore())
 const tabs = ['settings','records'] as const, activeTab = ref<'records'|'settings'>('settings')
@@ -199,7 +215,8 @@ const loading = ref(false), loadingMore = ref(false), mutating = ref(false)
 const thresholdAccounts = ref<AccountOpsThresholdAccount[]>([]), thresholdLoading = ref(false), thresholdReady = ref(false), thresholdError = ref('')
 const accountGroups = ref<AccountOpsGroup[]>([]), showGroupDialog = ref(false)
 const enabledDraft = ref(false), globalSaving = ref(false), showAddChannel = ref(false)
-const canAddChannel = computed(() => !!remote.value && (!remote.value.config.recipient || ((remote.value.config.webhooks?.length ?? 0) < 5 && remote.value.encryption_key_configured === true)))
+const emailRecipientCount = computed(() => accountOpsRecipients(remote.value?.config.recipient ?? '').length)
+const canAddChannel = computed(() => !!remote.value && (emailRecipientCount.value < 10 || ((remote.value.config.webhooks?.length ?? 0) < 5 && remote.value.encryption_key_configured === true)))
 watch(() => remote.value?.config.enabled, enabled => { enabledDraft.value = enabled ?? false }, { immediate: true })
 const ruleList = ref<InstanceType<typeof AccountOpsRuleList> | null>(null)
 const batchAccounts = ref<AccountOpsThresholdAccount[]>([])
@@ -210,6 +227,7 @@ watch(thresholdAccounts, accounts => {
 })
 const query = ref(''), kind = ref('all'), phase = ref('all'), alertKinds = ['balance_threshold','quota_threshold','balance_low','weekly_quota']
 const editingHook = ref<AccountOpsWebhook|null>(null), showWebhook = ref(false), showEmail = ref(false), testingId = ref<string|null>(null)
+const emailRecipientDraft = ref(''), emailNameDraft = ref(''), emailAddMode = ref(false)
 let version = 0, accountsVersion = 0, testSequence = 0, mutationSequence = 0, paginationSequence = 0, alive = true, timer: ReturnType<typeof setInterval>|null = null
 const normalize = (c: AccountOpsConfig): AccountOpsConfig => ({ enabled:c.enabled, recipient:c.recipient,email_name:c.email_name ?? '', balance_low:c.balance_low, weekly_quota:c.weekly_quota, cooldown_minutes:c.cooldown_minutes, webhooks:(c.webhooks??[]).map(h=>({id:h.id,name:h.name,provider:h.provider,enabled:h.enabled,url_configured:h.url_configured===true,secret_configured:h.secret_configured===true,message_template:h.message_template})), groups:(c.groups??[]).map(g=>({id:g.id,name:g.name,provider:g.provider,site:g.site,account_ids:g.account_ids ? [...g.account_ids] : []})), balance_thresholds:(c.balance_thresholds??[]).map(r=>({...r,notify_alert:r.notify_alert??true,notify_recovery:r.notify_recovery??true})), quota_thresholds:(c.quota_thresholds??[]).map(r=>({...r,notify_alert:r.notify_alert??true,notify_recovery:r.notify_recovery??true})) })
 const eventKey = (e: AccountOpsEvent) => e.id ?? `${e.account_id}:${e.kind}:${e.phase??'legacy'}:${e.first_seen}`
@@ -229,12 +247,37 @@ async function refresh() {
   if (mutating.value || globalSaving.value) return
   await Promise.all([load(), ...(activeTab.value === 'settings' ? [loadAccounts()] : [])])
 }
-async function loadAccounts() {
-  if(!auth.user)return
+async function loadAccounts(background = false) {
+  if (!auth.user || thresholdLoading.value) return
   const current=++accountsVersion;thresholdLoading.value=true
-  try{const [a, g] = await Promise.all([getAccountOpsThresholdAccounts(), getAccountOpsThresholdGroups()]);if(alive&&current===accountsVersion){thresholdAccounts.value=a;accountGroups.value=g;thresholdReady.value=true;thresholdError.value=''}}
-  catch(e){if(alive&&current===accountsVersion){thresholdError.value=message(e);app.showError(thresholdError.value)}}
-  finally{if(alive&&current===accountsVersion)thresholdLoading.value=false}
+  let failed = false
+  try {
+    const accountRead = getAccountOpsThresholdAccounts().then(accounts => {
+      if (alive && current === accountsVersion) thresholdAccounts.value = accounts
+    }).catch(error => {
+      failed = true
+      if (alive && current === accountsVersion) {
+        thresholdError.value = message(error)
+        if (!background) app.showError(thresholdError.value)
+      }
+    })
+    const groupRead = getAccountOpsThresholdGroups().then(groups => {
+      if (alive && current === accountsVersion) accountGroups.value = groups
+    }).catch(error => {
+      failed = true
+      if (alive && current === accountsVersion) {
+        thresholdError.value = message(error)
+        if (!background) app.showError(thresholdError.value)
+      }
+    })
+    await Promise.all([accountRead, groupRead])
+    if (alive && current === accountsVersion && !failed) {
+      thresholdReady.value = true
+      thresholdError.value = ''
+    }
+  } finally {
+    if (alive && current === accountsVersion) thresholdLoading.value = false
+  }
 }
 function selectTab(tab:'records'|'settings'){activeTab.value=tab;if(tab==='settings'&&!thresholdReady.value&&!thresholdLoading.value)void loadAccounts()}
 function tabKey(event:KeyboardEvent,tab:'records'|'settings'){if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?'settings':event.key==='End'?'records':tab==='records'?'settings':'records';selectTab(next);document.getElementById(`ops-tab-${next}`)?.focus()}
@@ -272,13 +315,47 @@ function editWebhook(hook:AccountOpsWebhook|null){editingHook.value=hook;showWeb
 function addChannel(provider: 'email'|'webhook') {
   if (!remote.value) return
   if (provider === 'email') {
-    if (remote.value.config.recipient) return
-    showEmail.value = true
+    if (emailRecipientCount.value >= 10) return
+    openEmailEditor(true)
   } else {
     if (remote.value.encryption_key_configured !== true || (remote.value.config.webhooks?.length ?? 0) >= 5) return
     editWebhook(null)
   }
   showAddChannel.value = false
+}
+function openEmailEditor(addRecipient: boolean) {
+  if (!remote.value) return
+  emailAddMode.value = addRecipient
+  emailRecipientDraft.value = addRecipient ? '' : accountOpsRecipients(remote.value.config.recipient).join('\n')
+  emailNameDraft.value = remote.value.config.email_name ?? ''
+  showEmail.value = true
+}
+async function saveEmailRecipients() {
+  if (!remote.value || mutating.value) return
+  const existing = emailAddMode.value ? accountOpsRecipients(remote.value.config.recipient) : []
+  const recipients = accountOpsRecipients([...existing, emailRecipientDraft.value].join('\n'))
+  if (!recipients.length || recipients.length > 10) return
+  const current = ++mutationSequence
+  mutating.value = true
+  try {
+    const config = await saveAccountOpsNotificationSettings({ recipient: recipients.join('\n'), email_name: emailNameDraft.value })
+    if (alive && current === mutationSequence) {
+      acceptConfig(config)
+      showEmail.value = false
+    }
+  } catch (error) {
+    if (alive && current === mutationSequence) app.showError(message(error))
+  } finally {
+    if (alive && current === mutationSequence) mutating.value = false
+  }
+}
+async function refreshBalance(accountId: number) {
+  try {
+    await apiClient.post(`/admin/account-ops/accounts/${accountId}/balance/refresh`, undefined, { timeout: 45_000 })
+    await loadAccounts()
+  } catch (error) {
+    app.showError(message(error))
+  }
 }
 async function removeEmail(){await mutate(()=>saveAccountOpsNotificationSettings({recipient:'',email_name:''}))}
 async function mutate(action:()=>Promise<AccountOpsConfig>){if(mutating.value)return;const current=++mutationSequence;mutating.value=true;try{const c=await action();if(alive&&current===mutationSequence)acceptConfig(c)}catch(e){if(alive&&current===mutationSequence)app.showError(message(e))}finally{if(alive&&current===mutationSequence)mutating.value=false}}
@@ -300,6 +377,6 @@ async function removeWebhook(id:string){await mutate(()=>deleteAccountOpsWebhook
 async function testWebhook(id:string){if(testingId.value)return;const current=++testSequence;testingId.value=id;try{await testAccountOpsWebhook(id);if(alive&&current===testSequence)app.showSuccess(t('accountOps.testSuccess'))}catch(e){if(alive&&current===testSequence)app.showError(message(e))}finally{if(alive&&current===testSequence)testingId.value=null}}
 async function more(){if(loadingMore.value||loading.value)return;const current=version, sequence=++paginationSequence;loadingMore.value=true;try{const p=await getAccountOpsEvents(events.value.length);if(alive&&current===version){const merged=new Map([...events.value,...p.items].map(e=>[eventKey(e),e]));events.value=[...merged.values()];hasMore.value=p.has_more}}catch(e){if(alive&&current===version)app.showError(message(e))}finally{if(alive&&sequence===paginationSequence)loadingMore.value=false}}
 watch(()=>auth.user?`${auth.user.id}:${auth.user.role}`:'',()=>{version++;accountsVersion++;testSequence++;mutationSequence++;paginationSequence++;loading.value=loadingMore.value=mutating.value=thresholdLoading.value=false;thresholdAccounts.value=[];accountGroups.value=[];thresholdReady.value=false;showWebhook.value=showEmail.value=showAddChannel.value=showGroupDialog.value=false;testingId.value=null;enabledDraft.value=globalSaving.value=false;activeTab.value='settings';batchAccounts.value=[]},{flush:'sync'})
-onMounted(()=>{void load();void loadAccounts();timer=setInterval(()=>{if(document.visibilityState==='visible'&&!loadingMore.value&&!mutating.value&&!globalSaving.value){void load();if(activeTab.value==='settings')void loadAccounts()}},30000)})
+onMounted(()=>{void load();void loadAccounts();timer=setInterval(()=>{if(document.visibilityState==='visible'&&!loadingMore.value&&!mutating.value&&!globalSaving.value){void load();if(activeTab.value==='settings')void loadAccounts(true)}},30000)})
 onBeforeUnmount(()=>{alive=false;version++;accountsVersion++;testSequence++;mutationSequence++;paginationSequence++;if(timer)clearInterval(timer)})
 </script>

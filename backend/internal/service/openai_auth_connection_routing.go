@@ -177,7 +177,7 @@ func (s *OpenAIGatewayService) prepareAuthConnection(ctx context.Context, c *gin
 	}
 	out.Extra = shallowCopyMap(account.Extra)
 	for key := range out.Extra {
-		if strings.HasPrefix(key, "openai_codex_ticket") || strings.HasPrefix(key, "codex_harvest") {
+		if IsOpenAICodexTicketPrivateExtraKey(key) || strings.HasPrefix(key, "openai_codex_ticket") || strings.HasPrefix(key, "codex_harvest") {
 			delete(out.Extra, key)
 		}
 	}

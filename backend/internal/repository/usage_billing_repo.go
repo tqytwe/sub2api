@@ -19,6 +19,9 @@ import (
 type usageBillingRepository struct {
 	db            *sql.DB
 	balanceLedger *service.BalanceLedgerService
+	admission     billingAdmission
+	stagedLanes   stagedBillingLanes
+	recoveryScan  usageBillingRecoveryScan
 }
 
 const imageStudioBillingReconciliationTimeout = 5 * time.Second
@@ -57,7 +60,7 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 			return nil, err
 		}
 	}
-	result, applyErr := r.applyUsageBillingTransaction(ctx, cmd)
+	result, applyErr := r.applyUsageBillingTransaction(ctx, cmd, nil)
 	if applyErr == nil || cmd == nil || !service.IsImageStudioManagedBilling(ctx) {
 		return result, applyErr
 	}
@@ -80,7 +83,7 @@ func detachedImageStudioBillingReconciliationContext(ctx context.Context) (conte
 	return context.WithTimeout(base, imageStudioBillingReconciliationTimeout)
 }
 
-func (r *usageBillingRepository) applyUsageBillingTransaction(ctx context.Context, cmd *service.UsageBillingCommand) (_ *service.UsageBillingApplyResult, err error) {
+func (r *usageBillingRepository) applyUsageBillingTransaction(ctx context.Context, cmd *service.UsageBillingCommand, usage *service.UsageLog) (_ *service.UsageBillingApplyResult, err error) {
 	if cmd == nil {
 		return &service.UsageBillingApplyResult{}, nil
 	}
@@ -152,8 +155,28 @@ func (r *usageBillingRepository) applyUsageBillingTransaction(ctx context.Contex
 	}
 
 	result := &service.UsageBillingApplyResult{Applied: true}
+	if usage != nil && cmd.PlatformQuotaCost > 0 && cmd.PlatformQuotaPlatform != "" {
+		if _, err := tx.ExecContext(ctx, lockActivePlatformQuotasSQL, cmd.UserID); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.applyUsageBillingEffects(ctx, tx, cmd, result); err != nil {
 		return nil, err
+	}
+	if usage != nil {
+		if err := insertUsageBillingQuote(ctx, tx, cmd); err != nil {
+			return nil, err
+		}
+		usage.BillingSettled = true
+		usage.BillingRequestFingerprint = cmd.RequestFingerprint
+		logs := usageLogRepository{sql: tx}
+		inserted, err := logs.createSingle(ctx, tx, usage)
+		if err != nil {
+			return nil, err
+		}
+		if !inserted {
+			return nil, service.ErrUsageBillingRequestConflict
+		}
 	}
 	if cmd.GeminiCacheChange != nil {
 		if err := cmd.GeminiCacheChange.Apply(ctx, &geminiCachedContentRepository{sql: tx}); err != nil {
@@ -373,7 +396,7 @@ func (r *usageBillingRepository) ReconcileImageStudioBilling(ctx context.Context
 		}
 		cmd, err := unmarshalImageStudioBillingReconciliationCommand(payload)
 		if err == nil {
-			_, err = r.applyUsageBillingTransaction(ctx, cmd)
+			_, err = r.applyUsageBillingTransaction(ctx, cmd, nil)
 		}
 		if err != nil {
 			if updateErr := r.failImageStudioBillingReconciliation(ctx, id, err); updateErr != nil {
@@ -769,6 +792,12 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 		result.QuotaState = quotaState
 	}
 
+	if cmd.PlatformQuotaCost > 0 && cmd.PlatformQuotaPlatform != "" {
+		if err := incrementUsageBillingPlatformQuota(ctx, tx, cmd); err != nil {
+			return err
+		}
+		result.PlatformQuotaApplied = true
+	}
 	return nil
 }
 

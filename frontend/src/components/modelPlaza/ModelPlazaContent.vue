@@ -22,6 +22,11 @@
       {{ t('modelPlaza.anonymousHint') }}
     </p>
 
+    <p v-if="priceDisplay" data-currency class="text-xs text-gray-500 dark:text-gray-400">
+      {{ t('modelPlaza.currencyBasis', { rate: priceDisplay.usdToCny.toFixed(2), currency: priceDisplay.settings.customer_currency }) }}
+    </p>
+    <p v-else data-currency-basis class="text-xs text-gray-500 dark:text-gray-400">{{ t('modelPlaza.nativeCurrencyBasis') }}</p>
+
     <!-- 加载/错误/空 -->
     <div v-if="loading" class="flex min-h-[240px] items-center justify-center">
       <!-- design-governance-allow: continuous-motion - model list loading indicator is temporary and removed after fetch settles. -->
@@ -58,7 +63,7 @@
 
       <!-- 分组分节的模型清单(默认按生效倍率升序) -->
       <div v-if="filteredGroups.length > 0" class="space-y-5">
-        <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g" />
+        <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g" :price-display="priceDisplay" />
       </div>
       <div
         v-else
@@ -81,6 +86,7 @@ import PlazaGroupSection from './PlazaGroupSection.vue'
 import type { ModelPlazaGroup, ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAuthStore } from '@/stores/auth'
 import { modelMatchesFamily, type ModelFamilyKey } from './modelFamilies'
+import { hasPlazaCurrencyRates, type PlazaPriceDisplay } from '@/utils/plazaCurrency'
 
 const props = defineProps<{
   response: ModelPlazaResponse | null
@@ -95,6 +101,11 @@ const props = defineProps<{
 const { t } = useI18n()
 const authStore = useAuthStore()
 const isAuthenticated = computed(() => authStore.isAuthenticated)
+const priceDisplay = computed<PlazaPriceDisplay | undefined>(() => {
+  const response = props.response
+  if (!response || !hasPlazaCurrencyRates(response.usd_to_cny_rate, response.currency)) return undefined
+  return { usdToCny: response.usd_to_cny_rate!, settings: response.currency! }
+})
 
 const selectedPlatform = ref<string>('all')
 const selectedGroupId = ref<number | 'all'>('all')

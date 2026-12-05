@@ -67,4 +67,31 @@ describe('smart operations navigation', () => {
     expect(view.text()).not.toContain('nav.smartOps')
     for (const path of paths.slice(1)) expect(view.find(`a[href="${path}"]`).exists()).toBe(false)
   })
+  it('shows one MCP entry to users and administrators only when the public feature flag is enabled', async () => {
+    state.app.cachedPublicSettings = { mcp_enabled: true }
+    const user = await createView('/dashboard')
+    expect(user.view.findAll('a[href="/settings/mcp"]')).toHaveLength(1)
+
+    state.auth.isAdmin = true
+    const admin = await createView('/admin/dashboard')
+    expect(admin.view.findAll('a[href="/settings/mcp"]')).toHaveLength(1)
+
+    state.auth.isSimpleMode = true
+    const simpleAdmin = await createView('/admin/dashboard')
+    expect(simpleAdmin.view.findAll('a[href="/settings/mcp"]')).toHaveLength(1)
+  })
+
+  it('hides the MCP entry for users and administrators when the public feature flag is disabled', async () => {
+    state.app.cachedPublicSettings = { mcp_enabled: false }
+    const user = await createView('/dashboard')
+    expect(user.view.findAll('a[href="/settings/mcp"]')).toHaveLength(0)
+
+    state.auth.isAdmin = true
+    const admin = await createView('/admin/dashboard')
+    expect(admin.view.findAll('a[href="/settings/mcp"]')).toHaveLength(0)
+
+    state.auth.isSimpleMode = true
+    const simpleAdmin = await createView('/admin/dashboard')
+    expect(simpleAdmin.view.findAll('a[href="/settings/mcp"]')).toHaveLength(0)
+  })
 })

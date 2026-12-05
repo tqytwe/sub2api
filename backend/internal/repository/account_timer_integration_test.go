@@ -142,7 +142,7 @@ func TestAccountTimerProductionOrdinaryEditPreservesTimerAndPendingPlans(t *test
 				require.NoError(t, store.RunDue(ctx))
 			}}
 			groups := newGroupRepositoryWithSQL(integrationEntClient, integrationDB)
-			svc := service.NewAdminService(nil, nil, groups, writer, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+			svc := service.NewAdminService(nil, nil, groups, writer, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			updated, err := svc.UpdateAccount(accounttimer.WithManualIntent(ctx, 19), id, &service.UpdateAccountInput{Name: "edited-after-timer"})
 			require.NoError(t, err)
 			require.Equal(t, opens, updated.Schedulable, "ordinary edit must preserve the committed timer switch")

@@ -5102,7 +5102,7 @@ const applyTempUnschedConfig = (credentials: Record<string, unknown>) => {
 
 
 function supportsAccountSchedulingThresholdOverridePlatform(platform: Account['platform'] | undefined) {
-  return platform === 'openai' || platform === 'anthropic' || platform === 'grok'
+  return platform === 'openai' || platform === 'anthropic' || platform === 'grok' || platform === 'zhipu' || platform === 'minimax' || platform === 'opencode_go' || platform === 'command_code'
 }
 
 function normalizeAccountSchedulingThresholdOverride(value: unknown): number | null {

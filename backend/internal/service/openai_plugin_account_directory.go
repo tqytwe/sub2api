@@ -104,15 +104,15 @@ func accountToPluginInfo(account *Account) PluginAccountInfo {
 
 // accountReadableSnapshotJSON marshals the account's readable field set to JSON.
 // It is a DENYLIST on purpose: any non-secret field added to the account model
-// later flows through automatically with no host change. Only two categories are
-// stripped:
+// later flows through automatically with no host change. The projection strips:
 //
 //   - Credentials: holds the refresh_token (and possibly api_key), a long-lived
 //     credential that ResolveOutboundIdentity does NOT hand out (that channel only
 //     mints a short-lived access token). Keeping it out of this list keeps the
 //     credential surface exactly what the outbound-identity channel already
-//     exposes. (Extra and the proxy — including its password, which is already
-//     handed out via the resolved ProxyURL — are intentionally NOT stripped.)
+//     exposes. The account proxy is already exposed via resolved ProxyURL.
+//   - Ticket material in Extra: transient turn state, cookies and the retired
+//     account-level harvest proxy override belong to the original credential.
 //   - Groups / AccountGroups: relational graphs with *Group/*Account
 //     back-references. encoding/json does NOT detect reference cycles and would
 //     recurse into a stack-overflow panic if the reverse relation is ever
@@ -126,6 +126,7 @@ func accountReadableSnapshotJSON(account *Account) []byte {
 	}
 	clone := *account
 	clone.Credentials = nil
+	clone.Extra = RedactOpenAICodexTicketExtra(account.Extra)
 	clone.Groups = nil
 	clone.AccountGroups = nil
 	clone.PerformancePaused = false

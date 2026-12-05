@@ -28,6 +28,8 @@ const defaultMaxResults = 5
 
 // Provider type identifiers.
 const (
-	ProviderTypeBrave  = "brave"
-	ProviderTypeTavily = "tavily"
+	ProviderTypeBrave    = "brave"
+	ProviderTypeDeepSeek = "deepseek"
+	ProviderTypeTavily   = "tavily"
+	ProviderTypeExa      = "exa"
 )

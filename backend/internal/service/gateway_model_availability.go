@@ -3,8 +3,7 @@ package service
 import (
 	"context"
 	"strings"
-
-	"github.com/Wei-Shaw/sub2api/internal/config"
+	"time"
 )
 
 // ModelAvailabilityDiagnosis describes whether the requested model can be
@@ -15,6 +14,8 @@ import (
 // on the "no available accounts" error path to distinguish 404
 // model_not_found from 503 service_unavailable.
 type ModelAvailabilityDiagnosis struct {
+	Complete           bool
+	ConfiguredAccounts int
 	// HasAccountsInPool is true if the group has at least one persistently
 	// eligible account on the queried platform (or, for Anthropic/Gemini, on
 	// the platform plus mixed-scheduled Antigravity accounts).
@@ -87,14 +88,20 @@ func (s *GatewayService) DiagnoseModelAvailabilityForPlatform(
 	}
 
 	queryGroupID := groupID
+	if primary, restricted := primaryOnlyGroupFromContext(ctx); restricted {
+		if groupID != nil && *groupID != primary {
+			return ModelAvailabilityDiagnosis{}
+		}
+		queryGroupID = &primary
+	}
 	includeGrouped := false
 	if useMixed {
 		// Preserve the generic scheduler's scope rules: an explicit group wins
 		// for mixed scheduling, while group-less simple mode scans all accounts.
-		if groupID == nil && s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
+		if groupID == nil && simpleModeAccountScope(ctx, s.cfg) {
 			includeGrouped = true
 		}
-	} else if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
+	} else if simpleModeAccountScope(ctx, s.cfg) {
 		queryGroupID = nil
 		includeGrouped = true
 	}
@@ -109,6 +116,9 @@ func (s *GatewayService) DiagnoseModelAvailabilityForPlatform(
 
 	diag := ModelAvailabilityDiagnosis{}
 	for i := range accounts {
+		if !accountAllowedByAPIKeyGroup(ctx, &accounts[i]) {
+			continue
+		}
 		if useMixed && accounts[i].Platform == PlatformAntigravity && !accounts[i].IsMixedSchedulingEnabled() {
 			continue
 		}
@@ -120,4 +130,21 @@ func (s *GatewayService) DiagnoseModelAvailabilityForPlatform(
 		}
 	}
 	return diag
+}
+
+// accountCooldownRemaining returns the longest active account or model cooldown.
+func accountCooldownRemaining(ctx context.Context, account *Account, requestedModel string) time.Duration {
+	if account == nil {
+		return 0
+	}
+	remaining := account.GetModelRateLimitRemainingTimeWithContext(ctx, requestedModel)
+	now := time.Now()
+	for _, until := range []*time.Time{account.RateLimitResetAt, account.OverloadUntil, account.TempUnschedulableUntil} {
+		if until != nil {
+			if wait := until.Sub(now); wait > remaining {
+				remaining = wait
+			}
+		}
+	}
+	return remaining
 }

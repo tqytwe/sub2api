@@ -44,3 +44,19 @@ describe('marketplace feature flag', () => {
     expect(isFeatureFlagEnabled(FeatureFlags.marketplace)).toBe(true)
   })
 })
+
+describe('FeatureFlags.mcp', () => {
+  afterEach(() => {
+    appStore.cachedPublicSettings = null
+  })
+
+  it('stays hidden unless the deployment explicitly enables MCP', () => {
+    expect(FeatureFlags.mcp).toMatchObject({ key: 'mcp_enabled', mode: 'opt-in' })
+    for (const settings of [null, {}, { mcp_enabled: false }]) {
+      appStore.cachedPublicSettings = settings as PublicSettings | null
+      expect(isFeatureFlagEnabled(FeatureFlags.mcp)).toBe(false)
+    }
+    appStore.cachedPublicSettings = { mcp_enabled: true } as PublicSettings
+    expect(isFeatureFlagEnabled(FeatureFlags.mcp)).toBe(true)
+  })
+})

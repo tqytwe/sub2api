@@ -1140,7 +1140,47 @@ func enforceCacheControlLimit(body []byte) []byte {
 // injectAnthropicCacheControlTTL1h 将已有 ephemeral cache_control 块的 ttl 强制写为 1h。
 // 仅修改已经存在的 cache_control，不新增缓存断点。
 func injectAnthropicCacheControlTTL1h(body []byte) []byte {
+	if isClaudeCodeCompactionRequest(body) {
+		return forceEphemeralCacheControlTTL(body, cacheTTLTarget5m)
+	}
 	return forceEphemeralCacheControlTTL(body, cacheTTLTarget1h)
+}
+
+// claudeCodeCompactPreamble marks Claude Code's compaction prompt. Checking the
+// prefix avoids classifying ordinary messages that merely mention compaction.
+const claudeCodeCompactPreamble = "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\n"
+
+// isClaudeCodeCompactionRequest checks the last user message because compaction
+// can be merged into the tool-result message that triggered it.
+func isClaudeCodeCompactionRequest(body []byte) bool {
+	return claudeLastUserTextHasPrefix(body, claudeCodeCompactPreamble)
+}
+
+func claudeLastUserTextHasPrefix(body []byte, prefixes ...string) bool {
+	matchesPrefix := func(text string) bool {
+		for _, prefix := range prefixes {
+			if strings.HasPrefix(text, prefix) {
+				return true
+			}
+		}
+		return false
+	}
+	var lastUserContent gjson.Result
+	gjson.GetBytes(body, "messages").ForEach(func(_, message gjson.Result) bool {
+		if message.Get("role").String() == "user" {
+			lastUserContent = message.Get("content")
+		}
+		return true
+	})
+	if lastUserContent.Type == gjson.String {
+		return matchesPrefix(lastUserContent.String())
+	}
+	matched := false
+	lastUserContent.ForEach(func(_, block gjson.Result) bool {
+		matched = block.Get("type").String() == "text" && matchesPrefix(block.Get("text").String())
+		return !matched
+	})
+	return matched
 }
 
 func forceEphemeralCacheControlTTL(body []byte, ttl string) []byte {

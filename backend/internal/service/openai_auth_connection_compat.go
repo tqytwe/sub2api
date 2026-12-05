@@ -1,10 +1,6 @@
 package service
 
-import (
-	"strings"
-
-	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
-)
+import "github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 
 const OpenAISIWCEnabledKey = "openai_siwc"
 
@@ -24,7 +20,10 @@ func isOpenAICodexTicketAccount(account *Account, upstreamModels ...string) bool
 	if account == nil || account.IsSIWCEnabled() || !account.IsOpenAIOAuthLike() || account.IsShadow() || account.IsExcelBPSEnabled() {
 		return false
 	}
-	// The fork does not carry the upstream model-catalog gate. A non-empty
-	// model argument is therefore accepted for the legacy compatibility path.
-	return len(upstreamModels) == 0 || strings.TrimSpace(upstreamModels[0]) != ""
+	// Use the shared ticket model normalizer at the account eligibility boundary,
+	// so whitespace-only model names cannot activate the ticket path.
+	if len(upstreamModels) == 0 {
+		return true
+	}
+	return normalizeOpenAICodexTicketModel(upstreamModels[0]) != ""
 }

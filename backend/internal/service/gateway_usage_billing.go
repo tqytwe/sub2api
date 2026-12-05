@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -153,19 +154,20 @@ type usageLogBestEffortWriter interface {
 
 // postUsageBillingParams 统一扣费所需的参数
 type postUsageBillingParams struct {
-	GeminiCacheChange       *GeminiCachedContentChange
-	subscriptionUsageWriter subscriptionUsagePersister
-	Cost                    *CostBreakdown
-	User                    *User
-	APIKey                  *APIKey
-	Account                 *Account
-	Subscription            *UserSubscription
-	RequestPayloadHash      string
-	IsSubscriptionBill      bool
-	AccountRateMultiplier   float64
-	APIKeyService           APIKeyQuotaUpdater
-	Platform                string // 来自 APIKey 关联 Group 的平台标识
-	Surcharge               BillingSurchargeBreakdown
+	GeminiCacheChange        *GeminiCachedContentChange
+	subscriptionUsageWriter  subscriptionUsagePersister
+	Cost                     *CostBreakdown
+	User                     *User
+	APIKey                   *APIKey
+	Account                  *Account
+	Subscription             *UserSubscription
+	RequestPayloadHash       string
+	IsSubscriptionBill       bool
+	AccountRateMultiplier    float64
+	APIKeyService            APIKeyQuotaUpdater
+	Platform                 string // 来自 APIKey 关联 Group 的平台标识
+	DisableDurableSettlement bool
+	Surcharge                BillingSurchargeBreakdown
 	// SimpleModeKeyRateLimitOnly opts the request into the simple-mode billing
 	// path that records only API-key 5h/1d/7d window usage. It must not trigger
 	// balance, subscription, account, platform, or lifetime-key-quota effects.
@@ -563,6 +565,19 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		billingCtx = claimed
 		defer requestledger.ReleaseSubscriptionOutbox(billingCtx)
 	}
+	if durable, ok := repo.(DurableUsageBillingRepository); ok && useDurableUsageBilling(ctx, p) && usageLog != nil {
+		quoted := usageLog.ActualCost
+		cmd.QuotedActualCost = &quoted
+		if !p.IsSubscriptionBill && !p.SimpleModeKeyRateLimitOnly && domain.IsConcretePlatform(p.Platform) && p.billedCost() > 0 {
+			cmd.PlatformQuotaPlatform = p.Platform
+			cmd.PlatformQuotaCost = QuantizeUsageBillingAmount(p.billedCost())
+			cmd.PlatformUsageAt = usageLog.CreatedAt
+			if cmd.PlatformUsageAt.IsZero() {
+				cmd.PlatformUsageAt = time.Now().UTC()
+			}
+		}
+		return applyDurableUsageBilling(billingCtx, durable, cmd, usageLog, p, deps)
+	}
 	result, err := repo.Apply(billingCtx, cmd)
 	if err != nil {
 		return false, err
@@ -603,6 +618,10 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 
 	finalizePostUsageBilling(billingCtx, p, deps, result)
 	return true, nil
+}
+
+func useDurableUsageBilling(ctx context.Context, p *postUsageBillingParams) bool {
+	return !p.DisableDurableSettlement && !IsImageStudioManagedBilling(ctx) && requestledger.CurrentSubscriptionReceipt(ctx) == nil
 }
 
 func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, deps *billingDeps, result *UsageBillingApplyResult) {
@@ -646,7 +665,11 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 	//     限制在并发 in-flight 请求数量内（旧实现的异步入队会让超支无限累积直到 worker 处理）
 	//   - DB 异步(flusher_enabled=false):在独立 goroutine 中走 detached context,失败用 ALERT log 触发 oncall 对账
 	//   - flusher_enabled=true:不直写 DB,由 flusher 异步批量刷（markDirty 已在 IncrementUserPlatformQuotaUsage 内部完成）
-	if !p.IsSubscriptionBill && p.Platform != "" && billedCost > 0 && p.User != nil && deps.userPlatformQuotaRepo != nil && deps.billingCacheService != nil {
+	if result != nil && result.PlatformQuotaApplied {
+		if err := deps.billingCacheService.InvalidateDurablePlatformQuota(ctx, p.User.ID, p.Platform); err != nil {
+			logger.LegacyPrintf("service.gateway", "platform quota cache invalidation failed: %v", err)
+		}
+	} else if !p.IsSubscriptionBill && p.Platform != "" && billedCost > 0 && p.User != nil && deps.userPlatformQuotaRepo != nil && deps.billingCacheService != nil {
 		if deps.billingCacheService.HasUserPlatformQuotaLimit(ctx, p.User.ID, p.Platform) {
 			deps.billingCacheService.IncrementUserPlatformQuotaUsage(p.User.ID, p.Platform, billedCost)
 			if deps.cfg == nil || !deps.cfg.Database.UserPlatformQuotaFlusherEnabled {
@@ -1063,6 +1086,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		addCacheStorageToAccountStatsCost(usageLog, cacheStorageCost)
 	}
 
+	captureGatewayProcurementCost(usageLog, account)
 	simpleModeKeyRateLimitOnly := simpleModeKeyRateLimitBillingEnabled(s.cfg, apiKey)
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !simpleModeKeyRateLimitOnly {
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.gateway")
@@ -1085,7 +1109,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	requestID := usageLog.RequestID
 	surcharge := s.recordUsageSurcharge(ctx, apiKey.Group, cost)
 	applyUsageLogBillingSurchargeSnapshot(usageLog, surcharge)
-	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, &postUsageBillingParams{
+	billingParams := &postUsageBillingParams{
 		Cost:                       cost,
 		User:                       user,
 		APIKey:                     apiKey,
@@ -1099,7 +1123,11 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		SimpleModeKeyRateLimitOnly: simpleModeKeyRateLimitOnly,
 		Surcharge:                  surcharge,
 		GeminiCacheChange:          input.GeminiCacheChange,
-	}, s.billingDeps(), s.usageBillingRepo)
+	}
+	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, billingParams, s.billingDeps(), s.usageBillingRepo)
+	if s.DurableUsageBillingEnabled() && useDurableUsageBilling(ctx, billingParams) {
+		return billingErr
+	}
 
 	if billingErr != nil {
 		// A failed cache settlement leaves the change uncommitted. Its storage
@@ -1474,7 +1502,7 @@ func (s *GatewayService) buildRecordUsageLog(
 		requestID = result.RequestID
 	}
 	usageLog := &UsageLog{
-		Platform:                 account.Platform,
+		Platform:                 usagePlatformForRequest(ctx, account, apiKey, input.QuotaPlatform),
 		UserID:                   user.ID,
 		APIKeyID:                 apiKey.ID,
 		AccountID:                account.ID,

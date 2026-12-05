@@ -300,12 +300,16 @@ type RateLimitCacheInvalidator interface {
 }
 
 type APIKeyService struct {
+	groupPolicy               APIKeyGroupPolicy
+	localAuth                 *RegionalAuthReader
+	regionalAuthRuntime       *regionalAuthRuntime
 	groupAntiDistillation     *GroupAntiDistillationService
 	autoCredit                AutoCreditRepository
 	autoCreditBilling         *BillingCacheService
 	apiKeyRepo                APIKeyRepository
 	userRepo                  UserRepository
 	groupRouter               APIKeyGroupRouter
+	securityPenalties         *SecurityPenaltyService
 	groupRepo                 GroupRepository
 	userSubRepo               UserSubscriptionRepository
 	userGroupRateRepo         UserGroupRateRepository
@@ -567,6 +571,9 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		}
 	}
 
+	if _, err := s.validateGroupSubmission(ctx, req.GroupID, req.GroupIDs); err != nil {
+		return nil, err
+	}
 	groupIDs, err := normalizeAPIKeyGroupIDs(req.GroupID, req.GroupIDs)
 	if err != nil {
 		return nil, err
@@ -809,6 +816,20 @@ func (s *APIKeyService) GetByID(ctx context.Context, id int64) (*APIKey, error) 
 
 // GetByKey 根据Key字符串获取API Key（用于认证）
 func (s *APIKeyService) GetByKey(ctx context.Context, key string) (*APIKey, error) {
+	apiKey, err := s.getByKey(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if s.localAuth != nil {
+		return apiKey, nil
+	}
+	return s.applyGroupPolicy(ctx, apiKey)
+}
+
+func (s *APIKeyService) getByKey(ctx context.Context, key string) (*APIKey, error) {
+	if s.UsesRegionalAuth() {
+		return s.GetRegionalByKey(ctx, key)
+	}
 	if len(key) == 0 || len(key) > MaxAPIKeyCredentialBytes {
 		return nil, ErrAPIKeyNotFound
 	}
@@ -853,11 +874,25 @@ func (s *APIKeyService) GetByKey(ctx context.Context, key string) (*APIKey, erro
 		}
 	}
 
-	return s.GetByKeyUncached(ctx, key)
+	return s.getByKeyUncached(ctx, key)
 }
 
 // GetByKeyUncached refreshes the authorization snapshot after a balance recovery.
 func (s *APIKeyService) GetByKeyUncached(ctx context.Context, key string) (*APIKey, error) {
+	apiKey, err := s.getByKeyUncached(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if s.localAuth != nil {
+		return apiKey, nil
+	}
+	return s.applyGroupPolicy(ctx, apiKey)
+}
+
+func (s *APIKeyService) getByKeyUncached(ctx context.Context, key string) (*APIKey, error) {
+	if s.UsesRegionalAuth() {
+		return s.GetRegionalByKey(ctx, key)
+	}
 	if len(key) == 0 || len(key) > MaxAPIKeyCredentialBytes {
 		return nil, ErrAPIKeyNotFound
 	}
@@ -930,6 +965,9 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		if req.GroupIDs != nil {
 			requested = *req.GroupIDs
 		}
+		if _, err = s.validateGroupSubmission(ctx, req.GroupID, requested); err != nil {
+			return nil, err
+		}
 		ids, err := normalizeAPIKeyGroupIDs(req.GroupID, requested)
 		if err != nil {
 			return nil, err
@@ -937,13 +975,24 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		if err := s.validateAPIKeyGroups(ctx, user, ids); err != nil {
 			return nil, err
 		}
-		apiKey.GroupIDs = ids
-		apiKey.GroupID = nil
-		apiKey.Group = nil
-		if len(ids) > 0 {
-			apiKey.GroupID = &ids[0]
+		if req.GroupIDs == nil {
+			// A legacy primary edit preserves the saved secondary bindings.
+			for _, saved := range apiKey.ConfiguredGroupIDs() {
+				if (apiKey.GroupID == nil || saved != *apiKey.GroupID) && (len(ids) == 0 || saved != ids[0]) {
+					ids = append(ids, saved)
+				}
+			}
 		}
-		fields.GroupID = true
+		// An unchanged legacy primary must not rewrite a concurrent link edit.
+		if req.GroupIDs != nil || apiKey.GroupID == nil || req.GroupID == nil || *apiKey.GroupID != *req.GroupID {
+			apiKey.GroupIDs = ids
+			apiKey.GroupID = nil
+			apiKey.Group = nil
+			if len(ids) > 0 {
+				apiKey.GroupID = &ids[0]
+			}
+			fields.GroupID = true
+		}
 	}
 
 	if req.Status != nil {
@@ -1144,6 +1193,21 @@ func (s *APIKeyService) IncrementUsage(ctx context.Context, keyID int64) error {
 		_ = s.cache.SetDailyUsageExpiry(ctx, cacheKey, 24*time.Hour)
 	}
 	return nil
+}
+
+// BillingGroupInfo contains display text for the API key's authorized billing group.
+type BillingGroupInfo struct {
+	Name        string `json:"group_name"`
+	Description string `json:"group_description"`
+}
+
+func (s *APIKeyService) GetBillingGroupInfo(ctx context.Context, groupID int64, language string) (*BillingGroupInfo, error) {
+	group, err := s.groupRepo.GetByIDLite(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	name, description := group.I18n.Localize(language, group.Name, group.Description)
+	return &BillingGroupInfo{Name: name, Description: description}, nil
 }
 
 // GetAvailableGroups 获取用户有权限绑定的分组列表

@@ -54,6 +54,10 @@ func (s *AccountOpsService) SaveGroups(ctx context.Context, groups []AccountOpsG
 			if err != nil {
 				return err
 			}
+			reconcileAccountOpsProviderGroups(c, accounts)
+			if err := s.validateAccountOpsProviderGroups(ctx, *c, accounts); err != nil {
+				return err
+			}
 			byID := make(map[int64]*Account, len(accounts))
 			for i := range accounts {
 				byID[accounts[i].ID] = &accounts[i]

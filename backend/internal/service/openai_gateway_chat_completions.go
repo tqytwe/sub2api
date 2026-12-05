@@ -139,7 +139,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	// OpenCode Go：按模型原生协议分流（与 inbound 协议正交）。
 	// 规则未命中一律兜底 Chat Completions，只有显式 Responses 才走下方转换链。
 	if account.IsOpenCodeGo() || account.IsCommandCode() {
-		mapped := resolveOpenCodeGoMappedModel(account, body, defaultMappedModel)
+		mapped := resolveMappedUpstreamModel(account, body, defaultMappedModel)
 		inboundProtocol := APIProtocolChatCompletions
 		if isResponsesShape {
 			inboundProtocol = APIProtocolResponses
@@ -297,7 +297,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		// Normal path: convert Chat Completions → Responses.
 		// ChatCompletionsToResponses always sets Stream=true (upstream always streams).
 		chatReq.Model = upstreamModel
-		responsesReq, err = apicompat.ChatCompletionsToResponses(&chatReq)
+		responsesReq, err = chatCompletionsToResponses(s.cfg, &chatReq)
 		if err != nil {
 			return nil, fmt.Errorf("convert chat completions to responses: %w", err)
 		}

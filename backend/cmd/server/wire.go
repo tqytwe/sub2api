@@ -249,11 +249,13 @@ func provideCleanup(
 			{"AuthCacheInvalidationSubscriber", func() error {
 				if apiKeyService != nil {
 					apiKeyService.StopAuthCacheInvalidationSubscriber()
+					apiKeyService.StopRegionalAuth()
 				}
 				return nil
 			}},
 			{"OpsRuntimeSettingsRefresh", func() error {
 				if opsService != nil {
+					opsService.StopAIOpsController()
 					opsService.StopRuntimeSettingsRefresh()
 				}
 				return nil

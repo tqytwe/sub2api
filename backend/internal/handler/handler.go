@@ -58,11 +58,13 @@ type AdminHandlers struct {
 
 // Handlers contains all HTTP handlers
 type Handlers struct {
+	MCPOAuth          *MCPOAuthHandler
 	RequestLedger     *RequestLedgerHandler
 	Auth              *AuthHandler
 	User              *UserHandler
 	APIKey            *APIKeyHandler
 	Usage             *UsageHandler
+	UsageRecords      *UsageRecordsHandler
 	Redeem            *RedeemHandler
 	Subscription      *SubscriptionHandler
 	Announcement      *AnnouncementHandler

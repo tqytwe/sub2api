@@ -15,6 +15,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const gatewayUsageRecordsPath = "/v1/usage/records"
+
+// IsGatewayUsagePath identifies the two read-only gateway usage endpoints.
+func IsGatewayUsagePath(path string) bool {
+	return path == "/v1/usage" || path == gatewayUsageRecordsPath
+}
+
 func isMultiGroupBillingInfoRequest(c *gin.Context, key *service.APIKey) bool {
 	return c.Request.URL.Path == "/v1/sub2api/billing" && len(key.ConfiguredGroupIDs()) > 1
 }
@@ -69,7 +76,23 @@ func isAPIKeyResponsesWebSocket(c *gin.Context) bool {
 }
 
 func selectAPIKeyRequestGroup(c *gin.Context, keys *service.APIKeyService, subscriptions *service.SubscriptionService, cfg *config.Config, key *service.APIKey, google bool) (*service.APIKey, error) {
-	if len(key.ConfiguredGroupIDs()) < 2 || isMultiGroupBillingInfoRequest(c, key) || c.Request.URL.Path == "/v1/usage" || isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path) {
+	penaltyKey, err := applySecurityPenalty(c, keys, key)
+	if err != nil {
+		if google {
+			abortWithGoogleError(c, infraerrors.Code(err), infraerrors.Message(err))
+		} else {
+			AbortWithError(c, infraerrors.Code(err), infraerrors.Reason(err), infraerrors.Message(err))
+		}
+		return nil, err
+	}
+	if penaltyKey == nil || c.IsAborted() {
+		return nil, nil
+	}
+	key = penaltyKey
+	if _, ok := c.Get("security_penalty.original_group_id"); ok {
+		return key, nil
+	}
+	if len(key.ConfiguredGroupIDs()) < 2 || isMultiGroupBillingInfoRequest(c, key) || IsGatewayUsagePath(c.Request.URL.Path) || isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path) {
 		return key, nil
 	}
 	if isMultiGroupModelListing(c, key) {

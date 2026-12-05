@@ -20,6 +20,7 @@ import { jisudengPagesEn } from './jisudeng-pages.en'
 import splitAdminEn from './en/admin'
 import splitBatchImageEn from './en/batchImage'
 import splitCommonEn from './en/common'
+import securityRecordsEn from './en/securityRecords'
 import splitChannelMonitorV2En from './en/channelMonitorV2'
 import splitChannelMonitorV3En from './en/channelMonitorV3'
 import splitDashboardEn from './en/dashboard'
@@ -34,10 +35,22 @@ import tokenGuardV2En from './en/tokenGuardV2'
 import siwcEn from './en/siwc'
 import accountOpsEn from './en/accountOps'
 import supportTickets from './en/supportTickets'
+import aiOps from './en/aiOps'
+import aiOpsFoundation from './en/aiOpsFoundation'
+import errorInsights from './en/errorInsights'
+import mcp from './en/mcp'
+import qualityOps from './en/qualityOps'
+import usageApi from './en/usageApi'
 import { mergeLocaleMessages } from './merge'
 
 const messages = {
   ...supportTickets,
+  aiOps,
+  aiOpsFoundation,
+  errorInsights,
+  mcp,
+  qualityOps,
+  usageApi,
   autoCredit,
   profitOps,
   matureProviders,
@@ -55,6 +68,7 @@ const messages = {
   couponCampaign,
   affiliateOperations,
   channelConfig: {
+    memberDetails: '{count} members',
     costMode: 'Cost mode',
     estimate: 'Estimate',
     wallet: 'Provider wallet',
@@ -9651,6 +9665,7 @@ const messages = {
 }
 
 export default mergeLocaleMessages(messages, mergeLocaleMessages({
+  securityRecords: securityRecordsEn,
   ...splitCommonEn,
   ...splitChannelMonitorV2En,
   ...splitChannelMonitorV3En,

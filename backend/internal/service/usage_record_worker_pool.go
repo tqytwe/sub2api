@@ -112,6 +112,7 @@ type UsageRecordWorkerPool struct {
 	lastScaleNanos        atomic.Int64
 	autoScaleCancel       context.CancelFunc
 	lifecycleWg           sync.WaitGroup
+	billingRecoveryCancel context.CancelFunc
 	stopOnce              sync.Once
 }
 
@@ -221,6 +222,9 @@ func (p *UsageRecordWorkerPool) Stop() {
 	p.stopOnce.Do(func() {
 		if p.autoScaleCancel != nil {
 			p.autoScaleCancel()
+		}
+		if p.billingRecoveryCancel != nil {
+			p.billingRecoveryCancel()
 		}
 		p.lifecycleWg.Wait()
 		p.pool.StopAndWait()

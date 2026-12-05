@@ -105,8 +105,10 @@ type modelPlazaGroup struct {
 
 // modelPlazaResponse 广场页响应。
 type modelPlazaResponse struct {
-	Description string            `json:"description"`
-	Groups      []modelPlazaGroup `json:"groups"`
+	Description  string                             `json:"description"`
+	USDToCNYRate float64                            `json:"usd_to_cny_rate"`
+	Currency     service.ModelPlazaCurrencySettings `json:"currency"`
+	Groups       []modelPlazaGroup                  `json:"groups"`
 }
 
 // Get 返回模型广场数据。
@@ -183,8 +185,10 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	c.Writer.Header().Add("Vary", "Accept-Language")
 	out := toLocalizedModelPlazaGroups(visible, userRates, deniedModels, c.GetHeader("Accept-Language"), catalogEntries)
 	response.Success(c, modelPlazaResponse{
-		Description: rt.Description,
-		Groups:      out,
+		Description:  rt.Description,
+		USDToCNYRate: rt.USDToCNYRate,
+		Currency:     visiblePlazaCurrency(rt.Currency, out),
+		Groups:       out,
 	})
 }
 
@@ -456,4 +460,24 @@ func toModelPlazaOfficialPricing(p *service.PlazaOfficialPricing) *modelPlazaOff
 		CacheReadPrice:    p.CacheReadPrice,
 		Intervals:         toUserPricingIntervals(p.Intervals),
 	}
+}
+
+// Currency override IDs follow the same visibility boundary as the model list.
+func visiblePlazaCurrency(settings service.ModelPlazaCurrencySettings, groups []modelPlazaGroup) service.ModelPlazaCurrencySettings {
+	result := settings
+	result.OfficialPlatformCurrencies = map[string]string{}
+	result.OfficialModelCurrencies = map[string]string{}
+	for _, group := range groups {
+		for _, model := range group.Models {
+			platform := strings.ToLower(strings.TrimSpace(model.Platform))
+			name := strings.ToLower(strings.TrimSpace(model.Name))
+			if currency, ok := settings.OfficialPlatformCurrencies[platform]; ok {
+				result.OfficialPlatformCurrencies[platform] = currency
+			}
+			if currency, ok := settings.OfficialModelCurrencies[name]; ok {
+				result.OfficialModelCurrencies[name] = currency
+			}
+		}
+	}
+	return result
 }

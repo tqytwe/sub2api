@@ -95,7 +95,7 @@ func (s *AccountTestService) doOpenAIAccountTestUpstream(
 	account *Account,
 	useTLSFallback bool,
 ) (*http.Response, error) {
-	if s.pluginManager != nil {
+	if s.pluginManager != nil && !isReadOnlyDiagnostic(request.Context()) {
 		response, handled, err := s.pluginManager.RoundTripOpenAIOAuth(request.Context(), request, proxyURL, account)
 		if handled {
 			if evidence, _ := request.Context().Value(qualityProbeEvidenceKey{}).(*qualityProbeEvidence); evidence != nil {

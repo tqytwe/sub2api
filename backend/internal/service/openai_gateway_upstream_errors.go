@@ -252,7 +252,45 @@ func (s *OpenAIGatewayService) shouldFailoverUpstreamError(statusCode int) bool 
 	}
 }
 
+// Specialized upstreams have their own failover and cooldown contracts.
+func usesOpenAIOAuthRetryAffinity(account *Account) bool {
+	return account != nil && account.IsOpenAIOAuth() && !account.IsExcelOAuth() &&
+		!account.IsExcelBPSEnabled() && !account.IsSIWCEnabled() && !account.IsCopilotSDKEnabled() &&
+		!account.HasManagedOpenAIConnections() && account.AuthConnectionID == "" && !account.IsPrismBrowserEnabledForModel("")
+}
+
+// Some relays wrap their own 503 concurrency rejection in an HTTP 401.
+// Only the provider's error field can establish that the credential is healthy.
+// OpenAIUpstreamCapacityCode preserves transient capacity across relay hops.
+// model_capacity_exhausted already denotes persisted quota in selection errors.
+const OpenAIUpstreamCapacityCode = "upstream_capacity_exhausted"
+
+func isOpenAIWrappedConcurrency401(account *Account, status int, body []byte) bool {
+	if !usesOpenAIOAuthRetryAffinity(account) || status != http.StatusUnauthorized {
+		return false
+	}
+	providerError := gjson.GetBytes(body, "error")
+	if providerError.Get("code").String() != "" || providerError.Get("message").Type != gjson.String {
+		return false
+	}
+	message := strings.ToLower(strings.TrimSpace(providerError.Get("message").String()))
+	const prefix = "authentication failed (status=503):"
+	inner, wrapped := strings.CutPrefix(message, prefix)
+	if !wrapped {
+		return false
+	}
+	inner = strings.TrimSpace(inner)
+	if gjson.Valid(inner) {
+		reason := gjson.Get(inner, "error")
+		return reason.Type == gjson.String && strings.EqualFold(strings.TrimSpace(reason.String()), "too many concurrent requests")
+	}
+	return inner == "too many concurrent requests"
+}
+
 func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(account *Account, statusCode int, upstreamMsg string, upstreamBody []byte) bool {
+	if isOpenAIWrappedConcurrency401(account, statusCode, upstreamBody) {
+		return false
+	}
 	if isOpenAIUpstreamSessionBlocked(upstreamBody) {
 		return false
 	}
@@ -950,4 +988,42 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 
 	writeError(c, resp.StatusCode, errType, upstreamMsg)
 	return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
+}
+
+func isOpenAIOAuthTransientServerStatus(status int) bool {
+	switch status {
+	case 500, 502, 503, 504, 520, 521, 522, 523, 524:
+		return true
+	}
+	return false
+}
+
+func (s *OpenAIGatewayService) newOpenAIHTTPAccountFailoverError(
+	account *Account,
+	statusCode int,
+	responseHeaders http.Header,
+	responseBody []byte,
+	upstreamMsg string,
+	shouldDisable bool,
+	retryableOnSameAccount bool,
+) *UpstreamFailoverError {
+	failoverErr := s.newOpenAIAccountFailoverError(account, statusCode, responseHeaders, responseBody, upstreamMsg, shouldDisable, retryableOnSameAccount)
+	if shouldDisable || !usesOpenAIOAuthRetryAffinity(account) || failoverErr.Scope != "" {
+		return failoverErr
+	}
+	if isOpenAIWrappedConcurrency401(account, statusCode, responseBody) {
+		failoverErr.Reason = OpenAIUpstreamCapacityCode
+		failoverErr.ClientStatusCode = http.StatusServiceUnavailable
+		failoverErr.ClientMessage = openAICapacityShedClientMessage(upstreamMsg, responseBody)
+	} else if !isOpenAIOAuthTransientServerStatus(statusCode) && (statusCode != 529 || !failoverErr.RequestScopedTransient) {
+		return failoverErr
+	}
+	failoverErr.preserveOpenAIOAuthBinding()
+	return failoverErr
+}
+
+func (e *UpstreamFailoverError) preserveOpenAIOAuthBinding() {
+	e.Scope = GatewayFailureScopeRequest
+	e.RequestScopedTransient = true
+	e.RetryableOnSameAccount = true
 }

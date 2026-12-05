@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler/admin"
+	ratelimit "github.com/Wei-Shaw/sub2api/internal/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/securityaudit"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
@@ -263,12 +264,14 @@ func ProvideIPRiskHandler(
 
 func ProvideOpsHandler(
 	opsService *service.OpsService,
+	accountTests *service.AccountTestService,
 	health *service.ImageRuntimesHealthService,
 	imageStudioWorker *ImageStudioWorkerRuntime,
 	imageStudioService *service.ImageStudioService,
 ) *admin.OpsHandler {
 	health.SetImageStudioRuntime(imageStudioWorker)
 	health.SetImageStudioFeature(imageStudioService)
+	opsService.SetAIOpsProbeRunner(accountTests)
 	return admin.NewOpsHandler(opsService, health)
 }
 
@@ -277,8 +280,10 @@ func ProvideHandlers(
 	requestLedgerHandler *RequestLedgerHandler,
 	authHandler *AuthHandler,
 	userHandler *UserHandler,
+	mcpOAuthHandler *MCPOAuthHandler,
 	apiKeyHandler *APIKeyHandler,
 	usageHandler *UsageHandler,
+	usageRecordsHandler *UsageRecordsHandler,
 	redeemHandler *RedeemHandler,
 	subscriptionHandler *SubscriptionHandler,
 	announcementHandler *AnnouncementHandler,
@@ -324,8 +329,10 @@ func ProvideHandlers(
 		RequestLedger:     requestLedgerHandler,
 		Auth:              authHandler,
 		User:              userHandler,
+		MCPOAuth:          mcpOAuthHandler,
 		APIKey:            apiKeyHandler,
 		Usage:             usageHandler,
+		UsageRecords:      usageRecordsHandler,
 		Redeem:            redeemHandler,
 		Subscription:      subscriptionHandler,
 		Announcement:      announcementHandler,
@@ -482,8 +489,11 @@ var ProviderSet = wire.NewSet(
 	// Top-level handlers
 	NewAuthHandler,
 	NewUserHandler,
+	NewMCPOAuthHandler,
 	NewAPIKeyHandler,
 	NewUsageHandler,
+	ratelimit.NewRateLimiter,
+	NewUsageRecordsHandler,
 	NewRequestLedgerHandler,
 	NewRedeemHandler,
 	NewSubscriptionHandler,
@@ -564,7 +574,6 @@ var ProviderSet = wire.NewSet(
 	admin.NewChannelMonitorHandler,
 	admin.NewChannelMonitorRequestTemplateHandler,
 	admin.NewContentModerationHandler,
-	securityaudit.NewPromptAdminHandler,
 	admin.NewPaymentHandler,
 	admin.NewAffiliateHandler,
 	admin.NewComplianceHandler,

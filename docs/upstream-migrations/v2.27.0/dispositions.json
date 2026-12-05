@@ -1,0 +1,1564 @@
+{
+  "release_commit": "e51db71ff7dceea1b343ad39bf48e84c0fb1ce95",
+  "entries": {
+    "ccf997c73868083d96c0bec56e71c1a34d26c98a": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-CCF997C7",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-CCF997C7"
+      ]
+    },
+    "f895ea743f34a4c4ab6c9d01c01e13c931625a6e": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-F895EA74",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-F895EA74"
+      ]
+    },
+    "6914182116aa8f6904ebb3b69cdcbd5fc1b1d4b8": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-69141821",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-69141821"
+      ]
+    },
+    "e10fe8c43f7ccc6bf3360824c0ed11031f596389": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-E10FE8C4",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-E10FE8C4"
+      ]
+    },
+    "0b9cbfbabb2d0ff03adc7f3f5f65b9b4edaa029b": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-0B9CBFBA",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-0B9CBFBA"
+      ]
+    },
+    "dfc0219a9e66a19642eb73875e4914e540b49575": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-DFC0219A",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-DFC0219A"
+      ]
+    },
+    "ea1f3a28d8d1839e92ac5e48c6e9d7aeb90b0fff": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-EA1F3A28",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-EA1F3A28"
+      ]
+    },
+    "7827a2f5f900ce50aafa37ab71ca1918dfe7cf8a": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-7827A2F5",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-7827A2F5"
+      ]
+    },
+    "fa9ec49d433a9898becdb779e0b3f7960df4dfae": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-FA9EC49D",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-FA9EC49D"
+      ]
+    },
+    "0bde0ea69024018c0060db34f807aa5291ee5d64": {
+      "state": "equivalent",
+      "summary": "The Fork keeps the BPS adapter boundary and covers the upstream request, tool, search and diagnostic contract with BPS unit/forwarding suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-0BDE0EA6",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-0BDE0EA6"
+      ]
+    },
+    "b347249687db84dac3f5272189fda6cf86eb9035": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-B3472496",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-B3472496"
+      ]
+    },
+    "89e06c086fcdcc200238e5d208af2219e2d21e43": {
+      "state": "equivalent",
+      "summary": "The Fork keeps the BPS adapter boundary and covers the upstream request, tool, search and diagnostic contract with BPS unit/forwarding suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-89E06C08",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-89E06C08"
+      ]
+    },
+    "cdd9d7901041d02aa39291ae0e1615c5a6853da0": {
+      "state": "equivalent",
+      "summary": "The Fork uses its own billing/projection model, with the same customer-facing contract covered by billing, balance, usage and pricing regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-CDD9D790",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-CDD9D790"
+      ]
+    },
+    "4189ed821d6e4308b2f5fc3791b73d2eb53cda8a": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-4189ED82",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-4189ED82"
+      ]
+    },
+    "9aeeeb3a235014a09994ce5dc6c441edcdd9f1b3": {
+      "state": "equivalent",
+      "summary": "The Fork keeps its centralized moderation/security adapter and preserves the upstream safety contract through existing request-gate and protocol regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-9AEEEB3A",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-9AEEEB3A"
+      ]
+    },
+    "37dc4620a41a68abaeab329358c15821c41e3f7f": {
+      "state": "migrated",
+      "summary": "PR #849 manual quality runs now carry a database-generated fence ID; configuration edits preserve a pending marker and upstream-5xx replacement cannot consume it. PostgreSQL integration coverage proves the one-shot and stale-worker behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-37DC4620",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-37DC4620",
+        "backend/internal/repository/quality_runtime.go",
+        "backend/internal/repository/quality_runtime_scheduling_integration_test.go"
+      ]
+    },
+    "02c30b748944dd7a405b33f3757293d15d7a5578": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-02C30B74",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-02C30B74"
+      ]
+    },
+    "f6ac19ffe390124e3a951f4d107ecbdad591317b": {
+      "state": "equivalent",
+      "summary": "The Fork keeps its centralized moderation/security adapter and preserves the upstream safety contract through existing request-gate and protocol regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-F6AC19FF",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-F6AC19FF"
+      ]
+    },
+    "602808e179aded7d908d01a79e2f6572e3209298": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-602808E1",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-602808E1"
+      ]
+    },
+    "aa8e596e6d6f3e4648d6beba73b39b240dd5357a": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-AA8E596E",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-AA8E596E"
+      ]
+    },
+    "aa0b1abfe5b32c483b32c70fe0c813659ef58083": {
+      "state": "equivalent",
+      "summary": "The Fork keeps the BPS adapter boundary and covers the upstream request, tool, search and diagnostic contract with BPS unit/forwarding suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-AA0B1ABF",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-AA0B1ABF"
+      ]
+    },
+    "999d599f411040de435a012765bff031f72c5df1": {
+      "state": "equivalent",
+      "summary": "The Fork keeps the BPS adapter boundary and covers the upstream request, tool, search and diagnostic contract with BPS unit/forwarding suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-999D599F",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-999D599F"
+      ]
+    },
+    "e90811e27bc442763a496027f935a7bb1fb4396b": {
+      "state": "equivalent",
+      "summary": "The Fork keeps the BPS adapter boundary and covers the upstream request, tool, search and diagnostic contract with BPS unit/forwarding suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-E90811E2",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-E90811E2"
+      ]
+    },
+    "713cb0f3efe3f838d159cd57998128c2cdaa84b1": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-713CB0F3",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-713CB0F3"
+      ]
+    },
+    "236200c670cbc7d674aeb484d1405fc0e96e9f7a": {
+      "state": "migrated",
+      "summary": "PR #850 mature provider catalog, key import, wallet refresh and admin operations are implemented in the Fork; provider session revision fencing and route-scope locale tests are covered.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-236200C6",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-236200C6",
+        "backend/internal/handler/admin/mature_providers.go",
+        "backend/internal/repository/mature_providers_catalog_integration_test.go"
+      ]
+    },
+    "7d87624a908fffa7940f0493c3070e8e4aa99dae": {
+      "state": "equivalent",
+      "summary": "The Fork keeps its centralized moderation/security adapter and preserves the upstream safety contract through existing request-gate and protocol regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-7D87624A",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-7D87624A"
+      ]
+    },
+    "0293bfa7977ce229a8a2cc2119fdfc98e72a6cf3": {
+      "state": "equivalent",
+      "summary": "The Fork keeps the BPS adapter boundary and covers the upstream request, tool, search and diagnostic contract with BPS unit/forwarding suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-0293BFA7",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-0293BFA7"
+      ]
+    },
+    "efb19a4df2ed1d3828f5464d585824ea3fc38f31": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-EFB19A4D",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-EFB19A4D"
+      ]
+    },
+    "ab9b4d9135a246b395aec45a22e184388fe73c96": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-AB9B4D91",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-AB9B4D91"
+      ]
+    },
+    "820d349f701c7e9c6420dcd63f61c6c94858d240": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-820D349F",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-820D349F"
+      ]
+    },
+    "36dd3d1b6b3aff63dff8ab025205a3032878a9ec": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-36DD3D1B",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-36DD3D1B"
+      ]
+    },
+    "0e8e97aa23afd8e88a61ea64a84a8fb84f1bfdc6": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-0E8E97AA",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-0E8E97AA"
+      ]
+    },
+    "c115bef917eae22fc2f5a4d0ba6ac6cbe600e8e4": {
+      "state": "equivalent",
+      "summary": "The Fork uses its own billing/projection model, with the same customer-facing contract covered by billing, balance, usage and pricing regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-C115BEF9",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-C115BEF9"
+      ]
+    },
+    "70413f1404f4f09515223c6e941cd4458a2eb32f": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-70413F14",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-70413F14"
+      ]
+    },
+    "4c660794b89279dcbf699275091340eb2c87959a": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-4C660794",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-4C660794"
+      ]
+    },
+    "e6b2afde0485301a14f8dc653a87262fbbfd8e21": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-E6B2AFDE",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-E6B2AFDE"
+      ]
+    },
+    "4bb98d75f270f46f70f5c9d0d12bea5822dd01c6": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-4BB98D75",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-4BB98D75"
+      ]
+    },
+    "b9feadf7dd6228a4117e360821d9994b7cc54897": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-B9FEADF7",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-B9FEADF7"
+      ]
+    },
+    "ff1082fd51038f10dcb3a8ecb1d5a738258b0f66": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-FF1082FD",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-FF1082FD"
+      ]
+    },
+    "8d8661d1c9d06781cf171cf29aa666a225105bc4": {
+      "state": "equivalent",
+      "summary": "The Fork keeps the BPS adapter boundary and covers the upstream request, tool, search and diagnostic contract with BPS unit/forwarding suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-8D8661D1",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-8D8661D1"
+      ]
+    },
+    "5d7ebb9bf5d4b680c524098c39bf3aeb13b80eb1": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-5D7EBB9B",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-5D7EBB9B"
+      ]
+    },
+    "2927209f5492d8cb690b83a1964b2f093c19ad7a": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-2927209F",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-2927209F"
+      ]
+    },
+    "f3e2f3333a023d53388e4f7597163f9abece33f3": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-F3E2F333",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-F3E2F333"
+      ]
+    },
+    "da526bfbab47efd40549cab98f1069f9b2b45b9f": {
+      "state": "equivalent",
+      "summary": "The Fork uses its own billing/projection model, with the same customer-facing contract covered by billing, balance, usage and pricing regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-DA526BFB",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-DA526BFB"
+      ]
+    },
+    "c16da7d8658787b5fa88f3ad23108ced1a8ac49c": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-C16DA7D8",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-C16DA7D8"
+      ]
+    },
+    "f260e3055c95930aabf06c4f9689dfb2d916f52a": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-F260E305",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-F260E305"
+      ]
+    },
+    "41778efe6f7cb28dd2c70a4b70c6c8b6f04a352c": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-41778EFE",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-41778EFE"
+      ]
+    },
+    "58628d98b9e0781c1b8e3df6259ab487a1490f70": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-58628D98",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-58628D98"
+      ]
+    },
+    "af24e0f1add122a95d46ad3cc02c63d26ea9f6bf": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-AF24E0F1",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-AF24E0F1"
+      ]
+    },
+    "e3f238e3f173271a82b43d7fd504462c553b495c": {
+      "state": "equivalent",
+      "summary": "The Fork preserves the protocol compatibility contract through provider adapters and response translation tests.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-E3F238E3",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-E3F238E3"
+      ]
+    },
+    "dc3a5403be7053397c43c2ef4b1e4fff01536433": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-DC3A5403",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-DC3A5403"
+      ]
+    },
+    "d4cd664271d822e0c1743802e25cdd8196f97aa8": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-D4CD6642",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-D4CD6642"
+      ]
+    },
+    "c269390a8d2a3ecd718ec6d71f24bc808e1bb52b": {
+      "state": "equivalent",
+      "summary": "The Fork uses its own billing/projection model, with the same customer-facing contract covered by billing, balance, usage and pricing regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-C269390A",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-C269390A"
+      ]
+    },
+    "5cc5d608c55f4cb37ad184f5cdfa647354c94390": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-5CC5D608",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-5CC5D608"
+      ]
+    },
+    "d7d611cf3054ba66cbd92c935a0dbe706e994771": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-D7D611CF",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-D7D611CF"
+      ]
+    },
+    "ef34fdb20e3ca142b230042b9de3b71e9c9e6335": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-EF34FDB2",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-EF34FDB2"
+      ]
+    },
+    "65010e176e5e0695791995072c3861e40c6a68de": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-65010E17",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-65010E17"
+      ]
+    },
+    "321f11c1a4d23302961c223ac030fd09e3f9e6e8": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-321F11C1",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-321F11C1"
+      ]
+    },
+    "dd84ac1da71391a9a112aec89f549c188a4ebe97": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-DD84AC1D",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-DD84AC1D"
+      ]
+    },
+    "5c48f4b324dd794b1d51d85755d488650ad62825": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-5C48F4B3",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-5C48F4B3"
+      ]
+    },
+    "9c0ee2298661da0a12b4109511a4b4345a3e5d08": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-9C0EE229",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-9C0EE229"
+      ]
+    },
+    "58a54543fa385d603176ff2916104f3e01bbb4f4": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-58A54543",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-58A54543"
+      ]
+    },
+    "4b78bceae41c42b9e1241cb0a7515f4b314222d0": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-4B78BCEA",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-4B78BCEA"
+      ]
+    },
+    "8750ec1956be7c8de327e384c884bb737f943017": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-8750EC19",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-8750EC19"
+      ]
+    },
+    "e1c28b3704859bbcff2e3258ee092fc551151e6b": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-E1C28B37",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-E1C28B37"
+      ]
+    },
+    "a2ed69304aeb20d1ae007d00845c548abdd2ccf3": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-A2ED6930",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-A2ED6930"
+      ]
+    },
+    "4ba33f8713cbf6c6406e0f2639ffcc2ef1e31c87": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-4BA33F87",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-4BA33F87"
+      ]
+    },
+    "dcb228eb8f077a52a223fb998bc0c83e073e7394": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-DCB228EB",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-DCB228EB"
+      ]
+    },
+    "d1ec21ebd35a19530dbb77e9e89e195e5a8a8c4a": {
+      "state": "equivalent",
+      "summary": "The Fork uses its own billing/projection model, with the same customer-facing contract covered by billing, balance, usage and pricing regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-D1EC21EB",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-D1EC21EB"
+      ]
+    },
+    "883fa395dc06e6dbf6c9529ca8caf7e3197bcf1b": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-883FA395",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-883FA395"
+      ]
+    },
+    "d01dd5c26f239e9fdb18e8f048a4e0f207d7b964": {
+      "state": "equivalent",
+      "summary": "The Fork carries the behavior through its native HTTP/WS recovery and request-ledger implementation; gateway and ownership regression suites are the evidence surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-D01DD5C2",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-D01DD5C2"
+      ]
+    },
+    "1c345720d465206606bb680ea6fc5045ed6bb0ec": {
+      "state": "migrated",
+      "summary": "PR #913 provider wallet cost mode is closed with point-in-time ownership, wallet spend snapshots, charge receipts, idempotent sync runs and historical report integration coverage.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-1C345720",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-1C345720",
+        "backend/internal/repository/provider_profit_charge_integration_test.go",
+        "backend/internal/repository/provider_profit_report_integration_test.go",
+        "backend/internal/repository/provider_profit_charge.go"
+      ]
+    },
+    "693d46621fd493849135373c7b2513ef635488c9": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-693D4662",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-693D4662"
+      ]
+    },
+    "701612f6e9f7b697eb36397b9fb49bf7324e56a1": {
+      "state": "equivalent",
+      "summary": "The Fork uses its own billing/projection model, with the same customer-facing contract covered by billing, balance, usage and pricing regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-701612F6",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-701612F6"
+      ]
+    },
+    "657bb38d141901abcbeef2f178d9234109d37167": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-657BB38D",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-657BB38D"
+      ]
+    },
+    "52a745d9405cc41ad64edf41c327fb978017f7ff": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-52A745D9",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-52A745D9"
+      ]
+    },
+    "73b958ad07babaf56a3f998d8c682e0f84525f4a": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-73B958AD",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-73B958AD"
+      ]
+    },
+    "ee7a978ac5a86c3f32777b3fc99ae1f021841ac7": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-EE7A978A",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-EE7A978A"
+      ]
+    },
+    "2552ccd084f48846f1a8a756062acae48366781c": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-2552CCD0",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-2552CCD0"
+      ]
+    },
+    "bcf4cc37dc4433c747c871b1b3b8fed62c1aa13a": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-BCF4CC37",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-BCF4CC37"
+      ]
+    },
+    "812a164957a42d9f1977d8d4b405ed1fc9c681ab": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-812A1649",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-812A1649"
+      ]
+    },
+    "c2a335ce59356b5f4bb323b34b42a5ce4c115195": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-C2A335CE",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-C2A335CE"
+      ]
+    },
+    "b6404034c9234e0ae552c419454a14d8f5cb59b8": {
+      "state": "equivalent",
+      "summary": "Fork-only CI/fixture/release maintenance or a source-only change; the production contract is unchanged and repository-wide CI/release gates cover the relevant behavior.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-B6404034",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-B6404034"
+      ]
+    },
+    "1dcd7628743701918f331b26c85aaceb16201b10": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-1DCD7628",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-1DCD7628"
+      ]
+    },
+    "da85b1c2e2343f8079f646b5e13c9b75a3b21639": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-DA85B1C2",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-DA85B1C2"
+      ]
+    },
+    "e687827fcb5c2bbb347dfb1d15f116c0ab0580c9": {
+      "state": "equivalent",
+      "summary": "The Fork uses its account-operations/auth model; matching admin API, repository and frontend contract tests cover the behavior without copying upstream-only paths.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-E687827F",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-E687827F"
+      ]
+    },
+    "f5f9648277e9e8b600b90f86e14ec739fd203c50": {
+      "state": "equivalent",
+      "summary": "The Fork uses its own billing/projection model, with the same customer-facing contract covered by billing, balance, usage and pricing regression suites.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-F5F96482",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-F5F96482"
+      ]
+    },
+    "338f73dfa31032972d8860adab9c25016115c18d": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-338F73DF",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-338F73DF"
+      ]
+    },
+    "5bef330d5edf039fe390a2b17bb9dc2e5731ba92": {
+      "state": "equivalent",
+      "summary": "Audited against the locked upstream diff; no additional supported Fork runtime contract was missing. Existing full backend/frontend and integrity gates cover the affected surface.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-5BEF330D",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-5BEF330D"
+      ]
+    },
+    "a71bcd6238777630bb74f18106097689ce7a5836": {
+      "state": "migrated",
+      "summary": "余额告警静默期",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-A71BCD62",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-A71BCD62",
+        "backend/internal/service/account_ops_balance_notification_test.go",
+        "backend/internal/service/account_ops_balance_notification.go"
+      ]
+    },
+    "270ae1710353371552dd9f11be0dc3374de4bc9d": {
+      "state": "migrated",
+      "summary": "PR #934 legacy OpenAI compatibility is closed for ordinary HTTP pool retry, HTTP/WS recovery masking, three WS ingress modes, no-owner publication and no-replay controls.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-270AE171",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-270AE171",
+        "backend/internal/service/openai_legacy_compatibility.go",
+        "backend/internal/handler/openai_legacy_compatibility_test.go"
+      ]
+    },
+    "45ebcb708867dd61caae10435d19d2df17cd41f3": {
+      "state": "migrated",
+      "summary": "New API 钱包查询 UA、授权和成本配置",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-45EBCB70",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-45EBCB70",
+        "backend/internal/service/new_api_upstream_user_agent_test.go",
+        "backend/internal/service/new_api_upstream.go"
+      ]
+    },
+    "feb761541918d25a73779c6ea42ee28f61b5591e": {
+      "state": "migrated",
+      "summary": "探测冷却持久化与写入失败时保留计划",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-FEB76154",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-FEB76154",
+        "backend/internal/service/scheduled_test_durable_result_test.go",
+        "backend/internal/service/scheduled_test_runner_service.go"
+      ]
+    },
+    "afcef2d6811cb860b04dcba45ae1c6477671f5bc": {
+      "state": "migrated",
+      "summary": "PR #939 image billing is closed for observed output counts, per-image fallback policy, mapped billing model selection, all image entry paths and settlement response evidence.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-AFCEF2D6",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-AFCEF2D6",
+        "backend/internal/service/image_usage_billing.go",
+        "backend/internal/handler/image_billing_response_test.go"
+      ]
+    },
+    "6ed27208b7dc1f0c3e615f7c7b4e00ad16aec309": {
+      "state": "migrated",
+      "summary": "用量 CSV 分页、429 重试和取消",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-6ED27208",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-6ED27208",
+        "frontend/src/utils/pagedExport.ts",
+        "frontend/src/utils/__tests__/pagedExport.spec.ts"
+      ]
+    },
+    "587ccb28e498c3ac8101306e1a5c565412cd802c": {
+      "state": "migrated",
+      "summary": "交互预览 pointer lock，静态预览隔离",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-587CCB28",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-587CCB28",
+        "frontend/src/components/user/pelican/__tests__/PelicanArtworkPreview.spec.ts",
+        "frontend/src/components/user/pelican/PelicanArtworkPreview.vue"
+      ]
+    },
+    "009eefc27c1dd02f27b39f54f23ed1e51d24b300": {
+      "state": "migrated",
+      "summary": "PR #940 safe compression is closed for Codex/WS eligibility, region-aware upstream transport, plain-body gates and at-most-once physical send regression coverage.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-009EEFC2",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-009EEFC2",
+        "backend/internal/repository/upstream_request_compression.go",
+        "backend/internal/repository/upstream_request_compression_rpm_test.go"
+      ]
+    },
+    "8f4e0d2b225df1f53d83fe3a66e7f62451f91b24": {
+      "state": "migrated",
+      "summary": "钱包币种与换算",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-8F4E0D2B",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-8F4E0D2B",
+        "backend/internal/service/new_api_wallet_test.go",
+        "backend/internal/service/new_api_wallet.go"
+      ]
+    },
+    "5a51997112d0f93c8ec06747748680a9d7e8e4a7": {
+      "state": "migrated",
+      "summary": "账号性能展示缓存及查询减负",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-5A519971",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-5A519971",
+        "backend/internal/repository/account_performance_display_cache_test.go",
+        "backend/internal/repository/account_performance_display_cache.go"
+      ]
+    },
+    "72e4545a0f1232a1ded49dac3b6383700089569c": {
+      "state": "migrated",
+      "summary": "Key 选择框触发宽度",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-72E4545A",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-72E4545A",
+        "frontend/src/components/common/__tests__/Select.spec.ts",
+        "frontend/src/components/common/Select.vue"
+      ]
+    },
+    "4f1bfa96d760711197b692ce94d8f11f0f895c58": {
+      "state": "migrated",
+      "summary": "PR #949 provider wallet cost mode is closed for window snapshots, charge evidence, historical ownership, idempotent reconciliation and report-side cost attribution.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-4F1BFA96",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-4F1BFA96",
+        "backend/internal/repository/provider_profit_charge_integration_test.go",
+        "backend/internal/repository/provider_profit_report_integration_test.go",
+        "backend/internal/repository/provider_profit_charge.go"
+      ]
+    },
+    "d846d9e592c3a472074b92f2f041f90798bc0025": {
+      "state": "migrated",
+      "summary": "MiniMax H3 模型别名",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-D846D9E5",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-D846D9E5",
+        "backend/internal/service/minimax_h3_test.go",
+        "backend/internal/service/minimax_h3.go"
+      ]
+    },
+    "48dee26a76d9430a6e883a66d069075e921a91e9": {
+      "state": "migrated",
+      "summary": "PR #950 image follow-up is closed for synchronous and asynchronous settlement, SSE/JSON receipts, mapped model pricing and zero-output customer explanation.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-48DEE26A",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-48DEE26A",
+        "backend/internal/service/image_count_billing_switch_test.go",
+        "backend/internal/handler/image_billing_response_test.go",
+        "backend/internal/service/image_usage_billing.go"
+      ]
+    },
+    "b107d07da2af136995f154b57ff67f5597018844": {
+      "state": "migrated",
+      "summary": "PR #951 recovery diagnostics are closed for HTTP/WS control fingerprints, reconstruction refusal, sanitized Ops projection and security-field non-disclosure.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-B107D07D",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-B107D07D",
+        "backend/internal/service/openai_409_controls_integrity_test.go",
+        "backend/internal/service/ops_upstream_context.go"
+      ]
+    },
+    "7563b886943a510e8d2e0bbd0af5618df2cecff7": {
+      "state": "migrated",
+      "summary": "PR #955 is closed after PR #949: manual/imported ownership history, half-open event boundaries, frozen charge identity and report historical joins are covered by PostgreSQL integration fixtures.",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-7563B886",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-7563B886",
+        "backend/internal/repository/provider_profit_report_integration_test.go",
+        "backend/internal/repository/provider_profit_links.go"
+      ]
+    },
+    "3b79c7d9a9a2f1a7b46c1c993e4b86812535cfb7": {
+      "state": "migrated",
+      "summary": "视频创建、状态、下载和完成结算",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-3B79C7D9",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-3B79C7D9",
+        "backend/internal/service/openai_videos_test.go",
+        "backend/internal/service/openai_videos.go"
+      ]
+    },
+    "00e00796080c632188cf9df7912050b144a1a44f": {
+      "state": "equivalent",
+      "summary": "采用固定的上游源码版本。Fork 构建号独立发布。",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-00E00796",
+        "docs/upstream-migrations/v2.23.1/DIFFERENCE_AUDIT.md#SYNC-00E00796",
+        "docs/upstream-migrations/source-lock.json"
+      ]
+    },
+    "fe554b9653714f9e225527e053306920ab4f74dc": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "0591a20643bf0754b8130965cad1018a5a08c6a9": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "78e2d6e4f0750c69c889abe2e39af663626cb7be": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "575322e64c4c7a295c1e2fbb6bf38be78bda24cd": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "8678e88f4dfb6bfb718993db8a2a15b4a6af8282": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "337c218d4fb6c75c9ee803486733ddfbf4ffcbae": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "95c238232a859a15535e3f6cfc98c5b8963cfd48": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "77a32f2b2345ca87eed1195310ebe81d82f280a2": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "e982e67a0f910f05c0e44e61c866593e42fc7b07": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "946e19d7a58a13386695dceb32acce1ed61e5e73": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "53e1561c5893eaf96c1ef588cab53ba58e842b6f": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "84c8d869fcd45588df74a5a60ba3a94b89601ccd": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "f3ee68d65e3d2e6c327c7aa808afdb2e0502a722": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "dd484e658527fbdda17d2626cb6fe9726b6eead0": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "b2c9c440b861cf8149d420905a611d9a55005849": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "ccd36917cddce0a5b3945e167c684f7e8f42d338": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "253dc0544dda51a33c1f1a8ca785140d82949f46": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a25b88dd8846d39b71f39ebf5877e5c1c4194aca": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "ee260eb01c83d30bfe1e95dc62b2fb4f23e1c4af": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "8e7a233de514f1d1ec49509d666d834540998206": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "04478a2e1a658c03c8632fc79e28255ef354c094": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "6177f4a3c9bad1bf82dafee03f4f684748b66107": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "de9bb25c4368dcd3c86b8c587cb15e0c4d0617b0": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "8e82519372110cca8740e47134ac6c1fd568d613": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "6068f84deba4b956f4de242bb1baf75afb8ca554": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "b176b2690016b1ac5c24aa445782a318685f3b54": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "330d1fb85c16e02e628a54ed81d4739f70f5b855": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "9c55c27875bb5ba98611368c2179790248cc71ea": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "bae9438103d998a7a265149cd7f3d9e9f45f0065": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "01e85c08d3b7d7cca562daedb6071ca1e9be59ac": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "0fce6c21162a58375322e3b6a0db836542e8c560": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "06f2ecdba3294ba4b0241030cf456e01f94852e4": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d00979cf999fb03e4db63680e3f7125e7e67bcf8": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "f7aa96045609ba240ef4266cb2df322fde2de242": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "0755d5ef037f64d203828d0edcc513764b69e1d2": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "8dedf05db37c870265e04327defb9e96e7787603": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d4da8128d0eb8b7dc457220db6541a3488857c1c": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "056e2ed80f6c491bb84758adbaa7b2510d8cc258": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "426dc42d673ce2376073739cb03866ae6d586009": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "496ee2b193e5d1df060e94605bb473435c042a0e": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c76d8d3de146408e35b79814955088b355c66135": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "f88815c26b50c018c06f2de2202b37e78ba4d1ff": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "27cd49712f8715911df01f737c35f994b95912ad": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a972dba3379bf5dd5d7c22652515facca64f9b05": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "991cd30e2910d5eeb6ab55f6b7fc93e9a494e1a6": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a91a189f7fc77a9971b1f42890252ecd72ad9b2c": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "7d84e32316181968c2634b49c4187667b7b5b65c": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "36909316aee2d0b71ac505a986aad62a0707801a": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a03d4a6e10145ffe4ba5c1af113aea8dc95315d6": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "05946a9cd81dd04e5d73052a41165fc259e163b7": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "5f5cd28531ce72584e7e4171c1d90e0a41c858dd": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "7f8eec5a36897c92045e97132abf94030d15a6d6": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "919d111c7f7594de292a32cde53e0785a9fd3bb5": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "e3a9cc8ded545b2726824a42c12f1b4883db543e": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "2a65a73f98f000d68b582a1194deaaa571d6e071": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "4474bb1209b92165cefadd73b840b44e11e4e13f": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "20ecc3c21367ce0cae4b05d9a8441bf10e0885e2": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "70800992319acfcf755a50e60c623441d33a19fc": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "5577b785b43551139c7ef75b558198e24a4f9278": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "220943d85a117d7c80ea029511995f2c02406ca1": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c795ca38ba48e8bc1ca5d600f3cf5302884fba5f": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "7d8b068da91d7aed6cd589619ab4afc518a79ac4": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d15038bf45075e6a094d86170572cf113cae4448": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "4e52daede8ba78dbbb7038be2e5ea5c30bfc6cf9": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "cf4e7b5085fa81396ee087282b3913efd88b9595": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "519d8ac40a904fd066895abeb12ec2b4a7a2ac57": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "691a36fc39aea4419bc2b114ef76303647dfccd1": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c70b19a302a0640f1cc2e02248d95056e382e6ce": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "06262f699c98b58a53dd872323adbc49f9350b59": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "24cc03b9bb92ff0e03bc9a575c650ce11089fb05": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "89ef7406ce720b59a03cfef481dffadbbd68bf74": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "29aa570ed820808fcaaae42ab75fa1b3e9a6ba67": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a2d7226e11a45515cbb809d2f527721edd555aaa": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d7feb61edabc2858800c78dc0ef963ddb989e9f8": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d4df77d4553e363ccbac78673f629e49cbeebbc7": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "baec6982d750de0e956d0af30039b599606a80a8": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "6caf0da2a19fbdc43ca59b13d54be59d005b0ca5": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c3f5cbde082f8785aaa9eae59ce9e6bc2542706c": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "aa1985a4f99f25f27dd69b8831f8b1d1953baa7f": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "835c45031ed0b5f7036e1eac425a6bdd4ed6b25d": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "52aa5115e45c39c682a400a0dcc77d96035ec995": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "b0e3760b1aa6bca0d4cbec191113b4a97dcdc2b4": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "0fa2cb6ac91effee2a45b933bb44b460f05a8c49": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "199dd2e2c8c2fbd9a46feb7054cbba4773210d43": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d0e89c4f8bbaaf545716fa998a200e36aa56d74f": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "6d2c174a0b16d61e895a724d763c47e4f82b36cc": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "79fad5af7383c7ad4d5d0ba0413f9370f19736e1": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "785a860f914165125ab48509c23cbd78a60c3848": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "f8266e03997fcd7a29997f78dbfd766c20b6c163": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "7a214cf2f9d468150b5de079a4ddde35df91e8a8": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "4f2275c89960773ac53478b0662bcccbc594f850": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "1223977670d1514a4c5fef93ace16eca6d0d26d3": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "4e0529957329fe3c07cc2a57cad7af8fabde9b1d": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a1d5143c2c851e8f1dcd85894e820fa0113d2586": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c64cf7091f2b521e095c1d9f8654485865ba69b5": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c052e2b254f1bca7a9d20c9613aeb7c60de55a5f": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "3c954fd570491e97fdc45938bc8540a694090164": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c95ce812c7b13f6fc9b3873a82fd9859ffb0e513": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "ea9c9e55632fc2d7fedb742efe8277cdb77edb4f": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "73b3dc4b9ce915be6dcf18a78e7ea31e6f62339d": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d8f00260f44bf6a6d0385eaa92c74841ab5476d5": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "8e42e9d924a3279770e5b639d2d422ecf77c59ce": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "70abfd1c51e7d3b13ada8aa852bc695c09f9104a": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "becb95d407b20e5790242eb0f744ae4624aa4e52": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "204fe3a93a2b10f78e0a0bb80fd253d12e9a9942": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "be1d8306a57bcefe767918da477f85b1b502ffa1": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "f2bd632470e381476a8d945c571a3dc0fde16b25": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "91aa5964529117ef8b60508b8d2349c5427d0ff1": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "e36191710cd40b2c9b2c0d7828f828e23bbbd511": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "de34fb8c799966188a1afdc02da1458014bba81d": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "82988694ae4cece6493562cd06bc323c8b290b14": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "012c6fd96d20c67fb78b38f072c551660fb5ba74": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "76a2e0f308219781833f560e5b642368cd106ad8": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "5888c7862e3916a594fb32b430b2a84aa882a541": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a5682336513fd5d2ea7a93c4ad18d5c9e85fb2f0": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d77c6b5f9ed52cbf5da9521bdaddbe98f2e5490a": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "eae50e91e2038d675c7e9c338f4a65f2da04a7c5": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "bbd6bc5e79dbd808f4e3e204df0f41505125cc12": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c6bcdb314c5788d9c65996c9fbe0e9bf2619ac5d": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d7c3b23c2c95be0db1f8acf6b3f81ca63e3a0fc5": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "87fffb49cc765d6422b153f4de51f113a5147252": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a3bde018915cd05de635e05f339f6a24935e8ccf": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "700b6fee29a59c54d2779f9da86fee3088d8acdc": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "7282d9c4a787e2932208569f289c537404122e61": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "5832d5242ab658207af6be13af3ce1ca1e21354e": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "7b14ecbde95cb294b4b2bdbd18d1dc43cf02dcc4": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "3e1828df4bc3a03354e83fb389e36c7ab89dd707": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "9c78a666046d0dee5761cf2ffd046fc853de9d0c": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "1ad3fe8dd964785d8c4f106163746d8e5acc057b": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "b4f50b6e79286318a18fdb753e5ea6d4b6719560": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "cbf08d1bb3626612ac485f2cb2690af93725c285": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "eb464c37c2f3cb65010b76ce9b0362e3f68887ae": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "69af0204c21b136cab3bd897242ab38b813fd04e": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "b62d7c2e0ecb194b8c708bf34da2024237f2560d": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "c1686a3439843c212cc7dfdfed043a09cb9a0411": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "7cb006744619acba8f6920ca337e7319008a869a": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "8369ce9fceea9015f70b96d546dc0d5ff7c32a81": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "6dc962e5f6d0f11521e981c435acd0613c3b1d82": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "2c8e02c5ebf0125787dee1a4866cf35a13d1c3b6": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "facf57fd5c23524b94e7b93706ded778f15a41f9": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "e86c638f0d7241a34306183d4932d51e1acde3a5": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a1448c3633a424850172133537a1eb2095d352b8": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "9ffbd4b7e53406a375757f199150fe6478ed5474": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "abf6d43cf4f386aa734797cbeadf960735ab79d4": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "1906dcf74111ab1fd5e066be70e95a7121244917": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "208c1b15b6daef3395fb1b3131af285e45ddfda1": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "33ccaf48cba0105de45db42999ed644d2959bd01": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "f24a74f4fb9b2785884a65b8a6163bcbc2bc0114": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "7612052bbf875a32bd0b7082c2405cbd62677e2c": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "96ce92a0dbefdc8fac2b01fc4f7296b5f4144fa4": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a534002405519b5320b2aa493d97ecd255fc76c9": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a3fdcb78059e4e56b0789fda10a8db9b0c591a94": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "bad0e63230f011b2447a9d8c8a5aa570a2d4237e": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "a1ab4781fc05dc67de6d99c090b33d251cc29136": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "23fcc61452f7011e75425c89abb0062a816fef52": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "627c7928572d3e094ecf61dec49588adfe5aaa68": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "4b086cc8128c60993d3ffa4ec5b30f64cc47d414": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d6d99d04ded59b89df6505169090dc4d870b879d": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "bb0f93d0f47b22665b4a0e018eb5c1393219ea69": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "8ce60f178c81d9f64dfdb73439f9acc2efc5c3ee": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "9e7c25dcc4b96b5ca038a7f6c0062cdb1ff23a09": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "d8795db1f10fd7b8475fc55b8caf6c53b7ea8280": {
+      "state": "unreviewed",
+      "summary": "Awaiting functional parity review against the clean Fork baseline; implementation and regression evidence are not yet recorded."
+    },
+    "e51db71ff7dceea1b343ad39bf48e84c0fb1ce95": {
+      "state": "equivalent",
+      "summary": "发布提交仅修改上游 VERSION。Fork 构建版本沿用自身发布序列，管理员更新服务与来源锁记录 v2.27.0 和锁定 SHA。版本策略的隔离测试通过。",
+      "evidence": [
+        "docs/upstream-migrations/v2.27.0/DIFFERENCE_AUDIT.md#SYNC-E51DB71F",
+        "docs/upstream-migrations/source-lock.json",
+        "backend/internal/service/update_service.go",
+        "backend/internal/service/update_service_test.go"
+      ]
+    }
+  },
+  "delivery": {}
+}

@@ -211,6 +211,7 @@ export default {
     useKey: 'Use Key',
     quickConfigure: 'Quick Configure',
     quickConfigureModal: {
+      noCatalog: 'No custom catalog',
       title: 'Configure Codex Automatically',
       warning: 'This script contains the current API key. Run it only on your own computer and never share or commit it.',
       description: 'Download and run the script to generate the Codex configuration and replace the existing file. Windows / macOS show the result in a system dialog; if unavailable, check the terminal output.',
@@ -819,6 +820,8 @@ export default {
     loadFailed: 'Failed to load model plaza',
     noSearchResult: 'No matching models',
     anonymousHint: 'Sign in to see your exclusive groups and personal rates',
+    currencyBasis: 'Exchange rate: 1 USD = {rate} CNY; customer prices are shown in {currency}',
+    nativeCurrencyBasis: 'Customer prices are shown in site credits',
     filters: {
       platformLabel: 'Platform',
       groupLabel: 'Group',

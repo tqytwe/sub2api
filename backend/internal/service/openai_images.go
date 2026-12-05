@@ -116,37 +116,40 @@ func readOpenAIImagesMultipartField(part io.Reader, fieldName string) ([]byte, e
 }
 
 type OpenAIImagesRequest struct {
-	Endpoint           string
-	ContentType        string
-	Multipart          bool
-	Model              string
-	ExplicitModel      bool
-	Prompt             string
-	Stream             bool
-	N                  int
-	Size               string
-	ExplicitSize       bool
-	SizeTier           string
-	ResponseFormat     string
-	Quality            string
-	Background         string
-	OutputFormat       string
-	Moderation         string
-	InputFidelity      string
-	Style              string
-	Watermark          *bool
-	PromptExtend       *bool
-	OutputCompression  *int
-	PartialImages      *int
-	HasMask            bool
-	HasNativeOptions   bool
-	RequiredCapability OpenAIImagesCapability
-	InputImageURLs     []string
-	MaskImageURL       string
-	Uploads            []OpenAIImagesUpload
-	MaskUpload         *OpenAIImagesUpload
-	Body               []byte
-	bodyHash           string
+	Endpoint              string
+	ContentType           string
+	Multipart             bool
+	Model                 string
+	ExplicitModel         bool
+	Prompt                string
+	Stream                bool
+	N                     int
+	Size                  string
+	ExplicitSize          bool
+	SizeTier              string
+	ResponseFormat        string
+	Quality               string
+	Background            string
+	OutputFormat          string
+	Moderation            string
+	InputFidelity         string
+	Style                 string
+	Watermark             *bool
+	PromptExtend          *bool
+	OutputCompression     *int
+	PartialImages         *int
+	HasMask               bool
+	HasNativeOptions      bool
+	RequiredCapability    OpenAIImagesCapability
+	InputImageURLs        []string
+	MaskImageURL          string
+	Uploads               []OpenAIImagesUpload
+	MaskUpload            *OpenAIImagesUpload
+	Body                  []byte
+	clientModel           string
+	authorizationAccounts []Account
+	authorizationLoaded   bool
+	bodyHash              string
 }
 
 func (r *OpenAIImagesRequest) ModerationBody() []byte {
@@ -295,6 +298,11 @@ func (s *OpenAIGatewayService) ParseOpenAIImagesRequest(c *gin.Context, body []b
 		if model, ok := ResolvedUpstreamModelFromContext(c.Request.Context()); ok {
 			req.Model = model
 		}
+	}
+	if publicModel, ok := RequestedPublicModelFromContext(c.Request.Context()); ok && publicModel != "" {
+		req.clientModel = publicModel
+	} else {
+		req.clientModel = req.Model
 	}
 	if err := validateOpenAIImagesModel(req.Model); err != nil {
 		return nil, err
@@ -629,10 +637,17 @@ func isGeminiCompatibleImageModel(model string) bool {
 		(strings.HasSuffix(model, "-image") || strings.Contains(model, "-image-"))
 }
 
+func validateCompatibleImagesModel(model string) error {
+	if isGeminiCompatibleImageModel(model) {
+		return nil
+	}
+	return validateOpenAIImagesModel(model)
+}
+
 // RequiredCapabilityForModel also applies the API-key-only fence when channel
 // mapping introduces a compatible provider model after request parsing.
 func (req *OpenAIImagesRequest) RequiredCapabilityForModel(model string) OpenAIImagesCapability {
-	if isGeminiOpenAICompatibleImageModel(model) {
+	if isGeminiCompatibleImageModel(model) || (strings.TrimSpace(model) != "" && validateCompatibleImagesModel(model) != nil) {
 		return OpenAIImagesCapabilityAPIKey
 	}
 	return req.RequiredCapability

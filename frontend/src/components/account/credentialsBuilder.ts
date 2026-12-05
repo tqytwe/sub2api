@@ -114,6 +114,95 @@ function utf8ByteLength(value: string): number {
   return HEADER_TEXT_ENCODER.encode(value).length
 }
 
+// ---------- 请求头覆写变量（与后端 account_header_override_vars.go 保持一致） ----------
+
+export const HEADER_OVERRIDE_VARIABLES = ['user_id', 'api_key_id', 'group_id', 'request_id'] as const
+export type HeaderOverrideVariable = (typeof HEADER_OVERRIDE_VARIABLES)[number]
+
+const HEADER_OVERRIDE_VARIABLE_OPEN = '{{'
+const HEADER_OVERRIDE_VARIABLE_CLOSE = '}}'
+const HEADER_OVERRIDE_VARIABLE_SET: ReadonlySet<string> = new Set(HEADER_OVERRIDE_VARIABLES)
+
+export function headerOverrideVariableToken(name: HeaderOverrideVariable): string {
+  return `${HEADER_OVERRIDE_VARIABLE_OPEN}${name}${HEADER_OVERRIDE_VARIABLE_CLOSE}`
+}
+
+export const HEADER_OVERRIDE_VARIABLE_SUGGESTED_NAMES: Record<HeaderOverrideVariable, string> = {
+  user_id: 'x-gateway-user-id',
+  api_key_id: 'x-gateway-api-key-id',
+  group_id: 'x-gateway-group-id',
+  request_id: 'x-gateway-request-id'
+}
+
+export function headerOverrideHasVariable(value: string): boolean {
+  return value.includes(HEADER_OVERRIDE_VARIABLE_OPEN)
+}
+
+export type HeaderOverrideTemplatePart =
+  | { kind: 'literal'; text: string }
+  | { kind: 'variable'; name: HeaderOverrideVariable }
+
+export function parseHeaderOverrideTemplate(value: string): HeaderOverrideTemplatePart[] | null {
+  const parts: HeaderOverrideTemplatePart[] = []
+  let rest = value
+  for (;;) {
+    const open = rest.indexOf(HEADER_OVERRIDE_VARIABLE_OPEN)
+    if (open < 0) {
+      if (rest) parts.push({ kind: 'literal', text: rest })
+      return parts
+    }
+    if (open > 0) parts.push({ kind: 'literal', text: rest.slice(0, open) })
+    rest = rest.slice(open + HEADER_OVERRIDE_VARIABLE_OPEN.length)
+    const close = rest.indexOf(HEADER_OVERRIDE_VARIABLE_CLOSE)
+    if (close < 0) return null
+    const name = rest.slice(0, close).trim()
+    if (!HEADER_OVERRIDE_VARIABLE_SET.has(name)) return null
+    parts.push({ kind: 'variable', name: name as HeaderOverrideVariable })
+    rest = rest.slice(close + HEADER_OVERRIDE_VARIABLE_CLOSE.length)
+  }
+}
+
+export type HeaderOverrideRowError =
+  | 'invalidName'
+  | 'blockedName'
+  | 'duplicateName'
+  | 'invalidValue'
+  | 'invalidVariable'
+  | 'variableNotAllowed'
+
+export interface HeaderOverrideValidationOptions {
+  allowVariables?: boolean
+}
+
+export function getHeaderOverrideRowErrors(
+  rows: HeaderOverrideRow[],
+  options: HeaderOverrideValidationOptions = {}
+): Array<HeaderOverrideRowError | null> {
+  const allowVariables = options.allowVariables ?? true
+  const seen = new Set<string>()
+  return rows.map((row) => {
+    const name = row.name.trim()
+    const value = row.value.trim()
+    if (!name) return value ? 'invalidName' : null
+    if (!isValidHeaderOverrideName(name) || name.length > HEADER_OVERRIDE_MAX_NAME_LENGTH) {
+      return 'invalidName'
+    }
+    const lower = name.toLowerCase()
+    if (HEADER_OVERRIDE_BLOCKED_NAMES.has(lower)) return 'blockedName'
+    if (seen.has(lower)) return 'duplicateName'
+    seen.add(lower)
+    if (
+      HEADER_VALUE_INVALID_PATTERN.test(value) ||
+      utf8ByteLength(value) > HEADER_OVERRIDE_MAX_VALUE_LENGTH
+    ) return 'invalidValue'
+    if (headerOverrideHasVariable(value)) {
+      if (!allowVariables) return 'variableNotAllowed'
+      if (parseHeaderOverrideTemplate(value) === null) return 'invalidVariable'
+    }
+    return null
+  })
+}
+
 /**
  * 校验请求头覆写行，返回首个错误的 i18n key（无错误返回 null）。
  * 名称为空但值非空 → invalidName；名称非法 → invalidName；
@@ -121,31 +210,13 @@ function utf8ByteLength(value: string): number {
  * 值含控制字符或超长 → invalidValue；条目过多 → tooManyEntries。
  */
 export function validateHeaderOverrideRows(
-  rows: HeaderOverrideRow[]
-): 'invalidName' | 'blockedName' | 'duplicateName' | 'invalidValue' | 'tooManyEntries' | null {
-  const seen = new Set<string>()
-  for (const row of rows) {
-    const name = row.name.trim()
-    const value = row.value.trim()
-    if (!name) {
-      if (value) return 'invalidName'
-      continue
-    }
-    if (!isValidHeaderOverrideName(name) || name.length > HEADER_OVERRIDE_MAX_NAME_LENGTH) {
-      return 'invalidName'
-    }
-    const lower = name.toLowerCase()
-    if (HEADER_OVERRIDE_BLOCKED_NAMES.has(lower)) return 'blockedName'
-    if (seen.has(lower)) return 'duplicateName'
-    if (
-      HEADER_VALUE_INVALID_PATTERN.test(value) ||
-      utf8ByteLength(value) > HEADER_OVERRIDE_MAX_VALUE_LENGTH
-    ) {
-      return 'invalidValue'
-    }
-    seen.add(lower)
-  }
-  if (seen.size > HEADER_OVERRIDE_MAX_ENTRIES) return 'tooManyEntries'
+  rows: HeaderOverrideRow[],
+  options: HeaderOverrideValidationOptions = {}
+): HeaderOverrideRowError | 'tooManyEntries' | null {
+  const firstError = getHeaderOverrideRowErrors(rows, options).find((error) => error !== null)
+  if (firstError) return firstError
+  const named = rows.filter((row) => row.name.trim()).length
+  if (named > HEADER_OVERRIDE_MAX_ENTRIES) return 'tooManyEntries'
   return null
 }
 

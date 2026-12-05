@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -1853,6 +1854,113 @@ func TestExtractProjectIDFromOnboardResponse(t *testing.T) {
 			got := extractProjectIDFromOnboardResponse(tc.resp)
 			if got != tc.want {
 				t.Fatalf("extractProjectIDFromOnboardResponse() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClient_FetchAvailableModelsFromURL_UsesSelectedEndpoint(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1internal:fetchAvailableModels" || r.Method != http.MethodPost {
+			t.Errorf("unexpected model list request: %s %s", r.Method, r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer selected-token" {
+			t.Errorf("unexpected authorization header")
+		}
+		var body FetchAvailableModelsRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Project != "selected-project" {
+			t.Errorf("unexpected project request: %+v, %v", body, err)
+		}
+		_, _ = w.Write([]byte(`{"models":{"gemini-3.8-flash-high":{"displayName":"Gemini 3.8 Flash High","supportsImages":true,"supportsThinking":true,"thinkingBudget":24576,"maxTokens":1048576,"maxOutputTokens":65536}}}`))
+	}))
+	defer server.Close()
+
+	client := mustNewClient(t, "")
+	response, raw, err := client.FetchAvailableModelsFromURL(context.Background(), server.URL, "selected-token", "selected-project", defaultFetchAvailableModelsBodyLimit)
+	if err != nil {
+		t.Fatalf("selected endpoint should return its catalog: %v", err)
+	}
+	model, ok := response.Models["gemini-3.8-flash-high"]
+	if !ok || model.SupportsThinking == nil || !*model.SupportsThinking || model.MaxTokens == nil || *model.MaxTokens != 1048576 {
+		t.Fatalf("selected endpoint metadata must remain available: %+v", model)
+	}
+	if raw["models"] == nil {
+		t.Fatal("selected endpoint raw catalog must remain available")
+	}
+}
+
+func TestClient_FetchAvailableModelsFromURL_DoesNotFollowAnotherEndpoint(t *testing.T) {
+	otherEndpointCalls := 0
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherEndpointCalls++
+		_, _ = w.Write([]byte(`{"models":{"other-endpoint-model":{}}}`))
+	}))
+	defer other.Close()
+	selected := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/v1internal:fetchAvailableModels", http.StatusTemporaryRedirect)
+	}))
+	defer selected.Close()
+	withMockBaseURLs(t, []string{selected.URL, other.URL})
+
+	response, _, err := mustNewClient(t, "").FetchAvailableModelsFromURL(context.Background(), selected.URL, "token", "project", defaultFetchAvailableModelsBodyLimit)
+	if err == nil || response != nil {
+		t.Fatalf("selected endpoint redirect must not produce another endpoint's catalog: %v, %v", response, err)
+	}
+	if otherEndpointCalls != 0 {
+		t.Fatalf("model discovery must stay on selected endpoint; other endpoint received %d requests", otherEndpointCalls)
+	}
+}
+
+func TestClient_FetchAvailableModelsFromURL_DoesNotFallbackOnFailure(t *testing.T) {
+	for _, status := range []int{http.StatusNotFound, http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusForbidden} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			otherEndpointCalls := 0
+			other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				otherEndpointCalls++
+				_, _ = w.Write([]byte(`{"models":{"other-endpoint-model":{}}}`))
+			}))
+			defer other.Close()
+			selected := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"error":"selected endpoint unavailable"}`))
+			}))
+			defer selected.Close()
+			withMockBaseURLs(t, []string{selected.URL, other.URL})
+
+			response, raw, err := mustNewClient(t, "").FetchAvailableModelsFromURL(context.Background(), selected.URL, "token", "project", defaultFetchAvailableModelsBodyLimit)
+			if err == nil || response != nil || raw != nil {
+				t.Fatalf("selected endpoint HTTP %d must fail without another catalog: %v, %v", status, response, err)
+			}
+			if otherEndpointCalls != 0 {
+				t.Fatalf("another endpoint must not receive fallback requests: %d", otherEndpointCalls)
+			}
+			if status == http.StatusForbidden {
+				if _, ok := err.(*ForbiddenError); !ok {
+					t.Fatalf("403 must preserve typed forbidden error: %T", err)
+				}
+			}
+		})
+	}
+}
+
+func TestClient_FetchAvailableModelsFromURL_ValidatesResponseAndLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		body  string
+		limit int64
+	}{
+		{name: "invalid JSON", body: `not JSON`, limit: defaultFetchAvailableModelsBodyLimit},
+		{name: "oversized response", body: `{"models":{"model":{}}}`, limit: 8},
+		{name: "nonpositive limit", body: `{"models":{"model":{}}}`, limit: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			_, _, err := mustNewClient(t, "").FetchAvailableModelsFromURL(context.Background(), server.URL, "token", "project", tc.limit)
+			if err == nil {
+				t.Fatal("invalid model catalog response or limit must fail")
 			}
 		})
 	}

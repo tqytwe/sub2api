@@ -33,6 +33,8 @@ const (
 	IngressRejectCodexClientRequired    IngressRejectReason = "codex_client_required"
 	IngressRejectSubagentsBlocked       IngressRejectReason = "subagents_blocked"
 	IngressRejectLongContextDisabled    IngressRejectReason = "long_context_disabled"
+
+	IngressRejectConflictingRequestFields IngressRejectReason = "conflicting_request_fields"
 )
 
 const ingressRejectReasonContextKey = "ingress_reject_reason"

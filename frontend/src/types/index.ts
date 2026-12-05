@@ -343,6 +343,8 @@ export interface PublicSettings {
   image_studio_enabled: boolean
   nextchat_enabled: boolean
   plugin_management_enabled: boolean
+  /** Read-only MCP availability, enabled when MCP_PUBLIC_URL is configured. */
+  mcp_enabled?: boolean
   /** Opt-in support tickets (sidebar「网站工单」for users and admins). */
   support_ticket_enabled?: boolean
   service_quota_enabled: boolean
@@ -747,6 +749,7 @@ export interface CodexModelsManifestConfig {
   enabled: boolean
   account_ids: number[]
   fallback_to_scheduler: boolean
+  keep_hidden_auto_modes?: boolean
 }
 
 export type CompositeRouteMatchType = 'exact' | 'prefix'
@@ -1029,8 +1032,8 @@ export interface UpdateGroupRequest {
 
 // ==================== Account & Proxy Types ====================
 
-export type AccountPlatform = 'anthropic' | 'openai' | 'gemini' | 'antigravity' | 'grok' | 'kimi' | 'zhipu' | 'deepseek' | 'minimax' | 'opencode_go' | 'command_code' | 'typesafe' | 'qwen' | 'cline' | 'mistral'
-export type AccountType = 'oauth' | 'setup-token' | 'apikey' | 'upstream' | 'bedrock' | 'service_account'
+export type AccountPlatform = 'gateway' | 'anthropic' | 'openai' | 'gemini' | 'antigravity' | 'grok' | 'kimi' | 'zhipu' | 'deepseek' | 'minimax' | 'opencode_go' | 'command_code' | 'typesafe' | 'qwen' | 'cline' | 'mistral'
+export type AccountType = 'gateway' | 'oauth' | 'setup-token' | 'apikey' | 'upstream' | 'bedrock' | 'service_account'
 export type OAuthAddMethod = 'oauth' | 'setup-token'
 export type ProxyProtocol = 'http' | 'https' | 'socks5' | 'socks5h'
 
@@ -1055,6 +1058,7 @@ export interface Proxy {
   latency_ms?: number
   latency_status?: 'success' | 'failed'
   latency_message?: string
+  latency_checked_at?: string
   ip_address?: string
   country?: string
   country_code?: string
@@ -1098,6 +1102,8 @@ export interface ProxyQualityCheckResult {
   exit_ip?: string
   country?: string
   country_code?: string
+  region?: string
+  city?: string
   base_latency_ms?: number
   passed_count: number
   warn_count: number
@@ -1559,11 +1565,18 @@ export interface WindowStats {
   requests: number
   tokens: number
   cost: number // Account cost (account multiplier)
+  updated_at?: string
   // Retained usage history, using the account multiplier; not user charges.
   lifetime_tokens?: number
   lifetime_cost?: number
   standard_cost?: number
   user_cost?: number
+}
+
+export interface UpstreamGroupSyncGuard {
+  source: string
+  name: string
+  notes: string | null
 }
 
 export interface UsageProgress {
@@ -1739,6 +1752,7 @@ export interface CreateAccountRequest {
 }
 
 export interface UpdateAccountRequest {
+  upstream_group_guard?: UpstreamGroupSyncGuard
   name?: string
   notes?: string | null
   type?: AccountType

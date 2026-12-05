@@ -185,6 +185,7 @@ const (
 	AccountTypeSetupToken     = domain.AccountTypeSetupToken     // Setup Token类型账号（inference only scope）
 	AccountTypeAPIKey         = domain.AccountTypeAPIKey         // API Key类型账号
 	AccountTypeUpstream       = domain.AccountTypeUpstream       // 上游透传类型账号（通过 Base URL + API Key 连接上游）
+	AccountTypeGateway        = domain.AccountTypeGateway        // 跨平台 Sub2API / New API 网关账号
 	AccountTypeBedrock        = domain.AccountTypeBedrock        // AWS Bedrock 类型账号（通过 SigV4 签名或 API Key 连接 Bedrock，由 credentials.auth_mode 区分）
 	AccountTypeServiceAccount = domain.AccountTypeServiceAccount // Google Service Account 类型账号（用于 Vertex AI）
 )
@@ -264,19 +265,22 @@ const (
 	SettingKeyCyberSessionBlockEnabled            = "cyber_session_block_enabled"      // cyber 命中后会话级自动屏蔽总开关(默认关)
 	SettingKeyCyberPolicyUserAllowlist            = "cyber_policy_user_allowlist"      // Platform user IDs with log-only cyber handling
 	SettingKeyCyberSessionBlockTTLSeconds         = "cyber_session_block_ttl_seconds"  // 会话屏蔽 TTL 秒数(默认 3600)
-	SettingKeyLoginAgreementEnabled               = "login_agreement_enabled"          // 登录前是否要求同意条款
-	SettingKeyLoginAgreementMode                  = "login_agreement_mode"             // 条款确认展示模式：modal / checkbox
-	SettingKeyLoginAgreementUpdatedAt             = "login_agreement_updated_at"       // 条款更新日期（展示用）
-	SettingKeyLoginAgreementDocuments             = "login_agreement_documents"        // 条款文档列表（JSON，Markdown 内容）
+	SettingKeyCyberSessionIdentityStrictEnabled   = "cyber_session_identity_strict_enabled"
+	SettingKeyLoginAgreementEnabled               = "login_agreement_enabled"    // 登录前是否要求同意条款
+	SettingKeyLoginAgreementMode                  = "login_agreement_mode"       // 条款确认展示模式：modal / checkbox
+	SettingKeyLoginAgreementUpdatedAt             = "login_agreement_updated_at" // 条款更新日期（展示用）
+	SettingKeyLoginAgreementDocuments             = "login_agreement_documents"  // 条款文档列表（JSON，Markdown 内容）
 
 	// 邮件服务设置
-	SettingKeySMTPHost     = "smtp_host"      // SMTP服务器地址
-	SettingKeySMTPPort     = "smtp_port"      // SMTP端口
-	SettingKeySMTPUsername = "smtp_username"  // SMTP用户名
-	SettingKeySMTPPassword = "smtp_password"  // SMTP密码（加密存储）
-	SettingKeySMTPFrom     = "smtp_from"      // 发件人地址
-	SettingKeySMTPFromName = "smtp_from_name" // 发件人名称
-	SettingKeySMTPUseTLS   = "smtp_use_tls"   // 是否使用TLS
+	SettingKeySMTPHost      = "smtp_host"      // SMTP服务器地址
+	SettingKeySMTPPort      = "smtp_port"      // SMTP端口
+	SettingKeySMTPUsername  = "smtp_username"  // SMTP用户名
+	SettingKeySMTPPassword  = "smtp_password"  // SMTP密码（加密存储）
+	SettingKeySMTPFrom      = "smtp_from"      // 发件人地址
+	SettingKeySMTPFromName  = "smtp_from_name" // 发件人名称
+	SettingKeySMTPUseTLS    = "smtp_use_tls"   // 是否使用TLS
+	SettingKeyEmailProvider = "email_provider" // 邮件发送服务商（smtp/resend）
+	SettingKeyResendAPIKey  = "resend_api_key" // Resend API 密钥（AES-GCM 加密存储）
 
 	// Cloudflare Turnstile 设置
 	SettingKeyTurnstileEnabled   = "turnstile_enabled"    // 是否启用 Turnstile 验证
@@ -613,7 +617,8 @@ const (
 	// subscriptions API, existing subscription billing and admin subscription
 	// management are unaffected. Together with BALANCE_PAYMENT_DISABLED it forms the
 	// admin "site billing mode" selector. Defaults to true (opt-out feature).
-	SettingKeySubscriptionEnabled = "subscription_enabled"
+	SettingKeySubscriptionEnabled     = "subscription_enabled"
+	SettingKeyAPIKeyMultiGroupEnabled = "api_key_multi_group_enabled"
 
 	// SettingKeyModelPlazaEnabled is a DB-backed soft switch for the Model Plaza page
 	// (public group/model pricing showcase). When false: the plaza endpoint returns 404
@@ -627,7 +632,9 @@ const (
 
 	// SettingKeyModelPlazaDescription stores the Markdown blurb rendered at the top of
 	// the Model Plaza page (global pricing notes, exchange rate, promotions, ...).
-	SettingKeyModelPlazaDescription = "model_plaza_description"
+	SettingKeyModelPlazaDescription  = "model_plaza_description"
+	SettingKeyModelPlazaUSDToCNYRate = "model_plaza_usd_to_cny_rate"
+	SettingKeyModelPlazaCurrency     = "model_plaza_currency"
 
 	// SettingKeyPluginManagementEnabled controls sidebar visibility only; it does
 	// not stop or otherwise change already loaded plugin runtimes.
@@ -851,9 +858,12 @@ const AdminAPIKeyPrefix = "admin-"
 
 // SettingKeyAllowUserViewErrorRequests controls whether end users can view
 // their own failed requests on the usage page. Default false (opt-in).
+const SettingKeyErrorRequestsBalanceMode = "error_requests_balance_mode"
+
 const SettingKeyAllowUserViewErrorRequests = "allow_user_view_error_requests"
 
 // Cache rate is enabled by default; end-user visibility is opt-in.
 const SettingKeyUsageShowCacheRate = "usage_show_cache_rate"
+const SettingKeyUsageShowUpstreamResponseModelToUsers = "usage_show_upstream_response_model_to_users"
 const SettingKeyUsageShowCacheRateToUsers = "usage_show_cache_rate_to_users"
 const SettingKeyUsageShowLongContextBadge = "usage_show_long_context_badge"

@@ -1,3 +1,4 @@
+import securityRecords from './securityRecords'
 import tokenGuardV2 from './tokenGuardV2'
 import adminAccessKeys from './adminAccessKeys'
 import landing from './landing'
@@ -15,6 +16,7 @@ import admin from './admin'
 import misc from './misc'
 
 export default {
+  securityRecords,
   apiKeyModelPolicy,
   tokenGuardV2,
   adminAccessKeys,

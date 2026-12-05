@@ -98,10 +98,52 @@ func newSystemHandlerTestRouter(t *testing.T, updateSvc systemUpdateService, rep
 	handler := NewSystemHandler(updateSvc, lockSvc)
 
 	router := gin.New()
+	router.GET("/api/v1/admin/system/version", handler.GetVersion)
+	router.GET("/api/v1/admin/system/check-updates", handler.CheckUpdates)
 	router.POST("/api/v1/admin/system/update", handler.PerformUpdate)
 	router.POST("/api/v1/admin/system/rollback", handler.Rollback)
 	router.GET("/api/v1/admin/system/rollback-versions", handler.GetRollbackVersions)
 	return router
+}
+
+func TestSystemHandlerVersionEndpointsKeepForkAndUpstreamVersionsDistinct(t *testing.T) {
+	updateSvc := &systemHandlerUpdateServiceStub{updateInfo: &service.UpdateInfo{
+		CurrentVersion:        "0.2.14-fork-build.7",
+		LatestVersion:         "2.27.0",
+		UpstreamRepository:    "ranxi2001/sub2api",
+		UpstreamBaseline:      "2.27.0",
+		UpstreamCommit:        "e51db71ff7dceea1b343ad39bf48e84c0fb1ce95",
+		UpstreamFullyMigrated: false,
+		InstallRepository:     "tqytwe/sub2api",
+		InstallSupported:      false,
+		BuildType:             "source",
+	}}
+	router := newSystemHandlerTestRouter(t, updateSvc, newMemoryIdempotencyRepoStub())
+
+	versionResponse := httptest.NewRecorder()
+	router.ServeHTTP(versionResponse, httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/version", nil))
+	require.Equal(t, http.StatusOK, versionResponse.Code)
+	var versionBody struct {
+		Data struct {
+			Version string `json:"version"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(versionResponse.Body.Bytes(), &versionBody))
+	require.Equal(t, "0.2.14-fork-build.7", versionBody.Data.Version, "the upstream release must not replace the installed Fork build number")
+
+	updateResponse := httptest.NewRecorder()
+	router.ServeHTTP(updateResponse, httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/check-updates", nil))
+	require.Equal(t, http.StatusOK, updateResponse.Code)
+	var updateBody struct {
+		Data service.UpdateInfo `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(updateResponse.Body.Bytes(), &updateBody))
+	require.Equal(t, "0.2.14-fork-build.7", updateBody.Data.CurrentVersion)
+	require.Equal(t, "2.27.0", updateBody.Data.UpstreamBaseline)
+	require.Equal(t, "e51db71ff7dceea1b343ad39bf48e84c0fb1ce95", updateBody.Data.UpstreamCommit)
+	require.False(t, updateBody.Data.UpstreamFullyMigrated)
+	require.False(t, updateBody.Data.InstallSupported)
+	require.Equal(t, []bool{false, false}, updateSvc.checkForces)
 }
 
 func requireSystemLockStatus(t *testing.T, repo *memoryIdempotencyRepoStub, wantStatus string) {

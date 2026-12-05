@@ -211,6 +211,7 @@ export default {
     useKey: '使用密钥',
     quickConfigure: '一键配置',
     quickConfigureModal: {
+      noCatalog: '不使用自定义目录',
       title: 'Codex 一键配置',
       warning: '脚本内含当前 API 密钥，请仅在本人电脑上运行，不要分享或提交到代码仓库。',
       description: '下载并运行脚本后，会自动生成 Codex 配置文件并覆盖同名旧配置。Windows / macOS 使用系统组件弹窗反馈结果；弹窗不可用时请查看终端提示。',
@@ -824,6 +825,8 @@ export default {
     loadFailed: '加载模型广场失败',
     noSearchResult: '没有匹配的模型',
     anonymousHint: '登录后可查看你的专属分组与专属倍率',
+    currencyBasis: '汇率：1 USD = {rate} CNY；客户价格按 {currency} 显示',
+    nativeCurrencyBasis: '客户价显示站内额度',
     filters: {
       platformLabel: '平台',
       groupLabel: '分组',

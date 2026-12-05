@@ -591,6 +591,11 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	if account == nil {
 		return errors.New("account is nil")
 	}
+	ctx = withAPIKeyGroupConstraintFromGin(ctx, c)
+	c.Request = c.Request.WithContext(ctx)
+	if !accountAllowedByAPIKeyGroup(ctx, account) {
+		return denyOpenAITurn("group_membership_changed")
+	}
 	agentRecovery := newOpenAIWSAgentRecovery(s, ctx, c)
 	ctx = context.WithValue(ctx, openAIWSAgentRecoveryKey{}, agentRecovery)
 	defer agentRecovery.abort()
@@ -649,6 +654,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		}
 		switch ingressMode {
 		case OpenAIWSIngressModePassthrough:
+			if s.regionalMetering != nil {
+				return errors.New("passthrough websocket has no regional send boundary")
+			}
 			if wsDecision.Transport != OpenAIUpstreamTransportResponsesWebsocketV2 {
 				return fmt.Errorf("websocket ingress requires ws_v2 transport, got=%s", wsDecision.Transport)
 			}
@@ -1056,6 +1064,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		writeCtx, cancel := newOpenAIWSDownstreamWriteContext(ctx, hooks, s.openAIWSWriteTimeout())
 		defer cancel()
 		message = restoreCodexToolNamesFromContext(c, message)
+		message = rewriteCodexResponseMetadataModelsETag(c, message)
 		return agentRecovery.write(message, func() error { return clientConn.Write(writeCtx, coderws.MessageText, message) })
 	}
 
@@ -1102,6 +1111,17 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	}
 
 	useHTTPBridge := forceHTTPBridge || s.shouldBridgeOpenAIWSHTTP(account, firstPayload.payloadBytes, firstPayload.previousResponseID)
+	if !regionalMeteringAllowsWSIngress(s.regionalMetering != nil, forceHTTPBridge, useHTTPBridge) {
+		return errors.New("selected websocket HTTP bridge has no regional send boundary")
+	}
+	if s.regionalMetering != nil {
+		meterCtx, meterHooks, cleanup, err := s.wrapRegionalWSTurns(ctx, c, account, firstClientMessage, hooks)
+		if err != nil {
+			return err
+		}
+		ctx, hooks = meterCtx, meterHooks
+		defer cleanup()
+	}
 	turnState := strings.TrimSpace(c.GetHeader(openAIWSTurnStateHeader))
 	stateStore := s.getOpenAIWSStateStore()
 	groupID := getOpenAIGroupIDFromContext(c)
@@ -1589,6 +1609,12 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		if err := s.acquireOpenAIRPMForSend(turnContext, latest); err != nil {
 			return nil, err
 		}
+		if err := regionalMeterValidatePayload(turnContext, payload); err != nil {
+			return nil, err
+		}
+		if err := regionalMeterBeforeSend(turnContext); err != nil {
+			return nil, err
+		}
 		if err := lease.WriteJSONWithContextTimeout(turnContext, json.RawMessage(payload), s.openAIWSWriteTimeout()); err != nil {
 			return nil, wrapOpenAIWSIngressTurnError(
 				"write_upstream",
@@ -1709,6 +1735,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				ledgerAttempt.ObserveIdentifiers(turnContext, requestledger.UpstreamRequestID(lease.HandshakeHeaders()), requestledger.ResponseIdentifier(upstreamMessage))
 			}
 			observeOpenAIWSPrioritySemantic(turnContext, ledgerAttempt, upstreamMessage, originalModel, c.Request.URL.Path, priorityGroupID(c))
+			regionalMeterObserveUsage(turnContext, upstreamMessage, eventType)
 			responseModelObserver.ObserveOpenAI(upstreamMessage, eventType)
 			if ownedResponseID != "" && eventOwnershipID != "" && ownedResponseID != eventOwnershipID {
 				lease.conn.retireOnRelease.Store(true)
@@ -2500,16 +2527,16 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				return errOpenAIWSSessionPreempted
 			}
 			var rejectedFieldErr *openAIWSRejectedFieldRetryError
-			if !result.HasObservedUsage() && errors.As(relayErr, &rejectedFieldErr) && rejectedFieldErr != nil && len(rejectedFieldErr.body) > 0 {
+			if regionalMeterAttemptFrom(ctx) == nil && !result.HasObservedUsage() && errors.As(relayErr, &rejectedFieldErr) && rejectedFieldErr != nil && len(rejectedFieldErr.body) > 0 {
 				currentPayload = append([]byte(nil), rejectedFieldErr.body...)
 				currentPayloadBytes = len(currentPayload)
 				skipBeforeTurn = true
 				continue
 			}
-			if !result.HasObservedUsage() && recoverIngressPrevResponseNotFound(relayErr, turn, connID) {
+			if regionalMeterAttemptFrom(ctx) == nil && !result.HasObservedUsage() && recoverIngressPrevResponseNotFound(relayErr, turn, connID) {
 				continue
 			}
-			if !result.HasObservedUsage() && retryIngressTurn(relayErr, turn, connID) {
+			if regionalMeterAttemptFrom(ctx) == nil && !result.HasObservedUsage() && retryIngressTurn(relayErr, turn, connID) {
 				continue
 			}
 			finalErr := relayErr
@@ -2536,6 +2563,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		lastTurnClean = true
 		if hooks != nil && hooks.AfterTurn != nil {
 			hooks.AfterTurn(turn, result, nil)
+		}
+		if err := regionalMeterSessionError(ctx); err != nil {
+			return err
 		}
 		if result == nil {
 			return errors.New("websocket turn result is nil")

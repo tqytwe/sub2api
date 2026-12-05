@@ -21,7 +21,7 @@ import (
 
 // ProviderConfig holds the configuration for a single search provider.
 type ProviderConfig struct {
-	Type         string `json:"type"`                    // ProviderTypeBrave | ProviderTypeTavily
+	Type         string `json:"type"`                    // one of the ProviderType constants
 	APIKey       string `json:"api_key"`                 // secret
 	QuotaLimit   int64  `json:"quota_limit"`             // 0 = unlimited
 	SubscribedAt *int64 `json:"subscribed_at,omitempty"` // subscription start (unix seconds); quota resets monthly from this date
@@ -349,21 +349,26 @@ func (m *Manager) rollbackQuota(ctx context.Context, cfg ProviderConfig) {
 
 // --- Search execution ---
 
-// TestSearch executes a search using the first available provider without reserving quota.
-// Intended for admin test functionality only.
+// TestSearch tries available providers in configuration order without reserving quota.
+// It preserves failures for the admin diagnostic when no provider succeeds.
 func (m *Manager) TestSearch(ctx context.Context, req SearchRequest) (*SearchResponse, string, error) {
 	if strings.TrimSpace(req.Query) == "" {
 		return nil, "", fmt.Errorf("websearch: empty search query")
 	}
+	var failures []error
 	for _, cfg := range m.configs {
 		if !m.isProviderAvailable(cfg) {
 			continue
 		}
 		resp, err := m.executeSearch(ctx, cfg, req)
 		if err != nil {
+			failures = append(failures, err)
 			continue
 		}
 		return resp, cfg.Type, nil
+	}
+	if len(failures) > 0 {
+		return nil, "", fmt.Errorf("websearch: all providers failed: %w", errors.Join(failures...))
 	}
 	return nil, "", fmt.Errorf("websearch: no available provider")
 }
@@ -460,10 +465,16 @@ func (m *Manager) ResetUsage(ctx context.Context, providerType string) error {
 
 func (m *Manager) buildProvider(cfg ProviderConfig, client *http.Client) Provider {
 	switch cfg.Type {
-	case braveProviderName:
+	case ProviderTypeBrave:
 		return NewBraveProvider(cfg.APIKey, client)
-	case tavilyProviderName:
+	case ProviderTypeTavily:
 		return NewTavilyProvider(cfg.APIKey, client)
+	case ProviderTypeDeepSeek:
+		return NewDeepSeekProvider(cfg.APIKey, client)
+	case ProviderTypeExa:
+		provider := NewExaProvider(cfg.APIKey, client)
+		provider.useAPIDefaults = true
+		return provider
 	default:
 		slog.Warn("websearch: unknown provider type, falling back to brave",
 			"type", cfg.Type)

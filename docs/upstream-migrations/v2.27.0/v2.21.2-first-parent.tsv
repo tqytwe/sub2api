@@ -1,0 +1,272 @@
+# dbed7697aa56e76c6eb48c4914fa441496b67bdd..e51db71ff7dceea1b343ad39bf48e84c0fb1ce95
+commit	subject
+ccf997c73868083d96c0bec56e71c1a34d26c98a	chore: sync VERSION to 2.21.2 [skip ci]
+f895ea743f34a4c4ab6c9d01c01e13c931625a6e	Merge pull request #832 from ranxi2001/test/issue795-scheduled-e2e-20261113
+6914182116aa8f6904ebb3b69cdcbd5fc1b1d4b8	Merge pull request #837 from ranxi2001/feat/account-ops-quality-selector
+e10fe8c43f7ccc6bf3360824c0ed11031f596389	Merge pull request #836 from ranxi2001/feat/admin-usage-platform-filter
+0b9cbfbabb2d0ff03adc7f3f5f65b9b4edaa029b	Merge pull request #835 from ranxi2001/codex/400-encrypted-history-beta
+dfc0219a9e66a19642eb73875e4914e540b49575	Merge pull request #839 from ranxi2001/fix/oauth429-weekly-only
+ea1f3a28d8d1839e92ac5e48c6e9d7aeb90b0fff	Merge pull request #833 from ranxi2001/fix/http2-stream-error-clarity
+7827a2f5f900ce50aafa37ab71ca1918dfe7cf8a	Merge pull request #841 from ranxi2001/test/issue795-complete-rounds-20261114
+fa9ec49d433a9898becdb779e0b3f7960df4dfae	Merge pull request #843 from ranxi2001/fix/account-alert-data-ux-20261114
+0bde0ea69024018c0060db34f807aa5291ee5d64	Merge pull request #847 from pixcook-ai/codex/bps-service-tier-422-20261114
+b347249687db84dac3f5272189fda6cf86eb9035	Merge pull request #846 from ranxi2001/fix/http2-reset-review-followup-20261114
+89e06c086fcdcc200238e5d208af2219e2d21e43	Merge pull request #840 from ranxi2001/codex/cpa-bps-diagnostics-auth-20261114
+cdd9d7901041d02aa39291ae0e1615c5a6853da0	Merge pull request #845 from akihitohyh/feat/usage-trend-tooltip-rpm-tpm
+4189ed821d6e4308b2f5fc3791b73d2eb53cda8a	Merge pull request #838 from spake404/cursor/temp-unsched-controls-0093
+9aeeeb3a235014a09994ce5dc6c441edcdd9f1b3	Merge pull request #848 from ranxi2001/feat/moderation-upstream-account-scope
+37dc4620a41a68abaeab329358c15821c41e3f7f	Merge pull request #849 from ranxi2001/fix/issue817-ack-fencing-20261114
+02c30b748944dd7a405b33f3757293d15d7a5578	Merge pull request #834 from ranxi2001/fix/agent409-readable-continuation
+f6ac19ffe390124e3a951f4d107ecbdad591317b	Merge pull request #851 from ranxi2001/fix/responses-moderation-continuation-20261114
+602808e179aded7d908d01a79e2f6572e3209298	Merge pull request #852: 原账号限流或过载时继续重建可读会话
+aa8e596e6d6f3e4648d6beba73b39b240dd5357a	chore: release 2.21.3
+aa0b1abfe5b32c483b32c70fe0c813659ef58083	Merge pull request #857 from ranxi2001/fix/bps-context-boundaries-20261115
+999d599f411040de435a012765bff031f72c5df1	Merge pull request #856 from ranxi2001/feat/bps-tool-choice-20261115
+e90811e27bc442763a496027f935a7bb1fb4396b	Merge pull request #858 from ranxi2001/feat/bps-account-search-20261115
+713cb0f3efe3f838d159cd57998128c2cdaa84b1	Merge pull request #860: 修复重建会话的规范化冲突与 WS 首帧恢复
+236200c670cbc7d674aeb484d1405fc0e96e9f7a	Merge pull request #850 from ranxi2001/feat/mature-channel-community-ops
+7d87624a908fffa7940f0493c3070e8e4aa99dae	Merge pull request #863 from Cd1s/fix/antigravity-strip-claude-code-security-policy
+0293bfa7977ce229a8a2cc2119fdfc98e72a6cf3	Merge pull request #859 from ranxi2001/feat/bps-search-settings-20261115
+efb19a4df2ed1d3828f5464d585824ea3fc38f31	Merge pull request #862 from ranxi2001/feat/account-ops-multi-email-20261115
+ab9b4d9135a246b395aec45a22e184388fe73c96	Merge pull request #861 from spake404/feat/magpie-import-upstream
+820d349f701c7e9c6420dcd63f61c6c94858d240	Merge pull request #853 from ranxi2001/fix/issue842-nonbeta-normalization-20261115
+36dd3d1b6b3aff63dff8ab025205a3032878a9ec	Merge pull request #855 from ranxi2001/fix/issue854-ws-owner-continuation
+0e8e97aa23afd8e88a61ea64a84a8fb84f1bfdc6	chore: release v2.21.4
+c115bef917eae22fc2f5a4d0ba6ac6cbe600e8e4	Merge pull request #864 from ranxi2001/fix/free-fast-customer-cost-details
+70413f1404f4f09515223c6e941cd4458a2eb32f	Merge pull request #868 from ranxi2001/fix/qq-bot-smart-ops-sidebar-20261115
+4c660794b89279dcbf699275091340eb2c87959a	Merge pull request #867 from ranxi2001/fix/rpm-http409-projection-20261115
+e6b2afde0485301a14f8dc653a87262fbbfd8e21	Merge pull request #866 from ranxi2001/fix/ws-owner-conflict-safe-continuation-20261115
+4bb98d75f270f46f70f5c9d0d12bea5822dd01c6	Merge pull request #869: 移除余额耗尽预测后台扫描
+b9feadf7dd6228a4117e360821d9994b7cc54897	chore: release v2.21.5
+ff1082fd51038f10dcb3a8ecb1d5a738258b0f66	Merge pull request #870 from ranxi2001/fix/ws-plaintext-response-owner-20261116
+8d8661d1c9d06781cf171cf29aa666a225105bc4	Merge pull request #872 from ranxi2001/fix/issue871-bps-search-diagnostics-20261116
+5d7ebb9bf5d4b680c524098c39bf3aeb13b80eb1	Merge pull request #874: OAuth 首次配置后自动处置 API Key 账号调度
+2927209f5492d8cb690b83a1964b2f093c19ad7a	Merge pull request #875 from ranxi2001/fix/ws-bridge-residual-409-20261116
+f3e2f3333a023d53388e4f7597163f9abece33f3	Merge pull request #877 from ranxi2001/fix/ws-unsent-delta-context-20261116
+da526bfbab47efd40549cab98f1069f9b2b45b9f	Merge pull request #878: 免费 UltraFast 分组计费开关
+c16da7d8658787b5fa88f3ad23108ced1a8ac49c	Merge pull request #879 from ranxi2001/fix/maintenance-playwright-runner-20261116
+f260e3055c95930aabf06c4f9689dfb2d916f52a	Merge pull request #880 from ranxi2001/fix/ws-followup-capture-20261116
+41778efe6f7cb28dd2c70a4b70c6c8b6f04a352c	Merge pull request #882 from ranxi2001/fix/issue881-totp-factor-binding
+58628d98b9e0781c1b8e3df6259ab487a1490f70	Merge pull request #884 from ranxi2001/fix/ws-inherited-model-proof-20261116
+af24e0f1add122a95d46ad3cc02c63d26ea9f6bf	Merge pull request #883 from ranxi2001/fix/issue871-search-business-followup-20261116
+e3f238e3f173271a82b43d7fd504462c553b495c	Merge pull request #886: 保留 Gemini 结构化输出约束并拒绝静默降级
+dc3a5403be7053397c43c2ef4b1e4fff01536433	Merge pull request #887 from ranxi2001/fix/gpt62-max-effort-20261116
+d4cd664271d822e0c1743802e25cdd8196f97aa8	fix: 清理历史 CI、消除重复检查并提高前端堆上限 (#890)
+c269390a8d2a3ecd718ec6d71f24bc808e1bb52b	feat: 用户管理显示当前并发与 RPM (#889)
+5cc5d608c55f4cb37ad184f5cdfa647354c94390	fix: CI 按改动范围运行并复用相同输入的成功结果 (#893)
+d7d611cf3054ba66cbd92c935a0dbe706e994771	fix: 避免恢复等待截止掩盖独立存储错误 (#891) [skip ci]
+ef34fdb20e3ca142b230042b9de3b71e9c9e6335	fix: 支持 HTTP 与 WS 丢弃冲突历史后续接 (#888) [skip ci]
+65010e176e5e0695791995072c3861e40c6a68de	feat: OpenAI 账号按请求多代理分流及刷新出口保护 (#885) [skip ci]
+321f11c1a4d23302961c223ac030fd09e3f9e6e8	chore: release v2.21.6 with 6 GiB frontend build heap [skip ci]
+dd84ac1da71391a9a112aec89f549c188a4ebe97	Merge pull request #894 from pixcook-ai/codex/pr885-historical-fixture-followup-20261117
+5c48f4b324dd794b1d51d85755d488650ad62825	Merge pull request #898 from ranxi2001/fix/sol61-no-default-instructions-20261117
+9c0ee2298661da0a12b4109511a4b4345a3e5d08	Merge pull request #896 from ranxi2001/fix/user-live-load-review-followup-20261117
+58a54543fa385d603176ff2916104f3e01bbb4f4	Merge pull request #897 from ArnonEnbar/fix/api-key-range-usage-sort
+4b78bceae41c42b9e1241cb0a7515f4b314222d0	Merge pull request #895 from ranxi2001/fix/issue892-timezone-integrity-20261117
+8750ec1956be7c8de327e384c884bb737f943017	Merge pull request #903 from ranxi2001/fix/pr899-platform-credential-takeover
+e1c28b3704859bbcff2e3258ee092fc551151e6b	Merge pull request #901 from ranxi2001/fix/lossy-compaction-tool-history-20261117
+a2ed69304aeb20d1ae007d00845c548abdd2ccf3	Merge pull request #900 from ranxi2001/cherry/upstream-v0.2.22-pr
+4ba33f8713cbf6c6406e0f2639ffcc2ef1e31c87	Merge pull request #904 from ranxi2001/release/v2.22.0-20261117
+dcb228eb8f077a52a223fb998bc0c83e073e7394	Merge pull request #906 from ranxi2001/fix/issue905-ws-upstream-close
+d1ec21ebd35a19530dbb77e9e89e195e5a8a8c4a	Merge pull request #911 from ranxi2001/fix/openai-official-pricing-20261118
+883fa395dc06e6dbf6c9529ca8caf7e3197bcf1b	Merge pull request #912 from ranxi2001/fix/issue905-pool-session-affinity
+d01dd5c26f239e9fdb18e8f048a4e0f207d7b964	Merge pull request #910: 修复 WS 模型冷却与上下文安全
+1c345720d465206606bb680ea6fc5045ed6bb0ec	Merge pull request #913 from spake404/cursor/profit-ops-spend-windows-e407
+693d46621fd493849135373c7b2513ef635488c9	Merge pull request #915 from ranxi2001/ci/go-test-sharding-20261118
+701612f6e9f7b697eb36397b9fb49bf7324e56a1	Merge pull request #909 from Yukino-Akane/codex/cache-ttl-billing-from-request
+657bb38d141901abcbeef2f178d9234109d37167	Merge pull request #916 from ranxi2001/fix/issue905-http-bridge-warmup
+52a745d9405cc41ad64edf41c327fb978017f7ff	Merge pull request #923: 修复工具增量续接及 Pod 取消归因
+73b958ad07babaf56a3f998d8c682e0f84525f4a	Merge pull request #925 from Roins-hub/fix/account-test-managed-connection
+ee7a978ac5a86c3f32777b3fc99ae1f021841ac7	Merge pull request #919 from ranxi2001/maintenance/pr916-proof-20261118
+2552ccd084f48846f1a8a756062acae48366781c	Merge pull request #920 from ranxi2001/fix/issue917-initial-sse-cooldown
+bcf4cc37dc4433c747c871b1b3b8fed62c1aa13a	Merge pull request #927: 多分组余额不足返回明确错误码
+812a164957a42d9f1977d8d4b405ed1fc9c681ab	Merge pull request #922 from ranxi2001/cherry/upstream-v0.2.23
+c2a335ce59356b5f4bb323b34b42a5ce4c115195	Merge pull request #918 from ranxi2001/feat/account-batch-upstream-model-sync
+b6404034c9234e0ae552c419454a14d8f5cb59b8	Merge pull request #928 from ranxi2001/maintenance/issue926-responses-gemini-20261118
+1dcd7628743701918f331b26c85aaceb16201b10	Merge pull request #924 from Yukino-Akane/codex/relogin-interaction-diagnostics
+da85b1c2e2343f8079f646b5e13c9b75a3b21639	Merge pull request #930: VIP 自动垫付金额显示两位小数
+e687827fcb5c2bbb347dfb1d15f116c0ab0580c9	Merge pull request #929 from ranxi2001/fix/remove-token-guard-harvest-pages-20261118
+f5f9648277e9e8b600b90f86e14ec739fd203c50	Merge pull request #931: 对齐官方 UltraFast 促销与长上下文计费
+338f73dfa31032972d8860adab9c25016115c18d	Merge pull request #932 from ranxi2001/fix/issue817-save-result-ack-20261119
+5bef330d5edf039fe390a2b17bb9dc2e5731ba92	Merge pull request #933: 准备发布 v2.23.0
+a71bcd6238777630bb74f18106097689ce7a5836	Merge pull request #935 from ranxi2001/fix/account-balance-notification-mute-20261119
+270ae1710353371552dd9f11be0dc3374de4bc9d	Merge pull request #934: 增加 OpenAI 旧版兼容模式
+45ebcb708867dd61caae10435d19d2df17cd41f3	Merge pull request #936 from ranxi2001/fix/newapi-query-user-agent-20261119
+feb761541918d25a73779c6ea42ee28f61b5591e	Merge pull request #937 from ranxi2001/fix/issue817-persistence-followup-20261119
+afcef2d6811cb860b04dcba45ae1c6477671f5bc	Merge pull request #939: 生图 usage 计费保底与结算金额折算回包
+6ed27208b7dc1f0c3e615f7c7b4e00ad16aec309	Merge pull request #942 from akihitohyh/fix/usage-csv-export-rate-limit
+587ccb28e498c3ac8101306e1a5c565412cd802c	Merge pull request #943 from Yukino-Akane/feat/pelican-preview-pointer-lock
+009eefc27c1dd02f27b39f54f23ed1e51d24b300	Merge pull request #940 from ranxi2001/maintenance/pr938-safe-compression-20261119
+8f4e0d2b225df1f53d83fe3a66e7f62451f91b24	Merge pull request #945 from ranxi2001/fix/newapi-wallet-currency-20261119
+5a51997112d0f93c8ec06747748680a9d7e8e4a7	Merge pull request #944 from ranxi2001/fix/account-performance-query-load-20261119
+72e4545a0f1232a1ded49dac3b6383700089569c	Merge pull request #948 from ranxi2001/fix/issue-947-group-dropdown-width
+4f1bfa96d760711197b692ce94d8f11f0f895c58	Merge pull request #949: 统一渠道配置并分离钱包成本模式
+d846d9e592c3a472074b92f2f041f90798bc0025	Merge pull request #952 from QQQHHHDDD/fix/minimax-h3-model-aliases
+48dee26a76d9430a6e883a66d069075e921a91e9	Merge pull request #950 from ranxi2001/fix/image-billing-followup-20261119
+b107d07da2af136995f154b57ff67f5597018844	Merge pull request #951 from ranxi2001/codex/encrypted-controls-integrity-diagnostics
+7563b886943a510e8d2e0bbd0af5618df2cecff7	Merge pull request #955 from ranxi2001/fix/profit-snapshot-954
+3b79c7d9a9a2f1a7b46c1c993e4b86812535cfb7	Merge pull request #953 from QQQHHHDDD/feat/openai-compatible-videos
+00e00796080c632188cf9df7912050b144a1a44f	Merge pull request #956 from ranxi2001/release/prepare-v2.23.1
+fe554b9653714f9e225527e053306920ab4f74dc	Merge pull request #957 from ranxi2001/fix/quality-candy-confirmation
+0591a20643bf0754b8130965cad1018a5a08c6a9	Merge pull request #958 from ranxi2001/fix/channel-config-sidebar-switch
+78e2d6e4f0750c69c889abe2e39af663626cb7be	Merge pull request #960 from ranxi2001/fix/new-api-list-converted-rate
+575322e64c4c7a295c1e2fbb6bf38be78bda24cd	Merge pull request #961 from ranxi2001/fix/oauth-replay-tool-controls
+8678e88f4dfb6bfb718993db8a2a15b4a6af8282	Merge pull request #963 from ranxi2001/feat/quality-ciallo-962
+337c218d4fb6c75c9ee803486733ddfbf4ffcbae	Merge pull request #966 from ranxi2001/fix/ws-followup-tool-evidence
+95c238232a859a15535e3f6cfc98c5b8963cfd48	Merge pull request #967 from ranxi2001/feat/qwen-wan-video-rpm
+77a32f2b2345ca87eed1195310ebe81d82f280a2	Merge pull request #968 from ranxi2001/fix/qwen-wan-video-scheduler
+e982e67a0f910f05c0e44e61c866593e42fc7b07	Merge pull request #969 from ranxi2001/fix/profit-daily-query-20261121
+946e19d7a58a13386695dceb32acce1ed61e5e73	Merge pull request #970 from ranxi2001/fix/qwen-wan-empty-media
+53e1561c5893eaf96c1ef588cab53ba58e842b6f	Merge pull request #965 from ranxi2001/feat/issue959-cross-platform-gateway
+84c8d869fcd45588df74a5a60ba3a94b89601ccd	Merge pull request #964 from ranxi2001/fix/autoconfig-429-and-two-quality-tests
+f3ee68d65e3d2e6c327c7aa808afdb2e0502a722	Merge pull request #972 from ranxi2001/feat/error-log-platform-filter
+dd484e658527fbdda17d2626cb6fe9726b6eead0	Merge pull request #976 from ranxi2001/fix/iq-probe-test-label
+b2c9c440b861cf8149d420905a611d9a55005849	Merge pull request #974 from ranxi2001/feat/account-probe-penalty
+ccd36917cddce0a5b3945e167c684f7e8f42d338	Merge pull request #973 from ranxi2001/fix/oauth429-observation-fences-followup
+253dc0544dda51a33c1f1a8ca785140d82949f46	Merge pull request #975 from ranxi2001/cherry/upstream-024-20261121
+a25b88dd8846d39b71f39ebf5877e5c1c4194aca	Merge pull request #977 from ranxi2001/fix/deepseek-content-rejection-403-20261121
+ee260eb01c83d30bfe1e95dc62b2fb4f23e1c4af	Merge pull request #978: 保留并发更新后的账号探针扣费配置
+8e7a233de514f1d1ec49509d666d834540998206	Merge pull request #979: 修正 DeepSeek Pro 别名的广场官方参考价
+04478a2e1a658c03c8632fc79e28255ef354c094	Merge pull request #980 from ranxi2001/feat/model-plaza-price-currencies-20261121
+6177f4a3c9bad1bf82dafee03f4f684748b66107	Merge pull request #983 from ranxi2001/fix/agent-owner-model-cooldown
+de9bb25c4368dcd3c86b8c587cb15e0c4d0617b0	Merge pull request #982 from ranxi2001/fix/wallet-settlement-admission-20261121
+8e82519372110cca8740e47134ac6c1fd568d613	Merge pull request #986 from ambi-vip/codex/gateway-request-compression
+6068f84deba4b956f4de242bb1baf75afb8ca554	Merge pull request #971 from ranxi2001/feat/issue959-gateway-management-followup
+b176b2690016b1ac5c24aa445782a318685f3b54	Merge pull request #984 from ranxi2001/fix/issue981-anthropic-media-mime-20261121
+330d1fb85c16e02e628a54ed81d4739f70f5b855	Merge pull request #989 from ranxi2001/feat/ops-platform-alert-988
+9c55c27875bb5ba98611368c2179790248cc71ea	Merge pull request #987 from ranxi2001/fix/anthropic-chat-sse-zero-usage-20261121
+bae9438103d998a7a265149cd7f3d9e9f45f0065	Merge pull request #990 from ranxi2001/release/v2.24.0-20261121
+01e85c08d3b7d7cca562daedb6071ca1e9be59ac	Merge pull request #992 from ranxi2001/fix/profit-canceled-flight-20261121
+0fce6c21162a58375322e3b6a0db836542e8c560	Merge pull request #991 from ranxi2001/fix/anthropic-native-usage-flush-followup-20261121
+06f2ecdba3294ba4b0241030cf456e01f94852e4	Merge pull request #993 from wangbuliuxing714/fix/antigravity-unused-quota-reset-deadline
+d00979cf999fb03e4db63680e3f7125e7e67bcf8	Merge pull request #994 from ranxi2001/fix/deepseek-sse-normalization-20261122
+f7aa96045609ba240ef4266cb2df322fde2de242	Merge pull request #996 from ranxi2001/ui/compact-channel-account-panels
+0755d5ef037f64d203828d0edcc513764b69e1d2	Merge pull request #995 from ranxi2001/release/v2.24.1-20261122
+8dedf05db37c870265e04327defb9e96e7787603	Merge pull request #998 from ranxi2001/fix/astra-reissue-clock-boundary-20261122
+d4da8128d0eb8b7dc457220db6541a3488857c1c	Merge pull request #1002 from ranxi2001/fix/issue999-bridge-assistant-history-20261122
+056e2ed80f6c491bb84758adbaa7b2510d8cc258	Merge pull request #1001 from ranxi2001/fix/durable-billing-batch-20261122
+426dc42d673ce2376073739cb03866ae6d586009	Merge pull request #1000 from Entropy-Enthalpy/fix/quota-failover-sticky
+496ee2b193e5d1df060e94605bb473435c042a0e	Merge pull request #1004 from ranxi2001/fix/profit-window-aggregate-20261122
+c76d8d3de146408e35b79814955088b355c66135	Merge pull request #1005 from ranxi2001/fix/business-key-balance-timeout
+f88815c26b50c018c06f2de2202b37e78ba4d1ff	Merge pull request #1008 from ranxi2001/fix/pr1001-recovery-fairness-20261122
+27cd49712f8715911df01f737c35f994b95912ad	Merge pull request #1006 from ranxi2001/fix/issue1003-gateway-model-sync-20261122
+a972dba3379bf5dd5d7c22652515facca64f9b05	Merge pull request #1007 from ranxi2001/fix/pr1000-postmerge-contracts-20261122
+991cd30e2910d5eeb6ab55f6b7fc93e9a494e1a6	Merge pull request #1009 from ranxi2001/release/v2.24.2-20261122
+a91a189f7fc77a9971b1f42890252ecd72ad9b2c	Merge pull request #1011 from ranxi2001/fix/issue1010-gateway-connection-test-20261123
+7d84e32316181968c2634b49c4187667b7b5b65c	Merge pull request #1013 from seanshigit/perf/toketo-profile-20261123
+36909316aee2d0b71ac505a986aad62a0707801a	Merge pull request #1014 from seanshigit/perf/responses-tool-schema-prescan
+a03d4a6e10145ffe4ba5c1af113aea8dc95315d6	Merge pull request #1015 from seanshigit/perf/responses-lite-validation-order
+05946a9cd81dd04e5d73052a41165fc259e163b7	Merge pull request #1016 from seanshigit/perf/oauth-input-array-view
+5f5cd28531ce72584e7e4171c1d90e0a41c858dd	Merge pull request #1019 from seanshigit/perf/codex-metadata-json-view
+7f8eec5a36897c92045e97132abf94030d15a6d6	Merge pull request #1020 from seanshigit/perf/orphan-output-allocations
+919d111c7f7594de292a32cde53e0785a9fd3bb5	Merge pull request #1021 from seanshigit/perf/plain-ascii-escape-probe
+e3a9cc8ded545b2726824a42c12f1b4883db543e	Merge pull request #1022 from seanshigit/perf/skip-grok-bridge-snapshot
+2a65a73f98f000d68b582a1194deaaa571d6e071	Merge pull request #1023 from seanshigit/perf/reuse-responses-lite-bridge-flag
+4474bb1209b92165cefadd73b840b44e11e4e13f	Merge pull request #1024 from seanshigit/perf/reuse-ws-terminal-output
+20ecc3c21367ce0cae4b05d9a8441bf10e0885e2	Merge pull request #1025 from seanshigit/perf/avoid-completed-response-copy
+70800992319acfcf755a50e60c623441d33a19fc	Merge pull request #1026 from seanshigit/perf/read-normalized-bridge-tools
+5577b785b43551139c7ef75b558198e24a4f9278	Merge pull request #1027 from seanshigit/perf/skip-absent-grok-nulls
+220943d85a117d7c80ea029511995f2c02406ca1	Merge pull request #1028 from seanshigit/perf/read-grok-model-input
+c795ca38ba48e8bc1ca5d600f3cf5302884fba5f	Merge pull request #1029 from seanshigit/perf/advance-grok-replay-calls
+7d8b068da91d7aed6cd589619ab4afc518a79ac4	Merge pull request #1030 from seanshigit/perf/scan-grok-tool-intent
+d15038bf45075e6a094d86170572cf113cae4448	Merge pull request #1031 from seanshigit/perf/join-chat-output-parts
+4e52daede8ba78dbbb7038be2e5ea5c30bfc6cf9	Merge pull request #1018 from akihitohyh/feat/usage-records-api
+cf4e7b5085fa81396ee087282b3913efd88b9595	Merge pull request #1012 from ranxi2001/fix/pr1007-ws-deadline-sse-quota-20261123
+519d8ac40a904fd066895abeb12ec2b4a7a2ac57	Merge pull request #1033 from ranxi2001/fix/issue1032-payment-cancellation-20261123
+691a36fc39aea4419bc2b114ef76303647dfccd1	Merge pull request #1034 from ranxi2001/release/prepare-v2.24.3
+c70b19a302a0640f1cc2e02248d95056e382e6ce	Merge pull request #1035 from ranxi2001/feat/claude-compat-group-health
+06262f699c98b58a53dd872323adbc49f9350b59	Merge pull request #1036 from ranxi2001/fix/claude-relay-thinking-validation
+24cc03b9bb92ff0e03bc9a575c650ce11089fb05	Merge pull request #1037 from ranxi2001/feat/domestic-model-ttft
+89ef7406ce720b59a03cfef481dffadbbd68bf74	Merge pull request #1038 from ranxi2001/fix/profit-official-procurement-1124
+29aa570ed820808fcaaae42ab75fa1b3e9a6ba67	Merge pull request #1040 from ranxi2001/fix/rpm-profit-procurement-coverage
+a2d7226e11a45515cbb809d2f527721edd555aaa	Merge pull request #1042 from ranxi2001/fix/profit-standard-basis
+d7feb61edabc2858800c78dc0ef963ddb989e9f8	Merge pull request #1041 from ranxi2001/fix/threshold-account-poll-1124
+d4df77d4553e363ccbac78673f629e49cbeebbc7	Merge pull request #1043 from ranxi2001/fix/token-procurement-edit-preserve-20261124
+baec6982d750de0e956d0af30039b599606a80a8	Merge pull request #1044 from ranxi2001/fix/claude-history-signature-1124
+6caf0da2a19fbdc43ca59b13d54be59d005b0ca5	Merge pull request #1046 from ranxi2001/fix/nonunit-token-profit
+c3f5cbde082f8785aaa9eae59ce9e6bc2542706c	Merge pull request #1048 from ranxi2001/fix/remove-user-traffic-1047
+aa1985a4f99f25f27dd69b8831f8b1d1953baa7f	Merge pull request #1049 from ranxi2001/fix/claude-signature-lossless-numbers
+835c45031ed0b5f7036e1eac425a6bdd4ed6b25d	Merge pull request #1051 from ranxi2001/fix/qwen-official-catalog-1124
+52aa5115e45c39c682a400a0dcc77d96035ec995	Merge pull request #1052 from ranxi2001/fix/qwen-reasoning-effort-1124
+b0e3760b1aa6bca0d4cbec191113b4a97dcdc2b4	Merge pull request #1050 from ranxi2001/sync/upstream-v0.2.25
+0fa2cb6ac91effee2a45b933bb44b460f05a8c49	Merge pull request #1053 from ranxi2001/release/v2.25.0
+199dd2e2c8c2fbd9a46feb7054cbba4773210d43	Merge pull request #1056 from ranxi2001/fix/issue1055-rate-limit-filter
+d0e89c4f8bbaaf545716fa998a200e36aa56d74f	Merge pull request #1058 from ranxi2001/fix/anthropic-stream-incomplete-recovery
+6d2c174a0b16d61e895a724d763c47e4f82b36cc	Merge pull request #1057 from ranxi2001/feat/issue908-admin-full-access
+79fad5af7383c7ad4d5d0ba0413f9370f19736e1	Merge pull request #1059 from ranxi2001/fix/anthropic-model-capability-failover
+785a860f914165125ab48509c23cbd78a60c3848	Merge pull request #1061 from ranxi2001/feat/issue1060-oauth-scheduling
+f8266e03997fcd7a29997f78dbfd766c20b6c163	chore: 准备 v2.25.1 正式发布
+7a214cf2f9d468150b5de079a4ddde35df91e8a8	Merge pull request #1064 from ranxi2001/fix/client-error-intercept-1125
+4f2275c89960773ac53478b0662bcccbc594f850	Merge pull request #1065 from ranxi2001/fix/oauth429-use-degradation-actions
+1223977670d1514a4c5fef93ace16eca6d0d26d3	Merge pull request #1066 from ranxi2001/feat/v3-component-model-selection
+4e0529957329fe3c07cc2a57cad7af8fabde9b1d	chore: 准备 v2.25.2 正式发布
+a1d5143c2c851e8f1dcd85894e820fa0113d2586	Merge pull request #1068 from ranxi2001/fix/issue1063-context-scheduler-attribution-20261125
+c64cf7091f2b521e095c1d9f8654485865ba69b5	Merge pull request #1069 from ranxi2001/fix/status-hide-inline-models
+c052e2b254f1bca7a9d20c9613aeb7c60de55a5f	fix(accounts): DeepSeek Key 显示通用用量窗口 (#1070)
+3c954fd570491e97fdc45938bc8540a694090164	feat: 质量检测连续三轮 HTTP 429 后逐轮计入降智 (#1072)
+c95ce812c7b13f6fc9b3873a82fd9859ffb0e513	chore: 准备 v2.25.3 正式发布
+ea9c9e55632fc2d7fedb742efe8277cdb77edb4f	Merge pull request #1074 from ranxi2001/refactor/upstream-usage-settlement
+73b3dc4b9ce915be6dcf18a78e7ea31e6f62339d	Merge pull request #1073 from ranxi2001/remove/request-diagnostic-tables
+d8f00260f44bf6a6d0385eaa92c74841ab5476d5	chore: 准备 v2.25.4 正式发布
+8e42e9d924a3279770e5b639d2d422ecf77c59ce	Merge pull request #1076 from ranxi2001/fix/oauth-candy-retest-429
+70abfd1c51e7d3b13ada8aa852bc695c09f9104a	Merge pull request #1080 from ranxi2001/fix/server-duration-label
+becb95d407b20e5790242eb0f744ae4624aa4e52	Merge pull request #1078 from ranxi2001/fix/issue1075-maintenance-20261127
+204fe3a93a2b10f78e0a0bb80fd253d12e9a9942	Merge pull request #1079 from ranxi2001/fix/issue1077-maintenance-20261127
+be1d8306a57bcefe767918da477f85b1b502ffa1	Merge pull request #1082 from ranxi2001/feat/issue1081-single-group-switch-20261127
+f2bd632470e381476a8d945c571a3dc0fde16b25	Merge pull request #1083 from ranxi2001/fix/context-limit-1063-nov27
+91aa5964529117ef8b60508b8d2349c5427d0ff1	chore: release v2.25.5
+e36191710cd40b2c9b2c0d7828f828e23bbbd511	Merge pull request #1086 from ranxi2001/fix/issue1081-simple-mode-primary-20261127
+de34fb8c799966188a1afdc02da1458014bba81d	Merge pull request #1087 from ranxi2001/fix/us-standard-tier-procurement-20261127
+82988694ae4cece6493562cd06bc323c8b290b14	chore: release v2.25.6
+012c6fd96d20c67fb78b38f072c551660fb5ba74	Merge pull request #1089 from ranxi2001/fix/issue1084-unknown-ws-history-20261128
+76a2e0f308219781833f560e5b642368cd106ad8	Merge pull request #1088 from ranxi2001/fix/issue1085-sse-error-origin-20261128
+5888c7862e3916a594fb32b430b2a84aa882a541	Merge pull request #1094 from ranxi2001/fix/issue1093-deepseek-balance-20261128
+a5682336513fd5d2ea7a93c4ad18d5c9e85fb2f0	Merge pull request #1095 from ranxi2001/fix/remove-legacy-usage-latency
+d77c6b5f9ed52cbf5da9521bdaddbe98f2e5490a	Merge pull request #1097 from ranxi2001/feat/issue1092-rejection-matcher-20261129
+eae50e91e2038d675c7e9c338f4a65f2da04a7c5	Merge pull request #1096 from ranxi2001/sync/upstream-v0.2.26
+bbd6bc5e79dbd808f4e3e204df0f41505125cc12	Merge pull request #1098 from ranxi2001/fix/issue1093-cn-threshold-20261129
+c6bcdb314c5788d9c65996c9fbe0e9bf2619ac5d	Merge pull request #1091 from ranxi2001/feat/issue1090-resend-20261128
+d7c3b23c2c95be0db1f8acf6b3f81ca63e3a0fc5	Merge pull request #1103 from Entropy-Enthalpy/fix/protected-codex-http-input
+87fffb49cc765d6422b153f4de51f113a5147252	Merge pull request #1101 from ranxi2001/fix/issue1100-account-usage-read
+a3bde018915cd05de635e05f339f6a24935e8ccf	Merge pull request #1102 from ranxi2001/fix/issue1099-http-ws-quota-20261129
+700b6fee29a59c54d2779f9da86fee3088d8acdc	Merge pull request #1105 from ranxi2001/fix/issue1104-claude-distill-guard
+7282d9c4a787e2932208569f289c537404122e61	Merge pull request #1106 from ranxi2001/release/v2.26.0
+5832d5242ab658207af6be13af3ce1ca1e21354e	Merge pull request #1107 from ranxi2001/fix/qwen4-gemini4-default-pricing
+7b14ecbde95cb294b4b2bdbd18d1dc43cf02dcc4	Merge pull request #1108 from Entropy-Enthalpy/fix/http-replay-output-namespaces
+3e1828df4bc3a03354e83fb389e36c7ab89dd707	Merge pull request #1111 from ranxi2001/feat/grok-compatible-video-status-20261130
+9c78a666046d0dee5761cf2ffd046fc853de9d0c	Merge pull request #1113 from ranxi2001/test/issue1100-usage-chain-20261130
+1ad3fe8dd964785d8c4f106163746d8e5acc057b	Merge pull request #1114 from Entropy-Enthalpy/fix/standalone-context-native-http
+b4f50b6e79286318a18fdb753e5ea6d4b6719560	Merge pull request #1116 from ranxi2001/fix/anthropic-tool-markup-guard-20261130
+cbf08d1bb3626612ac485f2cb2690af93725c285	Merge pull request #1117 from ranxi2001/fix/issue1115-cn-expired-20261130
+eb464c37c2f3cb65010b76ce9b0362e3f68887ae	Merge pull request #1118 from ranxi2001/fix/claude-tool-guard-delivery-20261130
+69af0204c21b136cab3bd897242ab38b813fd04e	Merge pull request #1119 from ranxi2001/feat/vip-advance-user-visibility
+b62d7c2e0ecb194b8c708bf34da2024237f2560d	Merge pull request #1112 from ranxi2001/maintenance/pr1110-repair-20261130
+c1686a3439843c212cc7dfdfed043a09cb9a0411	Merge pull request #1120 from ranxi2001/fix/claude-tool-recovery-1054
+7cb006744619acba8f6920ca337e7319008a869a	Merge pull request #1121 from ranxi2001/fix/claude-recovery-terminal-fence-20261201
+8369ce9fceea9015f70b96d546dc0d5ff7c32a81	Merge pull request #1122 from ranxi2001/fix/issue1093-cn-refresh-20261201
+6dc962e5f6d0f11521e981c435acd0613c3b1d82	Merge pull request #1123 from Entropy-Enthalpy/fix/alpha-search-request-proxy
+2c8e02c5ebf0125787dee1a4866cf35a13d1c3b6	Merge pull request #1125 from ranxi2001/feat/account-rpm-limit-20261201
+facf57fd5c23524b94e7b93706ded778f15a41f9	Merge pull request #1128 from ranxi2001/fix/oauth-encrypted-400-recovery-20261201
+e86c638f0d7241a34306183d4932d51e1acde3a5	Merge pull request #1130 from ranxi2001/feat/account-ops-add-emails-20261201
+a1448c3633a424850172133537a1eb2095d352b8	Merge pull request #1129 from ranxi2001/feat/oauth-auto-rpm-20261201
+9ffbd4b7e53406a375757f199150fe6478ed5474	Merge pull request #1124 from Entropy-Enthalpy/fix/confirm-request-proxy-failures
+abf6d43cf4f386aa734797cbeadf960735ab79d4	Merge pull request #1127 from ranxi2001/fix/issue1126-ws-auth-current-turn-20261201
+1906dcf74111ab1fd5e066be70e95a7121244917	Merge pull request #1131 from ambi-vip/feat/ip-risk-whitelist-records
+208c1b15b6daef3395fb1b3131af285e45ddfda1	Merge pull request #1132 from Yukino-Akane/fix/openai-failover-generic-invalid-request
+33ccaf48cba0105de45db42999ed644d2959bd01	Merge pull request #1133 from ranxi2001/release/v2.26.1
+f24a74f4fb9b2785884a65b8a6163bcbc2bc0114	Merge pull request #1136 from ranxi2001/test/issue1093-threshold-evidence-20261201
+7612052bbf875a32bd0b7082c2405cbd62677e2c	Merge pull request #1137 from ranxi2001/fix/readable-compaction-recovery-20261202
+96ce92a0dbefdc8fac2b01fc4f7296b5f4144fa4	Merge pull request #1134 from ranxi2001/fix/issue1126-recovery-followup-20261201
+a534002405519b5320b2aa493d97ecd255fc76c9	Merge pull request #1138 from ranxi2001/fix/recovery-notice-display-20261202
+a3fdcb78059e4e56b0789fda10a8db9b0c591a94	Merge pull request #1140 from ranxi2001/feat/ai-ops-group-recovery-20261202
+bad0e63230f011b2447a9d8c8a5aa570a2d4237e	Merge pull request #1141 from ranxi2001/feat/error-request-insights
+a1ab4781fc05dc67de6d99c090b33d251cc29136	Merge pull request #1142 from ranxi2001/fix/error-insights-unassigned-followup-20261202
+23fcc61452f7011e75425c89abb0062a816fef52	Merge pull request #1143 from ranxi2001/fix/recovery-error-display-followup-20261202
+627c7928572d3e094ecf61dec49588adfe5aaa68	Merge pull request #1135 from Roins-hub/fix/ccswitch-codex-bearer-token
+4b086cc8128c60993d3ffa4ec5b30f64cc47d414	Merge pull request #1144 from ranxi2001/fix/claude-context-error-passthrough
+d6d99d04ded59b89df6505169090dc4d870b879d	Merge pull request #1145 from ranxi2001/feat/bepusdt-rate-sources-lock
+bb0f93d0f47b22665b4a0e018eb5c1393219ea69	Merge pull request #1148 from ranxi2001/fix/rpm-provider-balance-status
+8ce60f178c81d9f64dfdb73439f9acc2efc5c3ee	Merge pull request #1150 from Yukino-Akane/fix/anthropic-400-unprocessable-failover
+9e7c25dcc4b96b5ca038a7f6c0062cdb1ff23a09	Merge pull request #1149 from ranxi2001/test/issue1109-persisted-tools-20261202
+d8795db1f10fd7b8475fc55b8caf6c53b7ea8280	Merge pull request #1147 from ranxi2001/sync/upstream-v0.2.27
+e51db71ff7dceea1b343ad39bf48e84c0fb1ce95	chore(release): prepare v2.27.0

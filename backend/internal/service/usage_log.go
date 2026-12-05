@@ -104,6 +104,9 @@ func ApplyLegacyRequestFields(requestType RequestType, fallbackStream bool, fall
 }
 
 type UsageLog struct {
+	// ProcurementCostSnapshot records supplier cost evidence for this usage row.
+	ProcurementCostSnapshot *ProcurementCostSnapshot `json:",omitempty"`
+
 	// Platform is the immutable concrete upstream provider captured for this request.
 	// Empty values represent historical or manually-created logs with unknown provider.
 	Platform      string
@@ -192,6 +195,8 @@ type UsageLog struct {
 	AccountRateMultiplier *float64
 	// AccountStatsCost 账号统计定价预计算费用（nil = 使用默认公式 total_cost × account_rate_multiplier）
 	AccountStatsCost *float64
+
+	CustomerCostDetails *CustomerCostDetails
 
 	BillingType        int8
 	RequestType        RequestType

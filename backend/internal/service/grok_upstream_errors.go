@@ -10,6 +10,8 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+const GrokUnknownForbiddenReason GatewayFailureReason = "grok_unknown_forbidden"
+
 // isGrokContentPolicyRejection identifies request-scoped safety refusals from
 // xAI. These failures are caused by the prompt or media, so retrying another
 // OAuth account cannot change the outcome and would incorrectly drain a pool.

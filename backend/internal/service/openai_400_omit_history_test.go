@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -233,4 +234,35 @@ func TestOpenAI400HistoryNativeRetrySequence(t *testing.T) {
 			require.Equal(t, "same_account_retry_scheduled", openAI400HistoryDiagnostic(c).Decision)
 		})
 	}
+}
+
+const history400Input = `[{"type":"reasoning","encrypted_content":"AAAA-fixture-1111","summary":[{"type":"summary_text","text":"visible reasoning one"}]},{"type":"reasoning","encrypted_content":"BBBB-fixture-2222","summary":[{"type":"summary_text","text":"visible reasoning two"}]},{"type":"function_call","name":"inspect","call_id":"call_fixture","arguments":"{\"sequence\":9007199254740993}"},{"type":"function_call_output","call_id":"call_fixture","output":"already completed"},{"role":"user","content":"Explain the recorded result","sequence":9007199254740993}]`
+const history400Failure = `{"error":{"code":"invalid_encrypted_content","message":"The encrypted content could not be verified."}}`
+
+func history400Body(input string, stream bool) []byte {
+	return []byte(fmt.Sprintf(`{"model":"gpt-5.1","stream":%t,"input":%s}`, stream, input))
+}
+
+type history400SettingsRepo struct {
+	SettingRepository
+	values map[string]string
+}
+
+func (s *history400SettingsRepo) GetValue(_ context.Context, key string) (string, error) {
+	if v, ok := s.values[key]; ok { return v, nil }; return "", ErrSettingNotFound
+}
+func (s *history400SettingsRepo) GetValueString(_ context.Context, key string) (string, error) {
+	return s.values[key], nil
+}
+func (s *history400SettingsRepo) GetMultiple(_ context.Context, keys []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, key := range keys {
+		if v, ok := s.values[key]; ok {
+			out[key] = v
+		}
+	}
+	return out, nil
+}
+func enableHistory400(s *OpenAIGatewayService, enabled bool) {
+	s.settingService = NewSettingService(&history400SettingsRepo{values: map[string]string{SettingKeyOpenAI400OmitEncryptedHistoryEnabled: fmt.Sprint(enabled)}}, s.cfg)
 }

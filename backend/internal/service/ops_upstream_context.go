@@ -173,14 +173,20 @@ func IsOpsRequestScopedError(c *gin.Context) bool {
 	return c != nil && c.GetBool(OpsRequestScopedErrorKey)
 }
 
+type OpsUpstreamWSFailure struct {
+	Phase     string
+	CloseCode int
+}
+
 // OpsStreamError 描述承载在 2xx 响应上的带内错误：网关在响应状态已固化为 200 之后
 // 就地以 SSE error 帧返回的错误（并发限流回退、Wait 后二次计费校验失败、流开始后才无
 // 可用账号等），以及上游 2xx 正文或事件里携带的错误结果（NonStream 标记非流式正文）。
 // 由于 HTTP 状态码停留在 2xx，ops_error_logger 中间件在 status<400 分支消费该标记并
 // 补记错误日志；标记方是 handler.handleStreamingAwareError 或各 service 的带内检测。
 type OpsStreamError struct {
-	LedgerReceipt  requestledger.Receipt
-	ledgerExplicit bool
+	UpstreamWSFailure *OpsUpstreamWSFailure
+	LedgerReceipt     requestledger.Receipt
+	ledgerExplicit    bool
 	// ErrType 是写入 SSE 帧的对客错误类型（如 rate_limit_error / upstream_error / api_error）。
 	ErrType string
 	// Code 是可选的稳定错误分类；用于既保留通用 OpenAI error.type，又向客户端和 Ops
@@ -464,9 +470,10 @@ const openAI400HistoryDiagnosticKey = "openai_400_history_diagnostic"
 
 // Only fixed decisions and booleans are persisted in Ops attempt details.
 type OpenAI400HistoryDiagnostic struct {
-	Applied  bool   `json:"applied"`
-	After409 bool   `json:"after_409"`
-	Decision string `json:"decision"`
+	Applied   bool   `json:"applied"`
+	After409  bool   `json:"after_409"`
+	Decision  string `json:"decision"`
+	Subreason string `json:"subreason,omitempty"`
 }
 
 func sanitizeOpenAI400HistoryDiagnostic(d *OpenAI400HistoryDiagnostic) *OpenAI400HistoryDiagnostic {
@@ -478,6 +485,15 @@ func sanitizeOpenAI400HistoryDiagnostic(d *OpenAI400HistoryDiagnostic) *OpenAI40
 		"delivery_unconfirmed", "history_integrity", "ownership_unavailable", "no_eligible_history",
 		"same_account_retry_scheduled":
 		copy := *d
+		if copy.Decision != "no_eligible_history" {
+			copy.Subreason = ""
+		} else {
+			switch copy.Subreason {
+			case "invalid_json", "provider_pointer", "input_not_array", "provider_reference", "provider_compaction", "current_task_missing", "current_task_unreadable", "ciphertext_not_string", "current_reasoning_ciphertext", "current_agent_ciphertext", "current_other_ciphertext", "ciphertext_item_unsupported", "reasoning_field_unsupported", "reasoning_content_unsupported", "reasoning_part_unsupported", "agent_content_unsupported", "current_part_ciphertext", "no_ciphertext_converted", "serialization_failed":
+			default:
+				copy.Subreason = ""
+			}
+		}
 		return &copy
 	default:
 		return nil
@@ -546,6 +562,9 @@ type OpsUpstreamErrorEvent struct {
 	Message string `json:"message,omitempty"`
 	Detail  string `json:"detail,omitempty"`
 
+	// ReportedHeaders records only variable-driven header overrides sent upstream.
+	ReportedHeaders map[string]string `json:"reported_headers,omitempty"`
+
 	// SkipMonitoring is request-local rule state. It is intentionally excluded
 	// from persisted attempt JSON. The logger consults it only when this event is
 	// the final client-visible failure; recovered attempts remain provider-health
@@ -601,6 +620,9 @@ func appendOpsUpstreamError(c *gin.Context, ev OpsUpstreamErrorEvent) {
 	ev.Detail = strings.TrimSpace(ev.Detail)
 	if ev.Message != "" {
 		ev.Message = sanitizeUpstreamErrorMessage(ev.Message)
+	}
+	if ev.ReportedHeaders == nil && c.Request != nil {
+		ev.ReportedHeaders = headerOverrideReportedHeaders(c.Request.Context(), ev.AccountID)
 	}
 
 	var existing []*OpsUpstreamErrorEvent

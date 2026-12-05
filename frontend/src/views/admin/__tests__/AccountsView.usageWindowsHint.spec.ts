@@ -176,7 +176,10 @@ describe('admin AccountsView usage windows hint', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    expect(getAllProxies).toHaveBeenCalledTimes(1)
+    expect(getAllGroups).toHaveBeenCalledTimes(1)
     expect(wrapper.get('[data-test="account-filters"]').attributes('data-group-count')).toBe('1')
+    wrapper.unmount()
   })
 
   it('renders an explanatory tooltip next to the usage windows column header', async () => {

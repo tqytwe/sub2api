@@ -139,12 +139,12 @@
                   :title="tierHint(m)"
                   >{{ tierLabel(iv) }}</span
                 >
-                {{ official(iv.input_price) }} / {{ official(iv.output_price) }}
+                {{ official(iv.input_price, m) }} / {{ official(iv.output_price, m) }}
               </div>
             </template>
             <span v-else
-              >{{ official(m.official_pricing?.input_price) }} /
-              {{ official(m.official_pricing?.output_price) }}</span
+              >{{ official(m.official_pricing?.input_price, m) }} /
+              {{ official(m.official_pricing?.output_price, m) }}</span
             >
           </td>
         </tr>
@@ -167,6 +167,7 @@ import {
   type BillingMode
 } from '@/constants/channel'
 import type { PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
+import { formatPlazaPrice, plazaOfficialCurrency, type PlazaPriceDisplay } from '@/utils/plazaCurrency'
 import type { UserPricingInterval } from '@/api/channels'
 
 function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
@@ -200,6 +201,7 @@ const props = defineProps<{
    */
   peakWindow?: string
   peakRateMultiplier?: number | null
+  priceDisplay?: PlazaPriceDisplay
 }>()
 
 const { t, locale } = useI18n()
@@ -280,7 +282,7 @@ function periodRate(period: PlazaTimePricingPeriod): number {
 function paidPerMillion(value: number | null | undefined, period: PlazaTimePricingPeriod | null = null): string {
   if (value == null) return '-'
   const rate = period ? periodRate(period) : effectiveRate.value
-  return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS)
+  return formatPlazaPrice(value * rate, PER_MILLION, 'credit', props.priceDisplay)
 }
 
 /** 非 token 行的生效倍率，图片和视频可分别覆盖通用倍率。 */
@@ -305,9 +307,9 @@ function paidRequestPrice(
 }
 
 /** 官方参考价不乘倍率。 */
-function official(value: number | null | undefined): string {
+function official(value: number | null | undefined, model: PlazaModel): string {
   if (value == null) return '-'
-  return formatScaled(value, PER_MILLION, MIN_DECIMALS)
+  return formatPlazaPrice(value, PER_MILLION, 'usd', props.priceDisplay, plazaOfficialCurrency(model, props.priceDisplay))
 }
 
 /** 非 token 计费的单位后缀:按图片 → “/ 张”,按次 → “/ 次”。 */

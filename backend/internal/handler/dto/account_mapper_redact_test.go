@@ -9,6 +9,17 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
+func TestAccountGatewayDTORedactsCallingKey(t *testing.T) {
+	account := &service.Account{Platform: service.PlatformGateway, Type: service.AccountTypeGateway,
+		Credentials: map[string]any{"upstream_kind": "new_api", "base_url": "https://gateway.example", "api_key": "synthetic-gateway-secret"}}
+	got := AccountFromServiceShallow(account)
+	require.Equal(t, "new_api", got.Credentials["upstream_kind"])
+	require.True(t, got.CredentialsStatus["has_api_key"])
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "synthetic-gateway-secret")
+}
+
 func TestAccountFromServiceShallow_RedactsSensitiveCredentials(t *testing.T) {
 	src := &service.Account{
 		ID:       42,
@@ -99,4 +110,18 @@ func TestAccountFromServiceShallow_NilCredentialsOmitsStatus(t *testing.T) {
 	require.NotNil(t, got)
 	require.Nil(t, got.Credentials)
 	require.Nil(t, got.CredentialsStatus)
+}
+
+func TestAccountFromServiceRedactsCodexTicketMaterial(t *testing.T) {
+	account := &service.Account{Extra: map[string]any{
+		"codex_turn_ticket:test-model": map[string]any{"state": "sample-private-state", "harvest_cookies": []string{"sample-private-cookie"}},
+		"codex_harvest_proxy_url":      "sample-private-proxy",
+		"openai_excel_bps":             true,
+		service.OpenAISIWCEnabledKey:   false,
+	}}
+	want := map[string]any{"openai_excel_bps": true, service.OpenAISIWCEnabledKey: false}
+	detail := AccountFromService(account)
+	require.Equal(t, want, detail.Extra)
+	require.Equal(t, want, AccountListItemFromAccount(detail).Extra)
+	require.Len(t, account.Extra, 4)
 }
