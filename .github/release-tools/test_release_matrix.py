@@ -36,7 +36,7 @@ class ReleaseMatrixTest(unittest.TestCase):
         self.pin = {
             'schema_version': 1, 'source_repository': 'ranxi2001/sub2api',
             'source_remote': 'https://github.com/ranxi2001/sub2api.git',
-            'release_tag': 'v2.23.1', 'version_file': '2.23.1',
+            'release_tag': 'v2.27.0', 'version_file': '2.27.0',
             'tag_object': 'b' * 40, 'release_commit': 'c' * 40,
             'production_repository': 'tqytwe/sub2api', 'production_branch': 'play/main',
             'analysis_base': 'd' * 40, 'fully_migrated': False,
