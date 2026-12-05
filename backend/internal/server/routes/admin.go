@@ -3,10 +3,10 @@ package routes
 
 import (
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	adminhandler "github.com/Wei-Shaw/sub2api/internal/handler/admin"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -22,9 +22,6 @@ func RegisterAdminRoutes(
 ) {
 	// 插件 UI 使用短时能力 URL，仅提供经过安装校验的静态资源。
 	v1.GET("/plugin-ui/:token/*path", h.Admin.Plugin.ServeUIAsset)
-
-	// 纯协议 worker 不使用管理员 JWT。它必须提供独立的高熵
-	// OPENAI_REAUTH_WORKER_TOKEN，handler 还会校验任务归属。
 	if h != nil && h.Admin != nil && h.Admin.OpenAIOAuthReauth != nil {
 		registerOpenAIOAuthReauthWorkerRoutes(v1, h)
 	}
@@ -35,31 +32,23 @@ func RegisterAdminRoutes(
 	admin.Use(panelRateLimiter.Global())
 	// 审计中间件挂在认证之后：所有管理面变更类操作 + 敏感读取入审计日志
 	admin.Use(gin.HandlerFunc(auditLog))
-	admin.Use(h.Admin.Account.AuthorizeObserver)
 	admin.Use(middleware.AdminComplianceGuard(settingService))
+	if h != nil && h.Admin != nil && h.Admin.AccountOps != nil {
+		registerAccountOpsRoutes(admin, h.Admin.AccountOps)
+	}
+	if h.RequestLedger != nil {
+		admin.GET("/requests", h.RequestLedger.ListAdmin)
+		admin.GET("/requests/:id", h.RequestLedger.GetAdmin)
+		admin.GET("/requests/:id/routing", h.RequestLedger.RoutingAdmin)
+		admin.GET("/requests/:id/identifiers", h.RequestLedger.IdentifierAdmin)
+		admin.GET("/requests/:id/usage/:usage_id", h.RequestLedger.UsageAdmin)
+	}
 	// 受限密钥的账户操作走独立资源校验，普通管理员保持原处理器。
 	admin.Use(h.Admin.Account.ScopedAdminKeyAccounts)
-	registerQQBotAdminRoutes(admin, h)
-	if h.Lottery != nil {
-		lottery := admin.Group("/lottery")
-		lottery.GET("/settings", h.Lottery.Settings)
-		lottery.PUT("/settings", h.Lottery.SaveSettings)
-		lottery.DELETE("/pools/:id", h.Lottery.DeletePool)
-		lottery.DELETE("/pools/:id/prizes/:prize_id", h.Lottery.DeletePrize)
-		lottery.GET("/pools", h.Lottery.AdminPools)
-		lottery.POST("/pools", h.Lottery.SavePool)
-		lottery.PUT("/pools/:id", h.Lottery.SavePool)
-		lottery.POST("/pools/:id/prizes", h.Lottery.SavePrize)
-		lottery.PUT("/pools/:id/prizes/:prize_id", h.Lottery.SavePrize)
-		lottery.GET("/records", h.Lottery.AdminRecords)
-		lottery.GET("/ledger", h.Lottery.AdminLedger)
-		lottery.GET("/invitations", h.Lottery.AdminInvitations)
-	}
 	{
-		// Optional region-to-Pod routing, configured inside Gateway settings.
-		admin.GET("/serverless", h.Admin.Setting.GetServerless)
-		admin.PUT("/serverless", h.Admin.Setting.SaveServerless)
-		admin.POST("/serverless/pods/:id/probe", h.Admin.Setting.ProbeServerless)
+		if h.PelicanShowcase != nil && h.Admin != nil && h.Admin.PelicanGroupTest != nil {
+			registerPelicanShowcaseRoutes(admin, h)
+		}
 		// 部署与运营合规确认
 		registerAdminComplianceRoutes(admin, h)
 
@@ -97,6 +86,9 @@ func RegisterAdminRoutes(
 		// 代理管理
 		registerProxyRoutes(admin, h, stepUpAuth)
 
+		// IP 风险检测、策略和可回滚处置
+		registerIPRiskRoutes(admin, h)
+
 		// 卡密管理
 		registerRedeemCodeRoutes(admin, h)
 
@@ -105,19 +97,7 @@ func RegisterAdminRoutes(
 
 		// 系统设置
 		registerSettingsRoutes(admin, h, stepUpAuth)
-		if h.Admin.RequestCapture != nil {
-			captures := admin.Group("/request-captures")
-			captures.Use(h.Admin.RequestCapture.Gate)
-			captures.GET("", h.Admin.RequestCapture.List)
-			captures.POST("", h.Admin.RequestCapture.Create)
-			captures.POST("/:task/stop", h.Admin.RequestCapture.Stop)
-			captures.DELETE("/:task", h.Admin.RequestCapture.Delete)
-			captures.GET("/:task/requests", h.Admin.RequestCapture.Records)
-			captures.GET("/:task/requests/:record", h.Admin.RequestCapture.Detail)
-			captures.GET("/:task/requests/:record/content/:part", h.Admin.RequestCapture.Content)
-			captures.GET("/:task/export", h.Admin.RequestCapture.Export)
-			captures.GET("/:task/requests/:record/export", h.Admin.RequestCapture.Export)
-		}
+		registerKeyRiskRoutes(admin, h)
 
 		// 数据管理
 		registerDataManagementRoutes(admin, h, stepUpAuth)
@@ -154,10 +134,6 @@ func RegisterAdminRoutes(
 
 		// 定时测试计划
 		registerScheduledTestRoutes(admin, h)
-		registerControlledExperimentRoutes(admin, h)
-
-		// 鹈鹕测智用户展示
-		registerPelicanShowcaseRoutes(admin, h)
 
 		// 渠道管理
 		registerChannelRoutes(admin, h)
@@ -174,10 +150,188 @@ func RegisterAdminRoutes(
 		registerPromptAuditRoutes(admin, h)
 
 		// 邀请返利（专属用户管理）
-		registerAffiliateRoutes(admin, h)
+		registerAffiliateRoutes(admin, h, stepUpAuth)
+		registerMobileAttributionRoutes(admin, h)
+
+		registerAdminPlayRoutes(admin, h, stepUpAuth)
+
+		registerWithdrawalRoutes(admin, h, stepUpAuth)
+
+		registerFundRoutes(admin, h, stepUpAuth)
+
+		registerModelPlazaAdminRoutes(admin, h)
 
 		// 操作审计日志
 		registerAuditLogRoutes(admin, h, stepUpAuth)
+	}
+}
+
+func registerKeyRiskRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	if h == nil || h.Admin == nil || h.Admin.Setting == nil {
+		return
+	}
+	settings := admin.Group("/settings")
+	settings.GET("/key-risk", h.Admin.Setting.GetKeyRisk)
+	settings.PUT("/key-risk", h.Admin.Setting.SaveKeyRisk)
+	settings.POST("/key-risk/:id", h.Admin.Setting.ActOnKeyRisk)
+}
+
+func registerMobileAttributionRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	attribution := admin.Group("/mobile-attribution")
+	{
+		attribution.GET("/installations", h.Admin.MobileAttribution.Installations)
+		attribution.GET("/funnel", h.Admin.MobileAttribution.Funnel)
+	}
+}
+
+func registerPelicanShowcaseRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	admin.GET("/pelican-showcase/settings", h.PelicanShowcase.GetSettings)
+	admin.PUT("/pelican-showcase/settings", h.PelicanShowcase.UpdateSettings)
+	admin.DELETE("/pelican-showcase/items/:id", h.PelicanShowcase.DeleteItem)
+	admin.GET("/pelican-group-tests", h.Admin.PelicanGroupTest.ListPlans)
+	admin.POST("/pelican-group-tests", h.Admin.PelicanGroupTest.CreatePlan)
+	admin.PUT("/pelican-group-tests/:id", h.Admin.PelicanGroupTest.UpdatePlan)
+	admin.DELETE("/pelican-group-tests/:id", h.Admin.PelicanGroupTest.DeletePlan)
+	admin.POST("/pelican-group-tests/:id/run", h.Admin.PelicanGroupTest.RunPlan)
+	admin.GET("/pelican-group-test-results", h.Admin.PelicanGroupTest.ListResults)
+	admin.GET("/pelican-group-test-results/:id", h.Admin.PelicanGroupTest.GetResult)
+}
+
+func registerIPRiskRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	ipRisk := admin.Group("/ip-risk")
+	{
+		ipRisk.GET("/overview", h.Admin.IPRisk.GetOverview)
+		ipRisk.GET("/runtime", h.Admin.IPRisk.GetRuntime)
+		ipRisk.GET("/cases", h.Admin.IPRisk.ListCases)
+		ipRisk.GET("/cases/:id", h.Admin.IPRisk.GetCase)
+		ipRisk.POST("/cases/:id/actions/preview", h.Admin.IPRisk.PreviewAction)
+		ipRisk.POST("/cases/:id/actions", h.Admin.IPRisk.ExecuteAction)
+		ipRisk.POST("/scans", h.Admin.IPRisk.StartScan)
+		ipRisk.GET("/scans/:id", h.Admin.IPRisk.GetScan)
+		ipRisk.GET("/config", h.Admin.IPRisk.GetConfig)
+		ipRisk.PUT("/config", h.Admin.IPRisk.UpdateConfig)
+		ipRisk.GET("/policies", h.Admin.IPRisk.ListPolicies)
+		ipRisk.POST("/policies", h.Admin.IPRisk.CreatePolicy)
+		ipRisk.PUT("/policies/:id", h.Admin.IPRisk.UpdatePolicy)
+		ipRisk.DELETE("/policies/:id", h.Admin.IPRisk.DeletePolicy)
+		ipRisk.GET("/actions", h.Admin.IPRisk.ListActions)
+		ipRisk.POST("/actions/:id/rollback", h.Admin.IPRisk.RollbackAction)
+	}
+}
+
+func registerFundRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
+	funds := admin.Group("/funds")
+	{
+		funds.GET("/refund-requests", h.Admin.Fund.ListRefunds)
+		funds.GET("/refund-requests/:request_no", h.Admin.Fund.GetRefund)
+		funds.POST("/refund-requests/:request_no/approve", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.ApproveRefund)
+		funds.POST("/refund-requests/:request_no/reject", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.RejectRefund)
+		funds.GET("/refund-requests/:request_no/payout-sensitive", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.GetRefundPayoutSensitive)
+		funds.POST("/refund-requests/:request_no/mark-paid", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.MarkRefundPaid)
+		funds.POST("/gifts", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.GrantGift)
+		funds.POST("/compensations", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.GrantCompensation)
+		funds.POST("/offline-recharges", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.GrantOfflineRecharge)
+		funds.GET("/accounts/search", h.Admin.Fund.SearchAccounts)
+		funds.GET("/operations", h.Admin.Fund.ListOperations)
+		funds.GET("/operations/:operation_no", h.Admin.Fund.GetOperation)
+		funds.GET("/operations/:operation_no/sensitive", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.GetOperationSensitive)
+		funds.POST("/operations/:operation_no/corrections", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.CorrectOperation)
+		funds.POST("/operations/:operation_no/corrections/retry", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.RetryOperationCorrection)
+		funds.POST("/operations/:operation_no/corrections/cancel", gin.HandlerFunc(stepUpAuth), h.Admin.Fund.CancelOperationCorrection)
+	}
+}
+
+func registerWithdrawalRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
+	withdrawals := admin.Group("/withdrawals")
+	{
+		withdrawals.GET("", h.Admin.Withdrawal.List)
+		withdrawals.GET("/settings", h.Admin.Withdrawal.GetSettings)
+		withdrawals.PUT("/settings", h.Admin.Withdrawal.UpdateSettings)
+		withdrawals.POST("/user-settings/batch", h.Admin.Withdrawal.BatchUpdateUserSettings)
+		withdrawals.GET("/users/:id/settings", h.Admin.Withdrawal.GetUserSettings)
+		withdrawals.PUT("/users/:id/settings", h.Admin.Withdrawal.UpdateUserSettings)
+		withdrawals.POST("/users/:id/recompute", h.Admin.Withdrawal.DryRunUserRecompute)
+		withdrawals.POST("/users/:id/recompute/execute", gin.HandlerFunc(stepUpAuth), h.Admin.Withdrawal.ExecuteUserRecompute)
+		withdrawals.GET("/:id", h.Admin.Withdrawal.Get)
+		withdrawals.POST("/:id/approve", gin.HandlerFunc(stepUpAuth), h.Admin.Withdrawal.Approve)
+		withdrawals.POST("/:id/reject", gin.HandlerFunc(stepUpAuth), h.Admin.Withdrawal.Reject)
+		withdrawals.GET("/:id/payout-sensitive", gin.HandlerFunc(stepUpAuth), h.Admin.Withdrawal.GetSensitivePayout)
+		withdrawals.POST("/:id/mark-paid", gin.HandlerFunc(stepUpAuth), h.Admin.Withdrawal.MarkPaid)
+	}
+}
+
+func registerModelPlazaAdminRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	catalog := admin.Group("/model-plaza")
+	{
+		catalog.GET("", h.Admin.ModelCatalog.List)
+		catalog.PUT("", h.Admin.ModelCatalog.Upsert)
+		catalog.DELETE("/:id", h.Admin.ModelCatalog.Delete)
+		catalog.POST("/batch-visibility", h.Admin.ModelCatalog.BatchVisibility)
+		catalog.POST("/batch-groups", h.Admin.ModelCatalog.BatchGroups)
+		catalog.POST("/sync-jobs", h.Admin.ModelCatalog.CreateSyncJob)
+		catalog.GET("/sync-jobs/:id", h.Admin.ModelCatalog.GetSyncJob)
+		catalog.GET("/discoveries", h.Admin.ModelCatalog.ListDiscoveries)
+		catalog.POST("/discoveries/import", h.Admin.ModelCatalog.ImportDiscoveries)
+	}
+}
+
+func registerAdminPlayRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
+	play := admin.Group("/play")
+	{
+		play.GET("/blindbox/pool", h.Admin.Play.GetBlindboxPool)
+		play.PUT("/blindbox/pool", h.Admin.Play.UpdateBlindboxPool)
+		play.GET("/campaigns", h.Admin.Play.ListCampaigns)
+		play.POST("/campaigns", gin.HandlerFunc(stepUpAuth), h.Admin.Play.CreateCampaign)
+		play.PUT("/campaigns/:id", gin.HandlerFunc(stepUpAuth), h.Admin.Play.UpdateCampaign)
+		play.DELETE("/campaigns/:id", gin.HandlerFunc(stepUpAuth), h.Admin.Play.DeleteCampaign)
+		play.GET("/quiz/questions", h.Admin.Play.ListQuizQuestions)
+		play.POST("/quiz/questions", h.Admin.Play.CreateQuizQuestion)
+		play.PUT("/quiz/questions/:id", h.Admin.Play.UpdateQuizQuestion)
+		play.DELETE("/quiz/questions/:id", h.Admin.Play.DeleteQuizQuestion)
+		play.GET("/summary", h.Admin.Play.Summary)
+		play.GET("/growth/cohort", h.Admin.Play.GrowthCohort)
+		play.GET("/growth/governance", h.Admin.Play.GrowthGovernance)
+		play.GET("/growth/reward-readiness", h.Admin.Play.RewardReadiness)
+		play.POST("/growth/governance/approve", gin.HandlerFunc(stepUpAuth), h.Admin.Play.ApproveGrowthGovernance)
+		play.POST("/growth/governance/revoke", gin.HandlerFunc(stepUpAuth), h.Admin.Play.RevokeGrowthGovernance)
+		play.GET("/membership/overview", h.Admin.Play.MembershipOverview)
+		play.GET("/membership/users", h.Admin.Play.MembershipUsers)
+		play.GET("/membership/users/:id", h.Admin.Play.MembershipUser)
+		play.GET("/membership/vip-config", h.Admin.Play.VIPConfig)
+		play.POST("/membership/vip-config/preview", h.Admin.Play.PreviewVIPConfig)
+		play.PUT("/membership/vip-config", gin.HandlerFunc(stepUpAuth), h.Admin.Play.PublishVIPConfig)
+		play.GET("/app-analytics", h.Admin.Play.AppAnalytics)
+		play.GET("/arena/users/:id/report", h.Admin.Play.ArenaUserReport)
+		play.GET("/arena/periods/:id/accounting-preview", h.Admin.Play.ArenaAccountingPreview)
+		play.POST("/arena/periods/:id/accounting-activate", gin.HandlerFunc(stepUpAuth), h.Admin.Play.ActivateArenaAccounting)
+		play.GET("/arena/periods", h.Admin.Play.ListArenaPeriods)
+		play.GET("/arena/leaderboard", h.Admin.Play.ArenaLeaderboard)
+		play.GET("/arena/rewards", h.Admin.Play.GetArenaRewardSettings)
+		play.PUT("/arena/rewards", gin.HandlerFunc(stepUpAuth), h.Admin.Play.UpdateArenaRewardSettings)
+		play.POST("/arena/settle", gin.HandlerFunc(stepUpAuth), h.Admin.Play.ArenaSettle)
+		play.GET("/checkin/records", h.Admin.Play.ListCheckinRecords)
+		play.POST("/checkin/repair-preview", h.Admin.Play.PreviewCheckinRepair)
+		play.POST("/checkin/repair", gin.HandlerFunc(stepUpAuth), h.Admin.Play.RepairCheckins)
+		play.GET("/checkin/milestones", h.Admin.Play.GetCheckinMilestoneSettings)
+		play.PUT("/checkin/milestones", gin.HandlerFunc(stepUpAuth), h.Admin.Play.UpdateCheckinMilestoneSettings)
+		play.GET("/mobile-feedback", h.Admin.Play.ListMobileFeedback)
+		play.GET("/mobile-feedback/:id", h.Admin.Play.GetMobileFeedback)
+		play.PATCH("/mobile-feedback/:id", h.Admin.Play.UpdateMobileFeedback)
+		play.GET("/mobile-releases", h.Admin.Play.ListMobileReleases)
+		play.POST("/mobile-releases/upload", h.Admin.Play.UploadMobileRelease)
+		play.POST("/mobile-releases/:id/publish", h.Admin.Play.PublishMobileRelease)
+		play.POST("/mobile-releases/:id/pause", h.Admin.Play.PauseMobileRelease)
+		play.POST("/mobile-releases/:id/retire", h.Admin.Play.RetireMobileRelease)
+		play.GET("/teams", h.Admin.Play.ListTeams)
+		play.GET("/teams/:id", h.Admin.Play.GetTeam)
+		play.GET("/teams/:id/member-candidates", h.Admin.Play.ListTeamMemberCandidates)
+		play.POST("/teams/:id/members", h.Admin.Play.AddOrMoveTeamMember)
+		play.GET("/teams/:id/events", h.Admin.Play.ListTeamEvents)
+		play.GET("/teams/:id/settlements", h.Admin.Play.GetTeamSettlements)
+		play.GET("/team-rewards/settings", h.Admin.Play.GetTeamRewardSettings)
+		play.PUT("/team-rewards/settings", h.Admin.Play.UpdateTeamRewardSettings)
+		play.GET("/team-rewards/settlements", h.Admin.Play.ListTeamRewardSettlements)
+		play.POST("/team-rewards/settlements/:id/retry", h.Admin.Play.RetryTeamRewardSettlement)
 	}
 }
 
@@ -225,21 +379,14 @@ func registerContentModerationRoutes(admin *gin.RouterGroup, h *handler.Handlers
 	risk := admin.Group("/risk-control")
 	{
 		risk.GET("/config", h.Admin.ContentModeration.GetConfig)
+		risk.GET("/accounts/search", h.Admin.ContentModeration.SearchAccounts)
 		risk.PUT("/config", h.Admin.ContentModeration.UpdateConfig)
 		risk.POST("/api-keys/test", h.Admin.ContentModeration.TestAPIKeys)
 		risk.GET("/status", h.Admin.ContentModeration.GetStatus)
-		risk.GET("/safety-prompt/config", h.Admin.ContentModeration.GetSafetyPromptConfig)
-		risk.PUT("/safety-prompt/config", h.Admin.ContentModeration.UpdateSafetyPromptConfig)
-		risk.GET("/safety-prompt/events", h.Admin.ContentModeration.ListSafetyPromptEvents)
 		risk.GET("/logs", h.Admin.ContentModeration.ListLogs)
-		risk.GET("/evidence/config", h.Admin.ContentModeration.GetCyberEvidenceConfig)
-		risk.PUT("/evidence/config", h.Admin.ContentModeration.UpdateCyberEvidenceConfig)
-		risk.GET("/logs/:id/evidence", h.Admin.ContentModeration.GetCyberEvidence)
-		risk.GET("/logs/:id/evidence/export", h.Admin.ContentModeration.ExportCyberEvidence)
-		risk.DELETE("/logs/:id/evidence", h.Admin.ContentModeration.DeleteCyberEvidence)
+		risk.GET("/users", h.Admin.ContentModeration.ListModerationUsers)
+		risk.GET("/users/:user_id", h.Admin.ContentModeration.GetModerationUser)
 		risk.POST("/users/:user_id/unban", h.Admin.ContentModeration.UnbanUser)
-		risk.GET("/users", h.Admin.ContentModeration.ListUsers)
-		risk.GET("/users/:user_id", h.Admin.ContentModeration.GetUser)
 		risk.POST("/users/:user_id/actions", h.Admin.ContentModeration.ManageUser)
 		risk.DELETE("/hashes", h.Admin.ContentModeration.DeleteFlaggedHash)
 		risk.DELETE("/hashes/all", h.Admin.ContentModeration.ClearFlaggedHashes)
@@ -256,8 +403,11 @@ func registerAdminAPIKeyRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 func registerOpsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	ops := admin.Group("/ops")
 	{
-		// AI observe mode uses a separate bounded companion service. These routes
-		// deliberately grant no production account/scheduling mutation capability.
+		ops.GET("/ai/foundation", h.Admin.Ops.GetAIOpsFoundation)
+		ops.GET("/ai/fallback-policy", h.Admin.Ops.GetAIOpsFallback)
+		ops.PUT("/ai/fallback-policy", h.Admin.Ops.SaveAIOpsFallback)
+		ops.GET("/ai/incidents", h.Admin.Ops.GetAIOpsIncidents)
+		ops.POST("/ai/investigations", h.Admin.Ops.InvestigateAIOpsIncident)
 		ops.GET("/ai/status", h.Admin.Ops.GetAIOpsStatus)
 		ops.GET("/ai/runs", h.Admin.Ops.ListAIOpsRuns)
 		ops.GET("/ai/runs/:id", h.Admin.Ops.GetAIOpsRun)
@@ -335,6 +485,7 @@ func registerOpsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		ops.GET("/ingress-rejections", h.Admin.Ops.ListIngressRejects)
 		ops.GET("/ingress-rejections/health", h.Admin.Ops.GetIngressRejectHealth)
 		ops.GET("/auth-cache-invalidation/health", h.Admin.Ops.GetAuthCacheInvalidationHealth)
+		ops.GET("/image-runtimes/health", h.Admin.Ops.GetImageRuntimesHealth)
 
 		// Upstream errors (independent upstream failures)
 		ops.GET("/upstream-errors", h.Admin.Ops.ListUpstreamErrors)
@@ -352,13 +503,32 @@ func registerOpsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		// Dashboard (vNext - raw path for MVP)
 		ops.GET("/dashboard/snapshot-v2", h.Admin.Ops.GetDashboardSnapshotV2)
 		ops.GET("/dashboard/overview", h.Admin.Ops.GetDashboardOverview)
-		ops.GET("/dashboard/network-series", h.Admin.Ops.NetworkSeries)
 		ops.GET("/dashboard/throughput-trend", h.Admin.Ops.GetDashboardThroughputTrend)
 		ops.GET("/dashboard/latency-histogram", h.Admin.Ops.GetDashboardLatencyHistogram)
+		ops.GET("/dashboard/latency-report", h.Admin.Ops.LatencyReport)
+		ops.GET("/dashboard/network-series", h.Admin.Ops.NetworkSeries)
 		ops.GET("/dashboard/error-trend", h.Admin.Ops.GetDashboardErrorTrend)
 		ops.GET("/dashboard/error-distribution", h.Admin.Ops.GetDashboardErrorDistribution)
 		ops.GET("/dashboard/openai-token-stats", h.Admin.Ops.GetDashboardOpenAITokenStats)
 	}
+}
+
+func registerAccountOpsRoutes(admin *gin.RouterGroup, h *adminhandler.AccountOpsHandler) {
+	admin.GET("/account-ops/config", h.GetConfig)
+	admin.PUT("/account-ops/config", h.SaveConfig)
+	admin.PUT("/account-ops/accounts/:id/balance-notification", h.SetBalanceLowNotification)
+	admin.PUT("/account-ops/notification-settings", h.SaveNotificationSettings)
+	admin.PUT("/account-ops/webhooks/:id", h.SaveWebhook)
+	admin.DELETE("/account-ops/webhooks/:id", h.DeleteWebhook)
+	admin.PUT("/account-ops/rules/batch", h.SaveRulesBatch)
+	admin.PUT("/account-ops/rules/:id", h.SaveRule)
+	admin.DELETE("/account-ops/rules/:id", h.DeleteRule)
+	admin.GET("/account-ops/alerts", h.List)
+	admin.GET("/account-ops/balance-accounts", h.BalanceAccounts)
+	admin.GET("/account-ops/threshold-accounts", h.ThresholdAccounts)
+	admin.GET("/account-ops/groups", h.Groups)
+	admin.PUT("/account-ops/groups", h.SaveGroups)
+	admin.POST("/account-ops/webhooks/:id/test", h.TestWebhook)
 }
 
 func registerDashboardRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
@@ -373,6 +543,7 @@ func registerDashboardRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		dashboard.GET("/api-keys-trend", h.Admin.Dashboard.GetAPIKeyUsageTrend)
 		dashboard.GET("/users-trend", h.Admin.Dashboard.GetUserUsageTrend)
 		dashboard.GET("/users-ranking", h.Admin.Dashboard.GetUserSpendingRanking)
+		dashboard.GET("/billing-surcharge", h.Admin.Dashboard.GetBillingSurchargeReport)
 		dashboard.POST("/users-usage", h.Admin.Dashboard.GetBatchUsersUsage)
 		dashboard.POST("/api-keys-usage", h.Admin.Dashboard.GetBatchAPIKeysUsage)
 		dashboard.GET("/user-breakdown", h.Admin.Dashboard.GetUserBreakdown)
@@ -387,6 +558,12 @@ func registerUserManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		users.GET("/:id", h.Admin.User.GetByID)
 		users.POST("/:id/auth-identities", h.Admin.User.BindAuthIdentity)
 		users.POST("", h.Admin.User.Create)
+		users.POST("/batch-actions/preview", h.Admin.User.PreviewBatchAction)
+		users.POST("/batch-actions", h.Admin.User.ExecuteBatchAction)
+		users.POST("/exclusive-groups/preview", h.Admin.User.PreviewExclusiveGroup)
+		users.POST("/exclusive-groups", h.Admin.User.ExecuteExclusiveGroup)
+		users.POST("/exclusive-groups/csv/preview", h.Admin.User.PreviewExclusiveGroupCSV)
+		users.POST("/exclusive-groups/csv", h.Admin.User.ExecuteExclusiveGroupCSV)
 		users.PUT("/:id", h.Admin.User.Update)
 		users.DELETE("/:id", h.Admin.User.Delete)
 		users.POST("/:id/balance", h.Admin.User.UpdateBalance)
@@ -396,6 +573,7 @@ func registerUserManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		users.GET("/:id/auto-credit", h.Admin.User.GetAutoCredit)
 		users.PUT("/:id/auto-credit", h.Admin.User.SaveAutoCredit)
 		users.POST("/:id/auto-credit/:entry_id/settle", h.Admin.User.SettleAutoCredit)
+		users.GET("/:id/balance-reconciliation", h.Admin.User.GetBalanceReconciliation)
 		users.POST("/:id/replace-group", h.Admin.User.ReplaceGroup)
 		users.GET("/:id/rpm-status", h.Admin.User.GetUserRPMStatus)
 		users.POST("/batch-concurrency", h.Admin.User.BatchUpdateConcurrency)
@@ -446,67 +624,69 @@ func registerGroupRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 }
 
 func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
+	admin.GET("/oauth-auto-config", h.Admin.Account.GetAutoConfig)
+	admin.PUT("/oauth-auto-config", h.Admin.Account.SaveAutoConfig)
+	admin.GET("/oauth-auto-config/events", h.Admin.Account.ListAutoConfigEvents)
 	accounts := admin.Group("/accounts")
 	{
+		accounts.POST("/performance", h.Admin.Account.AccountPerformanceBatch)
+		accounts.PUT("/:id/performance", h.Admin.Account.SaveAccountPerformance)
+		accounts.POST("/:id/performance/release", h.Admin.Account.ReleaseAccountPerformance)
+		accounts.GET("/:id/performance/events", h.Admin.Account.AccountPerformanceEvents)
 		accounts.GET("/openai-request-timezones", h.Admin.Account.GetOpenAIRequestTimezones)
 		accounts.GET("", h.Admin.Account.List)
 		accounts.GET("/concurrency-summary", h.Admin.Account.GetConcurrencySummary)
-		accounts.GET("/management-capabilities", h.Admin.Setting.GetAccountManagementCapabilities)
 		accounts.GET("/upstream-billing-rates", h.Admin.Account.GetUpstreamBillingRates)
 		accounts.GET("/upstream-billing-probe/settings", h.Admin.Account.GetUpstreamBillingProbeSettings)
 		accounts.PUT("/upstream-billing-probe/settings", h.Admin.Account.UpdateUpstreamBillingProbeSettings)
 		accounts.POST("/upstream-billing-probe/batch", h.Admin.Account.ProbeUpstreamBillingBatch)
-		accounts.POST("/upstream-billing-probe/group-preview", h.Admin.Account.PreviewUpstreamGroup)
 		accounts.GET("/ollama-cloud-usage/settings", h.Admin.Account.GetOllamaCloudUsageSettings)
 		accounts.PUT("/ollama-cloud-usage/settings", h.Admin.Account.UpdateOllamaCloudUsageSettings)
-		accounts.GET("/astra-gateway/status", h.Admin.Account.AstraGatewayStatus)
-		accounts.GET("/astra-gateway/history", h.Admin.Account.AstraGatewayHistory)
-		accounts.POST("/astra-gateway/test", h.Admin.Account.AstraGatewayTest)
 		accounts.GET("/opencode-go-usage/settings", h.Admin.Account.GetOpenCodeGoUsageSettings)
 		accounts.PUT("/opencode-go-usage/settings", h.Admin.Account.UpdateOpenCodeGoUsageSettings)
 		accounts.GET("/:id", h.Admin.Account.GetByID)
 		if h.Admin.OpenAIOAuthReauth != nil {
-			accounts.POST("/:id/auth-connections/use-legacy", h.Admin.OpenAIOAuthReauth.SelectLegacyAuthConnection)
-			accounts.PUT("/:id/auth-connections/:connection_id/api-key", h.Admin.OpenAIOAuthReauth.RotateConnectionAPIKey)
 			accounts.GET("/:id/auth-connections", h.Admin.OpenAIOAuthReauth.ListAuthConnections)
 			accounts.POST("/:id/auth-connections", h.Admin.OpenAIOAuthReauth.CreateAuthConnection)
+			accounts.POST("/:id/auth-connections/use-legacy", h.Admin.OpenAIOAuthReauth.SelectLegacyAuthConnection)
 			accounts.PATCH("/:id/auth-connections/:connection_id", h.Admin.OpenAIOAuthReauth.UpdateAuthConnection)
+			accounts.PUT("/:id/auth-connections/:connection_id/api-key", h.Admin.OpenAIOAuthReauth.RotateConnectionAPIKey)
 			accounts.POST("/:id/auth-connections/:connection_id/authorize", h.Admin.OpenAIOAuthReauth.BeginConnectionAuthorization)
 			accounts.POST("/:id/auth-connections/:connection_id/callback", h.Admin.OpenAIOAuthReauth.CompleteConnectionAuthorization)
-			accounts.POST("/:id/auth-connections/:connection_id/authorization-status", h.Admin.OpenAIOAuthReauth.ConnectionAuthorizationStatus)
 			accounts.POST("/:id/auth-connections/:connection_id/revoke", h.Admin.OpenAIOAuthReauth.RevokeAuthConnection)
 			accounts.GET("/:id/openai-reauth", h.Admin.OpenAIOAuthReauth.GetStatus)
+			accounts.DELETE("/:id/siwc", h.Admin.OpenAIOAuthReauth.RevokeSIWC)
 			accounts.GET("/:id/siwc", h.Admin.OpenAIOAuthReauth.SIWCStatus)
 			accounts.POST("/:id/siwc/authorize", h.Admin.OpenAIOAuthReauth.BeginSIWC)
 			accounts.POST("/:id/siwc/callback", h.Admin.OpenAIOAuthReauth.CompleteSIWC)
 			accounts.GET("/:id/totp-rotation", h.Admin.OpenAIOAuthReauth.RotationStatus)
 			accounts.POST("/:id/totp-rotation", h.Admin.OpenAIOAuthReauth.RotateTOTP)
 			accounts.POST("/:id/totp-rotation/verify", h.Admin.OpenAIOAuthReauth.RetryTOTP)
-			accounts.POST("/:id/totp-export", h.Admin.OpenAIOAuthReauth.ExportTOTP)
-			accounts.POST("/totp-recovery-export", h.Admin.OpenAIOAuthReauth.ExportTOTPRecovery)
-			accounts.POST("/:id/totp-recovery-import", h.Admin.OpenAIOAuthReauth.ImportTOTPRecovery)
+			accounts.POST("/:id/totp-export", gin.HandlerFunc(stepUpAuth), h.Admin.OpenAIOAuthReauth.ExportTOTP)
+			accounts.POST("/:id/export-session", gin.HandlerFunc(stepUpAuth), h.Admin.OpenAIOAuthReauth.ExportOpenAISession)
+			accounts.GET("/:id/export-session/:task_id", h.Admin.OpenAIOAuthReauth.GetOpenAISessionExportTask)
+			accounts.GET("/:id/export-session/:task_id/download", gin.HandlerFunc(stepUpAuth), h.Admin.OpenAIOAuthReauth.DownloadOpenAISessionExport)
 			accounts.PUT("/:id/openai-reauth/email", h.Admin.OpenAIOAuthReauth.SaveConfig)
 			accounts.POST("/:id/openai-reauth", h.Admin.OpenAIOAuthReauth.CreateTask)
 		}
+		accounts.GET("/:id/claude/reset-credits", h.Admin.Account.ClaudeResetCredits)
+		// Same protection as the Codex reset-quota route (admin auth, audit, compliance guard).
+		accounts.POST("/:id/claude/reset-credits/redeem", h.Admin.Account.RedeemClaudeResetCredit)
 		accounts.POST("", h.Admin.Account.Create)
 		accounts.POST("/:id/duplicate", h.Admin.Account.Duplicate)
 		accounts.POST("/check-mixed-channel", h.Admin.Account.CheckMixedChannel)
 		accounts.POST("/import/codex-session", h.Admin.Account.ImportCodexSession)
 		accounts.POST("/sync/crs", h.Admin.Account.SyncFromCRS)
 		accounts.POST("/sync/crs/preview", h.Admin.Account.PreviewFromCRS)
-		accounts.POST("/performance", h.Admin.Account.AccountPerformanceBatch)
-		accounts.PUT("/:id/performance", h.Admin.Account.SaveAccountPerformance)
-		accounts.POST("/:id/performance/release", h.Admin.Account.ReleaseAccountPerformance)
-		accounts.GET("/:id/performance/events", h.Admin.Account.AccountPerformanceEvents)
 		accounts.PUT("/:id", h.Admin.Account.Update)
 		accounts.GET("/:id/grok-media-eligibility", h.Admin.Account.GetGrokMediaEligibility)
 		accounts.PUT("/:id/grok-media-eligibility", h.Admin.Account.UpdateGrokMediaEligibility)
+		accounts.PUT("/:id/upstream-billing-probe", h.Admin.Account.SetUpstreamBillingProbeEnabled)
+		accounts.POST("/:id/upstream-billing-probe", h.Admin.Account.ProbeUpstreamBilling)
 		accounts.GET("/:id/upstream-billing-probe/config", h.Admin.Account.GetNewAPIConfig)
 		accounts.POST("/:id/upstream-billing-probe/config/preview", h.Admin.Account.PreviewNewAPIConfig)
 		accounts.PUT("/:id/upstream-billing-probe/config", h.Admin.Account.SaveNewAPIConfig)
 		accounts.DELETE("/:id/upstream-billing-probe/config", h.Admin.Account.DeleteNewAPIConfig)
-		accounts.PUT("/:id/upstream-billing-probe", h.Admin.Account.SetUpstreamBillingProbeEnabled)
-		accounts.POST("/:id/upstream-billing-probe", h.Admin.Account.ProbeUpstreamBilling)
 		accounts.GET("/:id/ollama-cloud-usage", h.Admin.Account.GetOllamaCloudUsage)
 		accounts.PUT("/:id/ollama-cloud-usage/session", h.Admin.Account.SaveOllamaCloudUsageSession)
 		accounts.DELETE("/:id/ollama-cloud-usage/session", h.Admin.Account.DeleteOllamaCloudUsageSession)
@@ -545,14 +725,10 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.DELETE("/:id/schedulable-timers/:action", h.Admin.Account.CancelSchedulableTimer)
 		accounts.POST("/models/sync-upstream-preview", h.Admin.Account.SyncUpstreamModelsPreview)
 		accounts.GET("/:id/models", h.Admin.Account.GetAvailableModels)
-		accounts.GET("/:id/models/reasoning", h.Admin.Account.GetModelReasoning)
 		accounts.POST("/:id/models/sync-upstream", h.Admin.Account.SyncUpstreamModels)
 		accounts.POST("/batch", h.Admin.Account.BatchCreate)
 		// 账号导出泄露上游凭证原文——要求 step-up 2FA
 		accounts.GET("/data", gin.HandlerFunc(stepUpAuth), h.Admin.Account.ExportData)
-		accounts.POST("/:id/export-session", gin.HandlerFunc(stepUpAuth), h.Admin.Account.ExportOpenAISession)
-		accounts.GET("/:id/export-session/:task_id", h.Admin.Account.GetOpenAISessionExportTask)
-		accounts.GET("/:id/export-session/:task_id/download", gin.HandlerFunc(stepUpAuth), h.Admin.Account.DownloadOpenAISessionExport)
 		accounts.POST("/data", h.Admin.Account.ImportData)
 		accounts.POST("/batch-update-credentials", h.Admin.Account.BatchUpdateCredentials)
 		accounts.POST("/batch-refresh-tier", h.Admin.Account.BatchRefreshTier)
@@ -579,22 +755,20 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 
 func registerOpenAIOAuthReauthWorkerRoutes(v1 *gin.RouterGroup, h *handler.Handlers) {
 	worker := v1.Group("/internal/openai-reauth")
-	{
-		worker.POST("/claim", h.Admin.OpenAIOAuthReauth.Claim)
-		worker.POST("/session-export/claim", h.Admin.OpenAIOAuthReauth.ClaimSessionExport)
-		worker.POST("/:task_id/session-export/progress", h.Admin.OpenAIOAuthReauth.SessionExportProgress)
-		worker.POST("/:task_id/session-export/result", h.Admin.OpenAIOAuthReauth.SessionExportResult)
-		worker.POST("/:task_id/session-export/fail", h.Admin.OpenAIOAuthReauth.SessionExportFail)
-		worker.POST("/totp-claim", h.Admin.OpenAIOAuthReauth.ClaimTOTP)
-		worker.POST("/:task_id/totp-phase", h.Admin.OpenAIOAuthReauth.TOTPPhase)
-		worker.POST("/:task_id/totp-finish", h.Admin.OpenAIOAuthReauth.TOTPFinish)
-		worker.POST("/:task_id/totp-recover", h.Admin.OpenAIOAuthReauth.TOTPRecover)
-		worker.POST("/runtime-settings", h.Admin.OpenAIOAuthReauth.RuntimeSettings)
-		worker.POST("/:task_id/progress", h.Admin.OpenAIOAuthReauth.Progress)
-		worker.POST("/:task_id/callback", h.Admin.OpenAIOAuthReauth.Callback)
-		worker.POST("/:task_id/credentials", h.Admin.OpenAIOAuthReauth.Credentials)
-		worker.POST("/:task_id/fail", h.Admin.OpenAIOAuthReauth.Fail)
-	}
+	worker.POST("/runtime-settings", h.Admin.OpenAIOAuthReauth.WorkerRuntimeSettings)
+	worker.POST("/claim", h.Admin.OpenAIOAuthReauth.Claim)
+	worker.POST("/session-export/claim", h.Admin.OpenAIOAuthReauth.ClaimSessionExport)
+	worker.POST("/:task_id/session-export/progress", h.Admin.OpenAIOAuthReauth.SessionExportProgress)
+	worker.POST("/:task_id/session-export/result", h.Admin.OpenAIOAuthReauth.SessionExportResult)
+	worker.POST("/:task_id/session-export/fail", h.Admin.OpenAIOAuthReauth.SessionExportFail)
+	worker.POST("/totp-claim", h.Admin.OpenAIOAuthReauth.ClaimTOTP)
+	worker.POST("/:task_id/totp-phase", h.Admin.OpenAIOAuthReauth.TOTPPhase)
+	worker.POST("/:task_id/totp-finish", h.Admin.OpenAIOAuthReauth.TOTPFinish)
+	worker.POST("/:task_id/totp-recover", h.Admin.OpenAIOAuthReauth.TOTPRecover)
+	worker.POST("/:task_id/progress", h.Admin.OpenAIOAuthReauth.Progress)
+	worker.POST("/:task_id/callback", h.Admin.OpenAIOAuthReauth.Callback)
+	worker.POST("/:task_id/credentials", h.Admin.OpenAIOAuthReauth.Credentials)
+	worker.POST("/:task_id/fail", h.Admin.OpenAIOAuthReauth.Fail)
 }
 
 func registerAnnouncementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
@@ -602,6 +776,7 @@ func registerAnnouncementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	{
 		announcements.GET("", h.Admin.Announcement.List)
 		announcements.POST("", h.Admin.Announcement.Create)
+		announcements.POST("/assets", h.Admin.Announcement.UploadAsset)
 		announcements.GET("/:id", h.Admin.Announcement.GetByID)
 		announcements.PUT("/:id", h.Admin.Announcement.Update)
 		announcements.DELETE("/:id", h.Admin.Announcement.Delete)
@@ -628,6 +803,10 @@ func registerOpenAIOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	{
 		openai.POST("/generate-auth-url", h.Admin.OpenAIOAuth.GenerateAuthURL)
 		openai.POST("/exchange-code", h.Admin.OpenAIOAuth.ExchangeCode)
+		openai.POST("/accounts/:id/excel-oauth/auth-url", h.Admin.OpenAIOAuth.GenerateExcelOAuthAuthURL)
+		openai.GET("/accounts/:id/excel-oauth", h.Admin.OpenAIOAuth.GetExcelOAuthStatus)
+		openai.POST("/accounts/:id/excel-oauth/bind", h.Admin.OpenAIOAuth.BindExcelOAuth)
+		openai.GET("/accounts/:id/excel-oauth/capabilities", h.Admin.OpenAIOAuth.DiscoverExcelOAuthCapabilities)
 		openai.POST("/refresh-token", h.Admin.OpenAIOAuth.RefreshToken)
 		openai.POST("/accounts/:id/refresh", h.Admin.OpenAIOAuth.RefreshAccountToken)
 		openai.POST("/create-from-oauth", h.Admin.OpenAIOAuth.CreateAccountFromOAuth)
@@ -728,6 +907,48 @@ func registerRedeemCodeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 func registerPromoCodeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	promoCodes := admin.Group("/promo-codes")
 	{
+		// Payment coupons share the existing promo-code administration entry,
+		// while keeping their order-discount data model independent from the
+		// legacy registration bonus codes below.
+		coupons := promoCodes.Group("/coupons")
+		{
+			templates := coupons.Group("/templates")
+			{
+				templates.GET("", h.Admin.Coupon.ListTemplates)
+				templates.POST("", h.Admin.Coupon.CreateTemplate)
+				templates.GET("/:id", h.Admin.Coupon.GetTemplate)
+				templates.GET("/:id/claim-policy", h.Admin.Coupon.ClaimPolicy)
+				templates.PUT("/:id/claim-policy", h.Admin.Coupon.ClaimPolicy)
+				templates.PUT("/:id", h.Admin.Coupon.UpdateTemplate)
+				templates.DELETE("/:id", h.Admin.Coupon.DeleteTemplate)
+			}
+
+			userCoupons := coupons.Group("/user-coupons")
+			{
+				userCoupons.GET("", h.Admin.Coupon.ListUserCoupons)
+				userCoupons.POST("/issue", h.Admin.Coupon.IssueUserCoupon)
+				userCoupons.POST("/batches", h.Admin.Coupon.IssueUserCouponBatch)
+				userCoupons.POST("/:id/void", h.Admin.Coupon.VoidUserCoupon)
+			}
+			coupons.GET("/batches", h.Admin.Coupon.ListIssueBatches)
+			coupons.POST("/campaigns/preview", h.Admin.Coupon.PreviewCampaign)
+			coupons.POST("/campaigns/execute", h.Admin.Coupon.ExecuteCampaign)
+			coupons.GET("/summary", h.Admin.Coupon.Summary)
+			coupons.GET("/claim-policies", h.Admin.Coupon.ClaimPolicies)
+			userCoupons.GET("/:id/events", h.Admin.Coupon.Events)
+
+			pools := coupons.Group("/pools")
+			{
+				pools.GET("", h.Admin.Coupon.ListRewardPools)
+				pools.POST("", h.Admin.Coupon.CreateRewardPool)
+				pools.GET("/published", h.Admin.Coupon.GetPublishedRewardPool)
+				pools.GET("/:id", h.Admin.Coupon.GetRewardPool)
+				pools.PUT("/:id", h.Admin.Coupon.UpdateRewardPool)
+				pools.DELETE("/:id", h.Admin.Coupon.DeleteRewardPool)
+				pools.POST("/:id/publish", h.Admin.Coupon.PublishRewardPool)
+			}
+		}
+
 		promoCodes.GET("", h.Admin.Promo.List)
 		promoCodes.GET("/:id", h.Admin.Promo.GetByID)
 		promoCodes.POST("", h.Admin.Promo.Create)
@@ -738,21 +959,25 @@ func registerPromoCodeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 }
 
 func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
+	modelBilling := admin.Group("/model-billing")
+	modelBilling.GET("/config", h.Admin.Setting.GetModelBillingConfig)
+	modelBilling.PUT("/config", h.Admin.Setting.SaveModelBillingConfig)
+
+	priorityScheduling := admin.Group("/priority-scheduling")
+	priorityScheduling.GET("/config", h.Admin.Setting.GetPriorityScheduling)
+	priorityScheduling.PUT("/config", h.Admin.Setting.SavePriorityScheduling)
+	priorityScheduling.GET("/snapshot", h.Admin.Setting.PrioritySchedulingSnapshot)
+	priorityScheduling.GET("/analysis", h.Admin.Account.PrioritySchedulingAnalysis)
+	priorityScheduling.GET("/latency", h.Admin.Account.PrioritySchedulingLatency)
+	priorityScheduling.GET("/models", h.Admin.Account.PrioritySchedulingModels)
+	priorityScheduling.POST("/recompute", h.Admin.Account.RecomputePriorityScheduling)
+	priorityScheduling.GET("/sticky-bindings", h.Admin.Account.PrioritySchedulingStickyBindings)
+	priorityScheduling.POST("/sticky-bindings/clear", h.Admin.Account.ClearPrioritySchedulingStickyBindings)
 	adminSettings := admin.Group("/settings")
 	registerScopedAdminKeyRoutes(adminSettings, h, stepUpAuth)
 	{
-		registerIPAuditRoutes(adminSettings, h.Admin.Setting)
-		adminSettings.GET("/ip-risk", h.Admin.Setting.GetIPRisk)
-		adminSettings.PUT("/ip-risk", h.Admin.Setting.SaveIPRisk)
-		adminSettings.GET("/ip-risk/events", h.Admin.Setting.GetIPRiskEvents)
-		adminSettings.DELETE("/ip-risk/events", h.Admin.Setting.ClearIPRiskEvents)
-		adminSettings.GET("/ip-risk/bans", h.Admin.Setting.GetIPRiskBans)
-		adminSettings.GET("/ip-risk/anonymous-bans", h.Admin.Setting.GetAnonymousAPIBans)
-		adminSettings.POST("/ip-risk/anonymous-unban", h.Admin.Setting.UnbanAnonymousAPI)
-		adminSettings.POST("/ip-risk/unban", h.Admin.Setting.UnbanIPRisk)
-		adminSettings.POST("/ip-risk/check", h.Admin.Setting.CheckIPRisk)
-		adminSettings.GET("/astra-routing", h.Admin.Setting.GetAstraRouting)
-		adminSettings.PUT("/astra-routing", h.Admin.Setting.UpdateAstraRouting)
+		adminSettings.GET("/account-performance", h.Admin.Setting.GetAccountPerformanceSettings)
+		adminSettings.PUT("/account-performance", h.Admin.Setting.UpdateAccountPerformanceSettings)
 		adminSettings.GET("", h.Admin.Setting.GetSettings)
 		adminSettings.PUT("", h.Admin.Setting.UpdateSettings)
 		adminSettings.POST("/test-smtp", h.Admin.Setting.TestSMTPConnection)
@@ -781,11 +1006,6 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 流超时处理配置
 		adminSettings.GET("/stream-timeout", h.Admin.Setting.GetStreamTimeoutSettings)
 		adminSettings.PUT("/stream-timeout", h.Admin.Setting.UpdateStreamTimeoutSettings)
-		// OpenAI/Codex 响应头超时配置
-		adminSettings.GET("/openai-response-header-timeout", h.Admin.Setting.GetOpenAIResponseHeaderTimeoutSettings)
-		adminSettings.PUT("/openai-response-header-timeout", h.Admin.Setting.UpdateOpenAIResponseHeaderTimeoutSettings)
-		adminSettings.GET("/account-performance", h.Admin.Setting.GetAccountPerformanceSettings)
-		adminSettings.PUT("/account-performance", h.Admin.Setting.UpdateAccountPerformanceSettings)
 		// 请求整流器配置
 		adminSettings.GET("/rectifier", h.Admin.Setting.GetRectifierSettings)
 		adminSettings.PUT("/rectifier", h.Admin.Setting.UpdateRectifierSettings)
@@ -860,12 +1080,6 @@ func registerSystemRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	system := admin.Group("/system")
 	{
 		system.GET("/version", h.Admin.System.GetVersion)
-		system.GET("/mihomo", h.Admin.System.GetMihomo)
-		system.POST("/mihomo", h.Admin.System.ManageMihomo)
-		system.PUT("/mihomo/download-mode", h.Admin.System.SetMihomoDownloadMode)
-		system.POST("/mihomo/nodes/:name/test", h.Admin.System.TestMihomoNode)
-		system.POST("/mihomo/nodes/:name/quality-check", h.Admin.System.CheckMihomoNodeQuality)
-		system.POST("/mihomo/nodes/static-proxies", h.Admin.System.AddMihomoNodesAsStaticProxies)
 		system.GET("/check-updates", h.Admin.System.CheckUpdates)
 		system.GET("/rollback-versions", h.Admin.System.GetRollbackVersions)
 		system.POST("/update", h.Admin.System.PerformUpdate)
@@ -882,6 +1096,8 @@ func registerSubscriptionRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		subscriptions.GET("/:id/progress", h.Admin.Subscription.GetProgress)
 		subscriptions.POST("/assign", h.Admin.Subscription.Assign)
 		subscriptions.POST("/bulk-assign", h.Admin.Subscription.BulkAssign)
+		subscriptions.POST("/package-grant", h.Admin.Subscription.GrantPackagePlan)
+		subscriptions.POST("/package-grant/bulk", h.Admin.Subscription.BulkGrantPackagePlan)
 		subscriptions.POST("/bulk-action", h.Admin.Subscription.BulkAction)
 		subscriptions.POST("/:id/extend", h.Admin.Subscription.Extend)
 		subscriptions.POST("/:id/reset-quota", h.Admin.Subscription.ResetQuota)
@@ -901,7 +1117,14 @@ func registerUsageRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	usage := admin.Group("/usage")
 	{
 		usage.GET("", h.Admin.Usage.List)
+		usage.GET("/traffic", h.Admin.Usage.Traffic)
+		usage.GET("/traffic/keys", h.Admin.Usage.TrafficKeys)
+		usage.GET("/traffic/health", h.Admin.Usage.TrafficHealth)
 		usage.GET("/stats", h.Admin.Usage.Stats)
+		usage.GET("/latency-report", h.Admin.Usage.LatencyReport)
+		usage.GET("/connections", h.Admin.Usage.Connections)
+		usage.POST("/connections/edge", h.Admin.Usage.ImportEdgeConnections)
+		usage.GET("/:id/timing", h.Admin.Usage.Timing)
 		usage.GET("/search-users", h.Admin.Usage.SearchUsers)
 		usage.GET("/search-api-keys", h.Admin.Usage.SearchAPIKeys)
 		usage.GET("/cleanup-tasks", h.Admin.Usage.ListCleanupTasks)
@@ -923,105 +1146,44 @@ func registerUserAttributeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 }
 
 func registerScheduledTestRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	admin.GET("/priority-scheduling/config", h.Admin.Setting.GetPriorityScheduling)
-	admin.PUT("/priority-scheduling/config", h.Admin.Setting.SavePriorityScheduling)
-	admin.GET("/priority-scheduling/snapshot", h.Admin.Account.PrioritySchedulingSnapshot)
-	admin.GET("/priority-scheduling/analysis", h.Admin.Account.PrioritySchedulingAnalysis)
-	admin.GET("/priority-scheduling/models", h.Admin.Account.PrioritySchedulingModels)
-	admin.GET("/priority-scheduling/latency", h.Admin.Account.PrioritySchedulingLatency)
-	admin.POST("/priority-scheduling/recompute", h.Admin.Account.RecomputePriorityScheduling)
-	admin.GET("/priority-scheduling/sticky-bindings", h.Admin.Account.PrioritySchedulingStickyBindings)
-	admin.POST("/priority-scheduling/sticky-bindings/clear", h.Admin.Account.ClearPrioritySchedulingStickyBindings)
-	admin.GET("/account-ops/auto-config", h.Admin.AccountOps.GetAutoConfig)
-	admin.PUT("/account-ops/auto-config", h.Admin.AccountOps.SaveAutoConfig)
-	admin.GET("/account-ops/auto-config/events", h.Admin.AccountOps.ListAutoConfigEvents)
-	admin.PUT("/account-ops/accounts/:id/lifecycle", h.Admin.AccountOps.SetOAuthLifecycle)
-	admin.PUT("/account-ops/accounts/:id/balance-notification", h.Admin.AccountOps.SetBalanceLowNotification)
-	admin.GET("/account-ops/config", h.Admin.AccountOps.GetConfig)
-	admin.PUT("/account-ops/config", h.Admin.AccountOps.SaveConfig)
-	admin.PUT("/account-ops/notification-settings", h.Admin.AccountOps.SaveNotificationSettings)
-	admin.PUT("/account-ops/webhooks/:id", h.Admin.AccountOps.SaveWebhook)
-	admin.DELETE("/account-ops/webhooks/:id", h.Admin.AccountOps.DeleteWebhook)
-	admin.PUT("/account-ops/rules/batch", h.Admin.AccountOps.SaveRulesBatch)
-	admin.PUT("/account-ops/rules/:id", h.Admin.AccountOps.SaveRule)
-	admin.DELETE("/account-ops/rules/:id", h.Admin.AccountOps.DeleteRule)
-	admin.GET("/account-ops/alerts", h.Admin.AccountOps.List)
-	admin.GET("/account-ops/balance-accounts", h.Admin.AccountOps.BalanceAccounts)
-	admin.GET("/account-ops/threshold-accounts", h.Admin.AccountOps.ThresholdAccounts)
-	admin.POST("/account-ops/accounts/:id/balance/refresh", h.Admin.Account.RefreshAccountOpsBalance)
-	admin.GET("/account-ops/groups", h.Admin.AccountOps.Groups)
-	admin.PUT("/account-ops/groups", h.Admin.AccountOps.SaveGroups)
-	admin.POST("/account-ops/webhooks/:id/test", h.Admin.AccountOps.TestWebhook)
-	// 智能运维 → 凭证守护：账号令牌巡检 / 自动重登 / 错误态自愈
-	admin.GET("/account-ops/relogin/config", h.Admin.OpenAIRelogin.Config)
-	admin.PUT("/account-ops/relogin/config", h.Admin.OpenAIRelogin.SaveConfig)
-	admin.POST("/account-ops/relogin/two-fa-login", h.Admin.OpenAIRelogin.StartTwoFALogin)
-	admin.GET("/account-ops/relogin/two-fa-login/:id", h.Admin.OpenAIRelogin.TwoFALogin)
-	admin.DELETE("/account-ops/relogin/two-fa-login/:id", h.Admin.OpenAIRelogin.DeleteTwoFALogin)
-	admin.GET("/account-ops/token-guard-v2/encryption", h.Admin.OpenAIRelogin.CredentialEncryption)
-	admin.POST("/account-ops/token-guard-v2/encryption/initialize", h.Admin.OpenAIRelogin.InitializeCredentialEncryption)
+	if h.Admin.OpenAIOAuthReauth != nil {
+		admin.GET("/account-ops/token-guard-v2/encryption", h.Admin.OpenAIOAuthReauth.CredentialEncryption)
+		admin.POST("/account-ops/token-guard-v2/encryption/initialize", h.Admin.OpenAIOAuthReauth.InitializeCredentialEncryption)
+	}
 	admin.GET("/account-ops/token-guard-v2/accounts", h.Admin.AccountTokenGuardV2.List)
-	admin.PUT("/account-ops/token-guard-v2/rules", h.Admin.AccountTokenGuardV2.SaveRules)
 	admin.PUT("/account-ops/token-guard-v2/runtime", h.Admin.AccountTokenGuardV2.SaveRuntime)
 	admin.PATCH("/account-ops/token-guard-v2/accounts/:id/switches", h.Admin.AccountTokenGuardV2.UpdateSwitches)
+	admin.PUT("/account-ops/token-guard-v2/rules", h.Admin.AccountTokenGuardV2.SaveRules)
 	admin.POST("/account-ops/token-guard-v2/accounts", h.Admin.AccountTokenGuardV2.Create)
 	admin.PUT("/account-ops/token-guard-v2/accounts/:id", h.Admin.AccountTokenGuardV2.Update)
 	admin.DELETE("/account-ops/token-guard-v2/accounts/:id", h.Admin.AccountTokenGuardV2.Delete)
 	admin.POST("/account-ops/token-guard-v2/accounts/:id/probe", h.Admin.AccountTokenGuardV2.Probe)
 	admin.POST("/account-ops/token-guard-v2/accounts/:id/relogin", h.Admin.AccountTokenGuardV2.Relogin)
 	admin.POST("/account-ops/token-guard-v2/accounts/:id/resume-relogin-budget", h.Admin.AccountTokenGuardV2.ResumeReloginBudget)
-	admin.GET("/account-quality-results", h.Admin.ScheduledTest.ListQualityHistory)
 	admin.GET("/account-quality-plans", h.Admin.ScheduledTest.ListQualityPlans)
+	admin.GET("/account-quality-results", h.Admin.ScheduledTest.ListQualityHistory)
 	admin.POST("/account-quality-plans/:id/run", h.Admin.ScheduledTest.TriggerQuality)
-	admin.GET("/account-quality-plans/:id/ownership", h.Admin.ScheduledTest.QualityOwnershipPreview)
-	admin.POST("/account-quality-plans/:id/ownership/reconcile", h.Admin.ScheduledTest.QualityOwnershipReconcile)
-	admin.POST("/account-quality-plans/:id/ownership/restore", h.Admin.ScheduledTest.QualityOwnershipRestore)
-	admin.POST("/account-quality-plans/:id/ownership/remove-model", h.Admin.ScheduledTest.QualityOwnershipRemoveModel)
 	admin.GET("/account-quality-templates", h.Admin.ScheduledTest.ListQualityTemplates)
-	admin.GET("/account-quality-presets", h.Admin.ScheduledTest.ListQualityPresets)
-	admin.POST("/account-quality-presets", h.Admin.ScheduledTest.CreateQualityPreset)
-	admin.PUT("/account-quality-presets/:id", h.Admin.ScheduledTest.UpdateQualityPreset)
 	admin.POST("/account-quality-templates", h.Admin.ScheduledTest.CreateQualityTemplate)
 	admin.PUT("/account-quality-templates/:id", h.Admin.ScheduledTest.UpdateQualityTemplate)
 	admin.DELETE("/account-quality-templates/:id", h.Admin.ScheduledTest.DeleteQualityTemplate)
-	admin.GET("/pelican-test-results", h.Admin.ScheduledTest.ListPelicanHistory)
+	admin.GET("/account-quality-presets", h.Admin.ScheduledTest.ListQualityPresets)
+	admin.POST("/account-quality-presets", h.Admin.ScheduledTest.CreateQualityPreset)
+	admin.PUT("/account-quality-presets/:id", h.Admin.ScheduledTest.UpdateQualityPreset)
 	plans := admin.Group("/scheduled-test-plans")
-	plans.Use(h.Admin.ScheduledTest.ObserverGuard(h.Admin.Account))
 	{
 		plans.POST("", h.Admin.ScheduledTest.Create)
 		plans.PUT("/:id", h.Admin.ScheduledTest.Update)
 		plans.DELETE("/:id", h.Admin.ScheduledTest.Delete)
 		plans.GET("/:id/results", h.Admin.ScheduledTest.ListResults)
-		plans.GET("/:id/results/:resultID", h.Admin.ScheduledTest.GetResult)
+		plans.GET("/:id/ownership", h.Admin.ScheduledTest.QualityOwnershipPreview)
+		plans.POST("/:id/ownership/reconcile", h.Admin.ScheduledTest.QualityOwnershipReconcile)
+		plans.POST("/:id/ownership/restore", h.Admin.ScheduledTest.QualityOwnershipRestore)
+		plans.POST("/:id/ownership/remove-model", h.Admin.ScheduledTest.QualityOwnershipRemoveModel)
+		plans.DELETE("/:id/ownership", h.Admin.ScheduledTest.QualityOwnershipDelete)
 	}
 	// Nested under accounts
 	admin.GET("/accounts/:id/scheduled-test-plans", h.Admin.ScheduledTest.ListByAccount)
-}
-
-// Admins browse the gallery through the user page. The Smart Ops page edits the gallery
-// settings and the group tests that feed it.
-func registerControlledExperimentRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	experiments := admin.Group("/controlled-experiments")
-	experiments.Use(h.Admin.ControlledExperiment.FullAdmin)
-	experiments.GET("/catalog", h.Admin.ControlledExperiment.Catalog)
-	experiments.GET("", h.Admin.ControlledExperiment.List)
-	experiments.POST("", h.Admin.ControlledExperiment.Create)
-	experiments.GET("/:id", h.Admin.ControlledExperiment.Report)
-	experiments.POST("/:id/start", h.Admin.ControlledExperiment.Start)
-	experiments.POST("/:id/stop", h.Admin.ControlledExperiment.Stop)
-}
-
-func registerPelicanShowcaseRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	admin.GET("/pelican-showcase/settings", h.PelicanShowcase.GetSettings)
-	admin.PUT("/pelican-showcase/settings", h.PelicanShowcase.UpdateSettings)
-	admin.DELETE("/pelican-showcase/items/:id", h.PelicanShowcase.DeleteItem)
-	admin.GET("/pelican-group-tests", h.Admin.PelicanGroupTest.ListPlans)
-	admin.POST("/pelican-group-tests", h.Admin.PelicanGroupTest.CreatePlan)
-	admin.PUT("/pelican-group-tests/:id", h.Admin.PelicanGroupTest.UpdatePlan)
-	admin.DELETE("/pelican-group-tests/:id", h.Admin.PelicanGroupTest.DeletePlan)
-	admin.POST("/pelican-group-tests/:id/run", h.Admin.PelicanGroupTest.RunPlan)
-	admin.GET("/pelican-group-test-results", h.Admin.PelicanGroupTest.ListResults)
-	admin.GET("/pelican-group-test-results/:id", h.Admin.PelicanGroupTest.GetResult)
 }
 
 func registerErrorPassthroughRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
@@ -1074,10 +1236,10 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	admin.GET("/providers/:id/keys", h.Admin.Channel.MatureProviderKeys)
 	admin.GET("/providers/:id/groups", h.Admin.Channel.MatureProviderGroups)
 	admin.POST("/providers/:id/keys", h.Admin.Channel.CreateMatureProviderKey)
-	if h.Admin.Account != nil && h.Admin.Channel != nil {
-		h.Admin.Account.SetUpstreamChannelService(h.Admin.Channel.UpstreamChannelService())
-		h.Admin.Account.SetMatureProviderCatalog(h.Admin.Channel)
-	}
+	admin.GET("/profit-operations/providers", h.Admin.Channel.ListProviderProfitLinks)
+	admin.PUT("/providers/:id/profit-channel", h.Admin.Channel.SetProviderProfitLink)
+	admin.POST("/providers/:id/profit-charges/sync", h.Admin.Channel.SyncProviderProfitCharges)
+	admin.GET("/providers/:id/profit-charges/sync/:job", h.Admin.Channel.ProviderProfitSyncStatus)
 	admin.GET("/upstream-channels", h.Admin.Channel.ListUpstreamChannels)
 	admin.POST("/upstream-channels", h.Admin.Channel.MutateUpstreamChannel)
 	admin.GET("/upstream-channels/:id", h.Admin.Channel.GetUpstreamChannel)
@@ -1086,21 +1248,16 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	admin.GET("/upstream-channels/:id/members", h.Admin.Channel.UpstreamChannelMembers)
 	admin.GET("/upstream-channel-bindings", h.Admin.Channel.ReadUpstreamChannelBindings)
 	admin.PUT("/upstream-channel-bindings", h.Admin.Channel.BindUpstreamChannelAccounts)
-	admin.GET("/profit-operations/channel-accounts", h.Admin.Channel.ProfitChannelAccountIDs)
 	admin.GET("/profit-operations/snapshot", h.Admin.Channel.ProfitOperations)
-	admin.GET("/profit-operations/providers", h.Admin.Channel.ListProviderProfitLinks)
-	admin.PUT("/providers/:id/profit-channel", h.Admin.Channel.SetProviderProfitLink)
-	admin.POST("/providers/:id/profit-charges/sync", h.Admin.Channel.SyncProviderProfitCharges)
-	admin.GET("/providers/:id/profit-charges/sync/:job", h.Admin.Channel.ProviderProfitSyncStatus)
-	admin.GET("/upstream-operations/snapshot", h.Admin.Channel.UpstreamOperations)
 	channels := admin.Group("/channels")
 	{
 		channels.GET("", h.Admin.Channel.List)
+		channels.GET("/operations/snapshot", h.Admin.Channel.OperationsSnapshot)
 		channels.GET("/:id/operations", h.Admin.Channel.OperationsCatalog)
 		channels.POST("/:id/operations", h.Admin.Channel.MutateOperations)
-		channels.GET("/operations/snapshot", h.Admin.Channel.OperationsSnapshot)
 		channels.GET("/model-pricing", h.Admin.Channel.GetModelDefaultPricing)
 		channels.GET("/pricing/sync-models", h.Admin.Channel.SyncPricingModels)
+		channels.POST("/pricing/batch", h.Admin.Channel.BatchUpdatePricing)
 		channels.GET("/:id", h.Admin.Channel.GetByID)
 		channels.POST("", h.Admin.Channel.Create)
 		channels.PUT("/:id", h.Admin.Channel.Update)
@@ -1137,22 +1294,40 @@ func registerChannelMonitorRoutes(admin *gin.RouterGroup, h *handler.Handlers, s
 }
 
 // registerAffiliateRoutes 注册邀请返利的管理端路由（专属用户配置）
-func registerAffiliateRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+func registerAffiliateRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
 	affiliates := admin.Group("/affiliates")
 	{
+		adminhandler.RegisterAffiliateRecordOperationsRoutes(affiliates, h.Admin.Affiliate)
+		for _, operation := range []string{"overview", "promoters", "invitees", "earnings", "leaderboard", "audits", "exceptions"} {
+			affiliates.GET("/operations/"+operation, h.Admin.Affiliate.OperationsRead)
+		}
 		affiliates.GET("/invites", h.Admin.Affiliate.ListInviteRecords)
 		affiliates.GET("/rebates", h.Admin.Affiliate.ListRebateRecords)
 		affiliates.GET("/transfers", h.Admin.Affiliate.ListTransferRecords)
+		affiliates.GET("/campaigns", h.Admin.Affiliate.ListReferralCampaigns)
+		affiliates.POST("/campaigns", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.CreateReferralCampaign)
+		affiliates.GET("/campaigns/:campaign_id", h.Admin.Affiliate.GetReferralCampaign)
+		affiliates.GET("/campaigns/:campaign_id/early-close-preview", h.Admin.Affiliate.ReferralCampaignEarlyClosePreview)
+		affiliates.POST("/campaigns/:campaign_id/early-close", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.EarlyCloseReferralCampaign)
+		affiliates.PUT("/campaigns/:campaign_id", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.UpdateReferralCampaign)
+		affiliates.POST("/campaigns/:campaign_id/status", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.SetReferralCampaignStatus)
+		affiliates.POST("/campaigns/:campaign_id/reviews", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.ReviewReferralCampaign)
+		affiliates.GET("/campaigns/:campaign_id/stats", h.Admin.Affiliate.ReferralCampaignStats)
+		affiliates.GET("/campaigns/:campaign_id/participants", h.Admin.Affiliate.ReferralCampaignParticipants)
+		affiliates.GET("/campaigns/:campaign_id/invites", h.Admin.Affiliate.ReferralCampaignInvites)
+		affiliates.GET("/campaigns/:campaign_id/rewards", h.Admin.Affiliate.ReferralCampaignRewards)
+		affiliates.POST("/campaigns/:campaign_id/rewards/:reward_id/resolve", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.ResolveReferralRewardDebt)
+		affiliates.GET("/invite-growth/overview", h.Admin.Affiliate.InviteGrowthOverview)
 
 		users := affiliates.Group("/users")
 		{
 			users.GET("", h.Admin.Affiliate.ListUsers)
 			users.GET("/lookup", h.Admin.Affiliate.LookupUsers)
-			users.POST("/batch-rate", h.Admin.Affiliate.BatchSetRate)
+			users.POST("/batch-rate", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.BatchSetRate)
 			users.GET("/:user_id/overview", h.Admin.Affiliate.GetUserOverview)
-			users.POST("/:user_id/withdraw", h.Admin.Affiliate.WithdrawQuota)
-			users.PUT("/:user_id", h.Admin.Affiliate.UpdateUserSettings)
-			users.DELETE("/:user_id", h.Admin.Affiliate.ClearUserSettings)
+			users.POST("/:user_id/withdraw", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.WithdrawQuota)
+			users.PUT("/:user_id", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.UpdateUserSettings)
+			users.DELETE("/:user_id", gin.HandlerFunc(stepUpAuth), h.Admin.Affiliate.ClearUserSettings)
 		}
 	}
 }
@@ -1184,16 +1359,13 @@ func registerChannelMonitorV2Routes(admin *gin.RouterGroup, h *handler.Handlers,
 	}
 }
 
-// registerChannelMonitorV3Routes keeps editing and previewing available in any
-// mode so a site can be prepared before switching. The preview has data
-// whenever the passive aggregation runs (v2 or v3).
 func registerChannelMonitorV3Routes(admin *gin.RouterGroup, h *handler.Handlers, settingService *service.SettingService) {
 	admin.PUT("/channel-monitor-mode", h.ChannelMonitorV3.SetMode)
-
 	monitor := admin.Group("/channel-monitor-v3")
 	monitor.Use(channelMonitorAdminFeatureGuard(settingService))
 	{
 		monitor.GET("/settings", h.ChannelMonitorV3.GetSettings)
+		monitor.PUT("/mode", h.ChannelMonitorV3.SetMode)
 		monitor.PUT("/config", h.ChannelMonitorV3.UpdateConfig)
 		monitor.PUT("/idle-probe", h.ChannelMonitorV3.UpdateIdleProbe)
 		monitor.POST("/categories", h.ChannelMonitorV3.CreateCategory)
@@ -1221,15 +1393,6 @@ func channelMonitorAdminFeatureGuard(settingService *service.SettingService) gin
 
 // channelMonitorModeV2Guard requires feature enabled and channel_monitor_mode=v2.
 func channelMonitorModeV2Guard(settingService *service.SettingService) gin.HandlerFunc {
-	return channelMonitorModeGuard(settingService, service.ChannelMonitorRuntime.V2Active)
-}
-
-// channelMonitorModeV3Guard requires feature enabled and channel_monitor_mode=v3.
-func channelMonitorModeV3Guard(settingService *service.SettingService) gin.HandlerFunc {
-	return channelMonitorModeGuard(settingService, service.ChannelMonitorRuntime.V3Active)
-}
-
-func channelMonitorModeGuard(settingService *service.SettingService, allowed func(service.ChannelMonitorRuntime) bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if settingService == nil {
 			response.ErrorFrom(c, service.ErrChannelMonitorDisabled)
@@ -1242,7 +1405,29 @@ func channelMonitorModeGuard(settingService *service.SettingService, allowed fun
 			c.Abort()
 			return
 		}
-		if !allowed(rt) {
+		if !rt.V2Active() {
+			response.ErrorFrom(c, service.ErrChannelMonitorModeMismatch)
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+func channelMonitorModeV3Guard(settingService *service.SettingService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if settingService == nil {
+			response.ErrorFrom(c, service.ErrChannelMonitorDisabled)
+			c.Abort()
+			return
+		}
+		runtime := settingService.GetChannelMonitorRuntime(c.Request.Context())
+		if !runtime.Enabled {
+			response.ErrorFrom(c, service.ErrChannelMonitorDisabled)
+			c.Abort()
+			return
+		}
+		if !runtime.V3Active() {
 			response.ErrorFrom(c, service.ErrChannelMonitorModeMismatch)
 			c.Abort()
 			return
