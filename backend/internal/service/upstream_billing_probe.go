@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"io"
 	"log/slog"
 	"math"
@@ -21,6 +22,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
@@ -52,7 +54,8 @@ const (
 	upstreamBillingProbeUnsupportedDelayFactor = 8
 	upstreamBillingProbeAccountRateScale       = 10000.0
 	upstreamBillingProbeLeaderLockKey          = "upstream:billing:probe:leader"
-	upstreamBillingProbeLeaderLockTTL          = 2 * time.Minute
+	// A full batch can run five waves of sequential rate and balance GETs.
+	upstreamBillingProbeLeaderLockTTL = 4 * time.Minute
 )
 
 // UpstreamBillingProbeMaxBatchSize limits one manual batch and one runner cycle.
@@ -106,28 +109,27 @@ type UpstreamBillingProbeSettings struct {
 	IntervalMinutes int  `json:"interval_minutes"`
 }
 
-// UpstreamBalanceSnapshot is a persisted balance observation for either collector.
-type UpstreamBalanceSnapshot = NewAPIWalletSnapshot
-
 // UpstreamBillingProbeSnapshot is persisted in accounts.extra. Data is kept as
 // a sanitized map so future response fields do not require a database change.
 type UpstreamBillingProbeSnapshot struct {
-	Status        string                `json:"status"`
-	Data          map[string]any        `json:"data,omitempty"`
-	Balance       *NewAPIWalletSnapshot `json:"balance,omitempty"`
-	ReceivedAt    *time.Time            `json:"received_at,omitempty"`
-	FreshUntil    *time.Time            `json:"fresh_until,omitempty"`
-	LastAttemptAt time.Time             `json:"last_attempt_at"`
-	NextProbeAt   time.Time             `json:"next_probe_at"`
-	FailureCount  int                   `json:"failure_count,omitempty"`
-	HTTPStatus    int                   `json:"http_status,omitempty"`
-	LastError     string                `json:"last_error,omitempty"`
+	Status        string         `json:"status"`
+	Data          map[string]any `json:"data,omitempty"`
+	ReceivedAt    *time.Time     `json:"received_at,omitempty"`
+	FreshUntil    *time.Time     `json:"fresh_until,omitempty"`
+	LastAttemptAt time.Time      `json:"last_attempt_at"`
+	NextProbeAt   time.Time      `json:"next_probe_at"`
+	FailureCount  int            `json:"failure_count,omitempty"`
+	HTTPStatus    int            `json:"http_status,omitempty"`
+	LastError     string         `json:"last_error,omitempty"`
 	// SyncedRateMultiplier records the value this probe wrote into
 	// accounts.rate_multiplier. It is only set when the account opted into rate
 	// sync and the declared value passed the write-back range check, so the
 	// stored snapshot always answers "did this probe move the account rate, and
 	// to what" without a separate history table.
 	SyncedRateMultiplier *float64 `json:"synced_rate_multiplier,omitempty"`
+	// Balance is the upstream balance queried by the same probe. The top-level
+	// status, failure count and schedule describe the rate request only.
+	Balance *UpstreamBalanceSnapshot `json:"balance,omitempty"`
 }
 
 // UpstreamBillingProbeResult is returned by manual probe endpoints.
@@ -141,8 +143,9 @@ type UpstreamBillingProbeResult struct {
 // account table's background refresh. It intentionally excludes credentials,
 // runtime counters, and usage data from the response.
 type UpstreamBillingRateSnapshotItem struct {
-	AccountID int64                         `json:"account_id"`
-	Snapshot  *UpstreamBillingProbeSnapshot `json:"snapshot"`
+	CostMultiplier float64                       `json:"cost_multiplier"`
+	AccountID      int64                         `json:"account_id"`
+	Snapshot       *UpstreamBillingProbeSnapshot `json:"snapshot"`
 }
 
 // BuildUpstreamBillingRateSnapshotItems projects account rows into the
@@ -155,12 +158,13 @@ func BuildUpstreamBillingRateSnapshotItems(accounts []Account) []UpstreamBilling
 		// The billing endpoint is supported by every API-key platform; limiting
 		// this projection to OpenAI would make the background refresh erase the
 		// other platforms' persisted snapshots from the table.
-		if account.Type == AccountTypeAPIKey || (account.Platform == PlatformGateway && account.Type == AccountTypeGateway) {
+		if account.Type == AccountTypeAPIKey || account.IsGateway() {
 			snapshot = decodeUpstreamBillingProbeSnapshot(account.Extra)
 		}
 		items = append(items, UpstreamBillingRateSnapshotItem{
-			AccountID: account.ID,
-			Snapshot:  snapshot,
+			AccountID:      account.ID,
+			CostMultiplier: account.CostMultiplier(),
+			Snapshot:       snapshot,
 		})
 	}
 	return items
@@ -271,13 +275,7 @@ type UpstreamBillingProbeService struct {
 }
 
 type upstreamBillingProbeSnapshotWriter interface {
-	UpdateUpstreamBillingProbeSnapshot(context.Context, *Account, *UpstreamBillingProbeSnapshot, *float64) error
-}
-
-// Group writeback requires the repository to verify the opt-in and original
-// account text in the same transaction as the snapshot and rate.
-type upstreamBillingProbeGroupSnapshotWriter interface {
-	UpdateUpstreamBillingProbeSnapshotWithGroup(context.Context, *Account, *UpstreamBillingProbeSnapshot, *float64, BillingGroupInfo) error
+	UpdateUpstreamBillingProbeSnapshot(context.Context, *Account, *UpstreamBillingProbeSnapshot, *float64, BillingGroupInfo) error
 }
 
 type upstreamBillingProbeDueAccountLister interface {
@@ -308,6 +306,26 @@ func (s *UpstreamBillingProbeService) SetLeaderLock(lockCache LeaderLockCache, d
 	}
 	s.lockCache = lockCache
 	s.db = db
+}
+
+// ProvideUpstreamBillingProbeService starts the process-wide periodic runner.
+func ProvideUpstreamBillingProbeService(
+	accountRepo AccountRepository,
+	accountTestService *AccountTestService,
+	settingService *SettingService,
+	lockCache LeaderLockCache,
+	db *sql.DB,
+	cfg *config.Config,
+	newAPIRepo NewAPIAuthorizationRepository,
+	encryptor SecretEncryptor,
+	cnBalance *CNProviderBalanceService,
+) *UpstreamBillingProbeService {
+	svc := NewUpstreamBillingProbeService(accountRepo, accountTestService, settingService)
+	svc.SetLeaderLock(lockCache, db)
+	svc.SetNewAPIAuthorization(newAPIRepo, encryptor, cfg != nil && cfg.Totp.EncryptionKeyConfigured)
+	svc.SetCNBalanceService(cnBalance)
+	startBackgroundService(cfg, svc)
+	return svc
 }
 
 func (s *UpstreamBillingProbeService) Start() {
@@ -624,7 +642,7 @@ var errBillingUnsupported = errors.New("unsupported")
 
 func (s *UpstreamBillingProbeService) billingProbeTarget(account *Account) (upstreamBillingProbeTarget, string, error) {
 	var result upstreamBillingProbeTarget
-	if s == nil || s.accountTestService == nil || s.accountTestService.httpUpstream == nil {
+	if s.accountTestService == nil || s.accountTestService.httpUpstream == nil {
 		return result, "", errors.New("transport_unavailable")
 	}
 	// 平台放宽后取数直读 credentials：所有 API-key 平台的密钥与自定义上游
@@ -634,7 +652,7 @@ func (s *UpstreamBillingProbeService) billingProbeTarget(account *Account) (upst
 		return result, "", errors.New("missing_api_key")
 	}
 	baseURL := account.GetCredential("base_url")
-	if account.IsCNProvider() && account.IsAdaptiveAPIProtocol() {
+	if account.RoutesProtocolByInbound() && account.IsAdaptiveAPIProtocol() {
 		baseURL = account.GetCNProtocolBaseURL(APIProtocolChatCompletions)
 	}
 	if account.Platform == PlatformOpenAI {
@@ -668,9 +686,6 @@ func (s *UpstreamBillingProbeService) billingProbeTarget(account *Account) (upst
 
 // PreviewGroup fetches only the display text for the account editor. It does not persist probe results.
 func (s *UpstreamBillingProbeService) PreviewGroup(ctx context.Context, account *Account) (*BillingGroupInfo, error) {
-	if account.IsGateway() && account.GetCredential(GatewayUpstreamKindCredentialKey) != "sub2api" {
-		return nil, ErrUpstreamBillingProbeAccountInvalid
-	}
 	// Older Antigravity relays store the same static credentials under type "upstream".
 	legacyRelay := account != nil && account.Platform == PlatformAntigravity && account.Type == AccountTypeUpstream
 	if !isUpstreamBillingProbeAccount(account) && !legacyRelay {
@@ -747,19 +762,12 @@ func (s *UpstreamBillingProbeService) probeLoadedAccount(ctx context.Context, ac
 			return s.probeNewAPIAccount(ctx, account, binding, intervalMinutes)
 		}
 	}
-	if account.IsGateway() {
-		switch account.GetCredential(GatewayUpstreamKindCredentialKey) {
-		case "new_api":
-			return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "new_api_authorization_required", 0)
-		case "sub2api":
-		default:
-			return nil, ErrUpstreamBillingProbeAccountInvalid
-		}
+	if account.IsGateway() && account.GetCredential(GatewayUpstreamKindCredentialKey) == "new_api" {
+		return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "new_api_authorization_required", 0)
 	}
 	target, normalizedBaseURL, err := s.billingProbeTarget(account)
 	groupSync, _ := account.Extra[UpstreamBillingGroupSyncEnabledExtraKey].(bool)
-	_, canSyncGroup := s.accountRepo.(upstreamBillingProbeGroupSnapshotWriter)
-	includeGroup := canSyncGroup && groupSync && upstreamBillingProbeEnabled(account)
+	includeGroup := groupSync && upstreamBillingProbeEnabled(account)
 	if errors.Is(err, ErrUpstreamBillingProbeIdentityChanged) {
 		return nil, err
 	}
@@ -809,6 +817,9 @@ type upstreamBillingProbeTarget struct {
 	proxyURL string
 }
 
+// baseURL has already passed the existing upstream URL validation. Preserve
+// routing and authentication parameters when requesting group text. Fragment
+// handling remains owned by buildOpenAIEndpointURL (never sent upstream).
 func upstreamBillingProbeURL(baseURL string, includeGroup bool) string {
 	endpoint := buildOpenAIEndpointURL(baseURL, "/v1/sub2api/billing")
 	if !includeGroup {
@@ -1011,14 +1022,11 @@ func (s *UpstreamBillingProbeService) updateSnapshot(
 	rateMultiplier *float64,
 	group BillingGroupInfo,
 ) error {
-	if writer, ok := s.accountRepo.(upstreamBillingProbeGroupSnapshotWriter); ok {
-		return writer.UpdateUpstreamBillingProbeSnapshotWithGroup(ctx, account, snapshot, rateMultiplier, group)
-	}
 	writer, ok := s.accountRepo.(upstreamBillingProbeSnapshotWriter)
 	if !ok {
 		return ErrUpstreamBillingProbeUnavailable
 	}
-	return writer.UpdateUpstreamBillingProbeSnapshot(ctx, account, snapshot, rateMultiplier)
+	return writer.UpdateUpstreamBillingProbeSnapshot(ctx, account, snapshot, rateMultiplier, group)
 }
 
 func parseUpstreamBillingProbeResponse(body []byte) (map[string]any, error) {
@@ -1216,16 +1224,19 @@ func decodeUpstreamBillingProbeSnapshot(extra map[string]any) *UpstreamBillingPr
 	if err := json.Unmarshal(raw, &snapshot); err != nil || snapshot.Status == "" {
 		return nil
 	}
-	if snapshot.Status != UpstreamBillingProbeStatusOK &&
-		snapshot.Status != UpstreamBillingProbeStatusUnsupported &&
-		snapshot.Status != UpstreamBillingProbeStatusFailed {
+	if !isUpstreamBillingProbeStatus(snapshot.Status) {
 		return nil
 	}
-	if balance := snapshot.Balance; balance != nil && balance.Status != UpstreamBillingProbeStatusOK &&
-		balance.Status != UpstreamBillingProbeStatusUnsupported && balance.Status != UpstreamBillingProbeStatusFailed {
+	if snapshot.Balance != nil && !isUpstreamBillingProbeStatus(snapshot.Balance.Status) {
 		snapshot.Balance = nil
 	}
 	return &snapshot
+}
+
+func isUpstreamBillingProbeStatus(status string) bool {
+	return status == UpstreamBillingProbeStatusOK ||
+		status == UpstreamBillingProbeStatusUnsupported ||
+		status == UpstreamBillingProbeStatusFailed
 }
 
 // IsUpstreamBillingProbeIdentity reports whether an account identity may opt
@@ -1234,24 +1245,11 @@ func decodeUpstreamBillingProbeSnapshot(extra map[string]any) *UpstreamBillingPr
 // CN providers, whose official-domain accounts are short-circuited to
 // "unsupported" by upstreamBillingProbeTargetIsOfficialAPI).
 // Non-sub2api upstreams return 404 and the snapshot records "unsupported".
-// Explicit gateway accounts use either the existing New API authorization or
-// the Sub2API declaration endpoint. OAuth, Bedrock and legacy Antigravity
-// relay identities do not participate in the scheduled billing probe.
+// Explicit gateway accounts use either the configured New API authorization
+// or the Sub2API declaration endpoint. Other relay types retain their policy.
 func IsUpstreamBillingProbeIdentity(platform, accountType string) bool {
-	if accountType == AccountTypeGateway {
-		return platform == PlatformGateway
-	}
-	if accountType != AccountTypeAPIKey {
-		return false
-	}
-	switch platform {
-	case PlatformOpenAI, PlatformAnthropic, PlatformGemini, PlatformAntigravity, PlatformGrok,
-		PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo,
-		PlatformTypeSafe, PlatformCline, PlatformMistral:
-		return true
-	default:
-		return false
-	}
+	return (accountType == AccountTypeAPIKey && domain.IsConcretePlatform(platform)) ||
+		(accountType == AccountTypeGateway && platform == PlatformGateway)
 }
 
 func isUpstreamBillingProbeAccount(account *Account) bool {
@@ -1271,7 +1269,7 @@ func isUpstreamBillingProbeAccount(account *Account) bool {
 // ollama.com is a first-class configuration here (Ollama Cloud accounts are
 // platform openai/anthropic with base_url https://ollama.com/v1), and it is
 // an official provider API just like the rest, so it belongs on this list.
-// CN provider domains (moonshot.cn / kimi.com / bigmodel.cn / deepseek.com)
+// CN provider domains (moonshot.cn / moonshot.ai / kimi.com / bigmodel.cn / deepseek.com)
 // serve the same role: official APIs that can never host /v1/sub2api/billing,
 // so their accounts short-circuit to "unsupported" without a request.
 var upstreamBillingProbeOfficialAPIDomains = []string{
@@ -1287,9 +1285,10 @@ var upstreamBillingProbeOfficialAPIDomains = []string{
 	"bigmodel.cn",
 	"deepseek.com",
 	"opencode.ai",
-	"commandcode.ai",
 	"typesafe.ai",
+	"commandcode.ai",
 	"cline.bot",
+	"mistral.ai",
 }
 
 func upstreamBillingProbeTargetIsOfficialAPI(baseURL string) bool {
@@ -1341,6 +1340,12 @@ func (s *UpstreamBillingProbeService) currentTime() time.Time {
 }
 
 func nextProbeDelay(intervalMinutes int, retryAfterDuration time.Duration) time.Duration {
+	if retryAfterDuration < 0 {
+		retryAfterDuration = 0
+	}
+	if retryAfterDuration > upstreamBillingProbeMaxDelay {
+		retryAfterDuration = upstreamBillingProbeMaxDelay
+	}
 	interval := time.Duration(intervalMinutes) * time.Minute
 	if interval < upstreamBillingProbeMinIntervalMinutes*time.Minute {
 		interval = upstreamBillingProbeMinIntervalMinutes * time.Minute
@@ -1356,8 +1361,8 @@ func nextProbeDelay(intervalMinutes int, retryAfterDuration time.Duration) time.
 		interval += time.Duration(rand.Int64N(int64(jitterRange)*2+1)) - jitterRange
 	}
 	if retryAfterDuration > interval {
-		// Retry-After is an explicit upstream instruction; do not shorten it
-		// with the local maximum delay.
+		// Retry-After is an explicit upstream instruction; honor it over the
+		// local backoff interval, clamped to the same 24h ceiling.
 		return retryAfterDuration
 	}
 	if interval > upstreamBillingProbeMaxDelay {
@@ -1369,8 +1374,7 @@ func nextProbeDelay(intervalMinutes int, retryAfterDuration time.Duration) time.
 // unsupportedProbeDelay 拉长 unsupported 账号的重探间隔，让无效候选自然退出
 // 热队列，不再和真正接入 sub2api 的中转账号抢每周期的探测名额。
 // 仍按 upstreamBillingProbeMaxDelay 封顶，保证上游后来接入 sub2api 时最迟一天
-// 内会被重新发现；base 本身已达上限（例如 Retry-After 明确要求更久）时原样返回，
-// 不缩短上游指令。
+// 内会被重新发现；base 本身亦受 24h 封顶保护。
 func unsupportedProbeDelay(intervalMinutes int, retryAfterDuration time.Duration) time.Duration {
 	base := nextProbeDelay(intervalMinutes, retryAfterDuration)
 	if base >= upstreamBillingProbeMaxDelay {
