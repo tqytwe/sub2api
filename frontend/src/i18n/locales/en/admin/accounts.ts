@@ -1,5 +1,22 @@
 export default {
     accounts: {
+      gatewayProvider: 'Upstream provider',
+      pelicanTest: {
+        model: 'Model',
+        reasoning: 'Reasoning effort',
+      },
+      probePenalty: {
+        downstream: 'Below the minimum, charge the difference and return billing-equivalent tokens while retaining original usage. Downstream gateways apply their own prices; matching prices and multipliers differ by less than one output token price due to rounding.',
+        hint: 'Set a minimum charge for completed token-billed requests through this Claude account. Ordinary short requests are also affected. Disabled by default.',
+        minimum: 'Minimum charge per request ($ credit)',
+        title: 'Probe penalty',
+      },
+      refreshTokenHint: 'Tokens are refreshed automatically in the background. Frequent manual refreshes can race the automatic refresh and invalidate the token, pausing the account.',
+      statsRead: {
+        retry: 'Retry',
+        stale: 'Showing previous data; refresh failed',
+        updated: 'Updated {time}',
+      },
       timer: {
         "manage": "Scheduled tasks",
         "planType": "Task type",
@@ -213,6 +230,8 @@ export default {
         typesafe: 'TypeSafe / Jev',
       },
       cnProviders: {
+        balanceSnapshot: 'Saved balance',
+        balanceSnapshotTooltip: 'Saved balance snapshot; may be outdated or belong to a previous endpoint. Query is unavailable for unverified custom endpoints.',
         accountMode: {
           title: 'Account Type',
           payg: 'Pay-as-you-go',
@@ -431,6 +450,12 @@ export default {
         }
       },
       upstreamBilling: {
+        autoSyncGroup: 'Auto-sync upstream group name and notes',
+        autoSyncGroupHint: 'A successful probe replaces the local name and notes with any text the upstream provides. Account rate sync is controlled separately.',
+        groupCredentials: 'Enter the upstream URL and API key. Re-enter the key after changing the URL or proxy.',
+        groupFailed: 'Failed to sync upstream group details',
+        groupUnavailable: 'The upstream returned no group name or description to sync.',
+        syncGroup: 'Sync upstream group name and notes',
         newAPI: {
           configure: 'Configure New API authorization',
           accountVerificationFailed: 'Could not verify this account API key against the selected New API user.',
@@ -525,6 +550,7 @@ export default {
       subscriptionExpires: 'Expires',
       // Capacity status tooltips
       capacity: {
+        concurrencyUnavailable: 'Current concurrency is unavailable. Refresh to retry.',
         windowCost: {
           blocked: '5h window cost exceeded, account scheduling paused',
           stickyOnly: '5h window cost at threshold, only sticky sessions allowed',
@@ -1084,6 +1110,11 @@ export default {
       interceptWarmupRequestsDesc:
         'When enabled, warmup requests like title generation will return mock responses without consuming upstream tokens',
       headerOverride: {
+        previewLabel: 'Sent as',
+        removeRow: 'Remove this header',
+        variablesHint: 'Report the gateway user behind each request to the upstream, so a request can be traced back layer by layer. Click a variable while editing a value to insert it at the cursor; otherwise a new row is added.',
+        variablesTitle: 'Identity variables',
+        variablesUnavailable: 'OAuth accounts do not support identity variables: subscription upstreams never receive gateway user identity. Only fixed values can be used here.',
         title: 'Header Override',
         hint: 'Override same-named request headers on forwarding (case-insensitive)',
         info: 'Applies to outbound requests of this account only: configured headers override client/gateway-generated headers of the same name before forwarding. Auth headers (authorization, x-api-key) and connection-control headers cannot be overridden.',

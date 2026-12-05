@@ -33,6 +33,7 @@ type openAIWSClientFrameConn struct {
 	// model identifier they supplied for the current turn.
 	restoreResponseModel func([]byte) []byte
 	restoreToolNames     func([]byte) []byte
+	rewriteModelsETag    func([]byte) []byte
 	agentRecovery        *openAIWSAgentRecovery
 }
 
@@ -706,6 +707,9 @@ func (c *openAIWSClientFrameConn) WriteFrame(ctx context.Context, msgType coderw
 		if c.restoreToolNames != nil {
 			payload = c.restoreToolNames(payload)
 		}
+		if c.rewriteModelsETag != nil {
+			payload = c.rewriteModelsETag(payload)
+		}
 	}
 	if c.agentRecovery == nil {
 		return c.conn.Write(ctx, msgType, payload)
@@ -1054,6 +1058,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		},
 		restoreToolNames: func(payload []byte) []byte {
 			return restoreCodexToolNamesFromContext(c, payload)
+		},
+		rewriteModelsETag: func(payload []byte) []byte {
+			return rewriteCodexResponseMetadataModelsETag(c, payload)
 		},
 	}
 	policyClientConn := &openAIWSPolicyEnforcingFrameConn{

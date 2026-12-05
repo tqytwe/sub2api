@@ -135,6 +135,57 @@ func (r *upstreamBillingProbeAccountRepo) UpdateUpstreamBillingProbeSnapshot(
 	return nil
 }
 
+type upstreamBillingProbeGroupWriterStub struct {
+	*upstreamBillingProbeAccountRepo
+	group BillingGroupInfo
+}
+
+func (r *upstreamBillingProbeGroupWriterStub) UpdateUpstreamBillingProbeSnapshotWithGroup(ctx context.Context, account *Account, snapshot *UpstreamBillingProbeSnapshot, rate *float64, group BillingGroupInfo) error {
+	r.group = group
+	return r.upstreamBillingProbeAccountRepo.UpdateUpstreamBillingProbeSnapshot(ctx, account, snapshot, rate)
+}
+
+func TestUpstreamBillingProbeGroupWriteRequiresOptInAndAtomicWriter(t *testing.T) {
+	for _, tc := range []struct {
+		name                                 string
+		probeEnabled, groupSync, groupWriter bool
+	}{
+		{name: "atomic group writer", probeEnabled: true, groupSync: true, groupWriter: true},
+		{name: "legacy writer", probeEnabled: true, groupSync: true},
+		{name: "probe disabled", groupSync: true, groupWriter: true},
+		{name: "group sync disabled", probeEnabled: true, groupWriter: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &Account{ID: 1, Name: "Local name", Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
+				Credentials: map[string]any{"base_url": "https://relay.example/v1", "api_key": "fixture"},
+				Extra:       map[string]any{UpstreamBillingProbeEnabledExtraKey: tc.probeEnabled, UpstreamBillingGroupSyncEnabledExtraKey: tc.groupSync}}
+			legacy := &upstreamBillingProbeAccountRepo{accounts: map[int64]*Account{a.ID: a}}
+			atomicWriter := &upstreamBillingProbeGroupWriterStub{upstreamBillingProbeAccountRepo: legacy}
+			var repo AccountRepository = legacy
+			if tc.groupWriter {
+				repo = atomicWriter
+			}
+			upstream := &httpUpstreamRecorder{resp: &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"object":"sub2api.key_billing","schema_version":1,"billing_scope":"token","group_rate_multiplier":1,"resolved_rate_multiplier":1,"effective_rate_multiplier":1,"peak_rate_enabled":false,"observed_at":"2026-12-01T00:00:00Z","group_name":"Remote group","group_description":"Remote notes"}`))}}
+			svc := newUpstreamBillingProbeTestService(repo, upstream, nil)
+			snapshot, err := svc.ProbeAccount(context.Background(), a.ID)
+			require.NoError(t, err)
+			require.Equal(t, UpstreamBillingProbeStatusOK, snapshot.Status)
+			require.NotContains(t, snapshot.Data, "group_name")
+			require.Equal(t, "Local name", a.Name, "the service delegates persistence to the repository")
+			if tc.probeEnabled && tc.groupSync && tc.groupWriter {
+				require.Equal(t, "group", upstream.requests[0].URL.Query().Get("include"))
+				require.Equal(t, BillingGroupInfo{Name: "Remote group", Description: "Remote notes"}, atomicWriter.group)
+			} else {
+				require.Empty(t, upstream.requests[0].URL.Query().Get("include"))
+				require.Equal(t, BillingGroupInfo{}, atomicWriter.group)
+			}
+			saved, err := legacy.GetByID(context.Background(), a.ID)
+			require.NoError(t, err)
+			require.Equal(t, snapshot.Status, decodeUpstreamBillingProbeSnapshot(saved.Extra).Status)
+		})
+	}
+}
+
 func (r *upstreamBillingProbeAccountRepo) FindByExtraField(_ context.Context, key string, value any) ([]Account, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -208,32 +208,14 @@ const profitOperationsBase = `WITH ` + profitOperationsCohort + `, event_rows AS
  u.total_cost AS cost_base
  FROM usage_logs u LEFT JOIN accounts_config c ON c.id=u.account_id
  LEFT JOIN provider_profit_charges e ON e.usage_log_id=u.id AND e.account_id=u.account_id AND e.local_created_at=u.created_at
- -- Resolve only channel and assignment here. Joining the timelines directly
- -- allows PostgreSQL to hash them once for the report window. A manual unlink
- -- suppresses imported history but can still fall back to the current URL below.
- -- Preserve the ownership lookup's multiplicity: manual rows retain all source
- -- and channel matches; imported rows retain only matching source/channel pairs.
- LEFT JOIN provider_profit_manual_history manual ON manual.account_id=u.account_id
-  AND manual.effective_from<=u.created_at AND (manual.effective_until IS NULL OR u.created_at<manual.effective_until)
- LEFT JOIN provider_profit_account_source_history manual_src ON manual.account_id IS NOT NULL AND manual_src.account_id=u.account_id
-  AND manual_src.effective_from<=u.created_at AND (manual_src.effective_until IS NULL OR u.created_at<manual_src.effective_until)
- LEFT JOIN provider_profit_channel_history manual_owner ON manual.account_id IS NOT NULL AND manual_owner.channel_id=manual.channel_id
-  AND manual_owner.effective_from<=u.created_at AND (manual_owner.effective_until IS NULL OR u.created_at<manual_owner.effective_until)
- LEFT JOIN (provider_profit_account_source_history imported_src
-  JOIN provider_profit_channel_history imported ON imported.provider_id=imported_src.provider_id AND imported.identity_from=imported_src.identity_from)
-  ON manual.account_id IS NULL AND imported_src.account_id=u.account_id
-  AND imported_src.effective_from<=u.created_at AND (imported_src.effective_until IS NULL OR u.created_at<imported_src.effective_until)
-  AND imported.effective_from<=u.created_at AND (imported.effective_until IS NULL OR u.created_at<imported.effective_until)
- CROSS JOIN LATERAL (SELECT COALESCE(manual.channel_id,imported.channel_id) AS channel_id,
-  CASE WHEN manual.channel_id IS NOT NULL THEN 'explicit' WHEN manual.account_id IS NOT NULL THEN 'manual_unlinked'
-       WHEN imported.channel_id IS NOT NULL THEN 'provider_import' END AS assignment) h
+ LEFT JOIN LATERAL provider_profit_account_at(u.account_id,u.created_at) h ON true
  LEFT JOIN provider_profit_manual_history legacy ON legacy.account_id=u.account_id AND legacy.legacy_at_migration AND u.created_at<legacy.effective_from
  LEFT JOIN provider_profit_account_source_history src ON c.url_channel_id IS NOT NULL AND src.account_id=u.account_id AND src.effective_from<=u.created_at AND (src.effective_until IS NULL OR src.effective_until>u.created_at)
  CROSS JOIN LATERAL (SELECT COALESCE(e.channel_id,h.channel_id,legacy.channel_id,
    CASE
      WHEN COALESCE(h.assignment,'') IN ('','manual_unlinked') AND c.url_key='unknown:oauth_dynamic_endpoint' THEN c.oauth_channel_id
      WHEN h.assignment IS NULL AND (src.origin_hash IS NULL OR src.origin_hash=c.url_origin_hash) THEN c.url_channel_id
-     WHEN h.assignment='manual_unlinked' AND manual_src.account_id IS NULL THEN c.url_channel_id
+     WHEN h.assignment='manual_unlinked' THEN c.url_channel_id
    END) AS channel_id) owner
  LEFT JOIN upstream_channels ch ON ch.id=owner.channel_id
  LEFT JOIN provider_profit_links pl ON pl.channel_id=owner.channel_id
@@ -321,7 +303,7 @@ func (r *channelRepository) ReadProfitOperations(ctx context.Context, f service.
 		return nil, err
 	}
 	size, offset := f.PageSize, (f.Page-1)*f.PageSize
-	if service.CollectProfitRows(ctx) {
+	if f.CollectProfitRows {
 		size, offset = 10001, 0
 	}
 	args := []any{f.From, f.Until, string(raw), f.Upstream, f.AccountID, f.GroupID, f.Model, f.ModelScope, size, offset, f.ChannelID}
@@ -416,17 +398,7 @@ func (r *channelRepository) ReadProfitOperations(ctx context.Context, f service.
 		// account cohort changes; filtering by model still follows round integrity.
 		classifier := channelOperationsQualityBase[strings.Index(channelOperationsQualityBase, "), model_sets AS ("):]
 		quality := `WITH ` + profitOperationsCohort + `, scoped AS (
-          SELECT p.account_id,r.id,r.plan_id,r.status,r.created_at,r.pelican_config,r.quality_round_id,r.quality_action,r.quality_judgment,r.error_message,NULLIF(r.pelican_config->>'model_id','') AS measured_model,
-            CASE
-              WHEN NOT (r.pelican_config ? 'parallel_count') THEN 1
-              WHEN jsonb_typeof(r.pelican_config->'parallel_count')='number' AND (r.pelican_config->>'parallel_count') ~ '^[0-8]$'
-                THEN GREATEST((r.pelican_config->>'parallel_count')::int,1)
-            END AS expected_parallel_count,
-            CASE
-              WHEN NOT (r.pelican_config ? 'parallel_count') THEN true
-              WHEN jsonb_typeof(r.pelican_config->'parallel_count')='number' AND (r.pelican_config->>'parallel_count') ~ '^[0-8]$' THEN true
-              ELSE false
-            END AS valid_parallel_count
+          SELECT p.account_id,r.id,r.plan_id,r.status,r.created_at,r.pelican_config,r.quality_round_id,r.quality_action,r.quality_judgment,r.error_message,NULLIF(r.pelican_config->>'model_id','') AS measured_model
           FROM scheduled_test_results r JOIN scheduled_test_plans p ON p.id=r.plan_id
           WHERE p.account_id IN (SELECT id FROM cohort) AND r.created_at >= $1 AND r.created_at < $2
           AND ($6::bigint=0 OR EXISTS(SELECT 1 FROM account_groups ag WHERE ag.account_id=p.account_id AND ag.group_id=$6))

@@ -39,6 +39,8 @@ type ProviderSpendStore interface {
 	RecordProviderSpendError(context.Context, int64, time.Time, time.Time, string) error
 }
 
+var ErrAccountUsageBuilding = infraerrors.ServiceUnavailable("ACCOUNT_USAGE_BUILDING", "Account usage statistics are being aggregated")
+
 const profitOperationsQueryTimeout = 5 * time.Minute
 
 type ProfitOperationsSnapshot struct {

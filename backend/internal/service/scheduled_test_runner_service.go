@@ -14,6 +14,17 @@ const scheduledTestDefaultMaxWorkers = 10
 
 // ScheduledTestRunnerService periodically scans due test plans and executes them.
 type ScheduledTestRunnerService struct {
+	oauth429Repo  OAuth429Repository
+	oauth429Slots interface {
+		AcquireAccountSlot(context.Context, int64, int) (*AcquireResult, error)
+	}
+	oauth429PlanSlots         chan struct{}
+	oauth429Cancel            context.CancelFunc
+	oauth429WG                sync.WaitGroup
+	oauth429Start             sync.Once
+	oauth429Mu                sync.Mutex
+	oauth429Stopped           bool
+	runOAuth429Probe          func(context.Context, int64, string, string, string) (*ScheduledTestResult, error)
 	planRepo                  ScheduledTestPlanRepository
 	scheduledSvc              *ScheduledTestService
 	accountTestSvc            *AccountTestService
@@ -52,12 +63,23 @@ func NewScheduledTestRunnerService(
 		runQualityProbe:           accountTestSvc.RunQualityProbeBackground,
 		runQualityProbeWithEffort: accountTestSvc.RunQualityProbeWithEffortBackground,
 		runPelican:                accountTestSvc.RunPelicanBackground,
+		runOAuth429Probe:          accountTestSvc.RunQualityProbeWithEffortBackground,
 		cfg:                       cfg,
 	}
 	if rateLimitSvc != nil {
 		s.qualityTrigger = rateLimitSvc.qualityTrigger
 	}
 	return s
+}
+
+// BindOAuth429Worker supplies the durable queue and existing account admission service before Start.
+func (s *ScheduledTestRunnerService) BindOAuth429Worker(repo OAuth429Repository, slots *ConcurrencyService) {
+	if repo == nil || slots == nil {
+		return
+	}
+	s.oauth429Repo = repo
+	s.oauth429Slots = slots
+	s.oauth429PlanSlots = make(chan struct{}, scheduledTestDefaultMaxWorkers)
 }
 
 // Start begins the cron ticker (every minute).
@@ -82,6 +104,7 @@ func (s *ScheduledTestRunnerService) Start() {
 		s.cron = c
 		s.cron.Start()
 		s.startQualityTriggers()
+		s.StartOAuth429Worker()
 		logger.LegacyPrintf("service.scheduled_test_runner", "[ScheduledTestRunner] started (tick=every minute)")
 	})
 }
@@ -92,6 +115,13 @@ func (s *ScheduledTestRunnerService) Stop() {
 		return
 	}
 	s.stopOnce.Do(func() {
+		s.oauth429Mu.Lock()
+		s.oauth429Stopped = true
+		if s.oauth429Cancel != nil {
+			s.oauth429Cancel()
+		}
+		s.oauth429Mu.Unlock()
+		s.oauth429WG.Wait()
 		if s.triggerCancel != nil {
 			s.triggerCancel()
 		}
@@ -316,6 +346,9 @@ func (s *ScheduledTestRunnerService) runQualityPlan(ctx context.Context, plan *S
 	if action == "stale_run" || action == "account_deleted" || action == "oauth401_rule_deleted" {
 		return false
 	}
+	if action != "stale_run" && action != "account_deleted" && action != "oauth401_rule_deleted" {
+		s.reviewDegradationCandyRound(ctx, plan, leaseUntil, results)
+	}
 	for _, result := range results {
 		result.QualityAction = action
 	}
@@ -385,6 +418,11 @@ func (s *ScheduledTestRunnerService) runQualityRound(ctx context.Context, plan *
 					sampleConfig = cloneQualityPelicanConfig(sharedSamples[index/len(models)])
 				}
 				sampleConfig.ModelID = models[index%len(models)]
+				if sampleConfig.QuestionKind == QualityCialloQuestionKind {
+					results[index], outcomes[index] = s.runCialloQualitySample(ctx, plan.AccountID, sampleConfig)
+					results[index].QualityRoundID = round
+					continue
+				}
 				probeStart := time.Now()
 				var result *ScheduledTestResult
 				err := ctx.Err()
@@ -400,9 +438,10 @@ func (s *ScheduledTestRunnerService) runQualityRound(ctx context.Context, plan *
 						result, err = s.runQualityProbe(probeCtx, plan.AccountID, sampleConfig.ModelID, sampleConfig.Prompt)
 					}
 				}
-				if err != nil {
+				if err != nil || result == nil {
 					result = &ScheduledTestResult{Status: "failed", ErrorMessage: "probe_failed", StartedAt: probeStart, FinishedAt: time.Now()}
 				}
+				sampleConfig.QualityHTTPStatus, sampleConfig.Quality429Streak = result.qualityHTTPStatus, 0
 				result.PelicanConfig = sampleConfig
 				if sampleConfig.Quality.Judge.Kind == "jev" {
 					result.QualityJudgment, outcomes[index] = s.judgeQualityProbeWithJev(ctx, result, sampleConfig)
@@ -418,6 +457,9 @@ func (s *ScheduledTestRunnerService) runQualityRound(ctx context.Context, plan *
 	probes.Wait()
 	outcome := "passed"
 	for _, probeOutcome := range outcomes {
+		if plan.PelicanConfig.Quality.Action == QualityActionOpenAITwoFAAdmission && probeOutcome == "answer_29" {
+			return results, "answer_29"
+		}
 		if probeOutcome == "failed" {
 			return results, "failed"
 		}

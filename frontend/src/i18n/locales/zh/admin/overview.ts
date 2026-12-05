@@ -947,6 +947,12 @@ export default {
 
     // Groups Management
     groups: {
+      deepseekToolPricing: {
+        hint: '工具与模型使用相同的余额计价单位, 基准均为 USD 刊例价 (如 deepseek-flash 低谷未命中缓存的输入价为 $0.15/百万 token). 工具费与 token 费均乘以分组有效倍率. 留空沿用渠道价, 无渠道价时使用官方 USD 价. 填 0 表示免费. 每余额单位按 ¥1 销售的站点可参考 CNY 刊例价设置倍率.',
+        managedByRule: '由分组逐模型定价中的 {rule} 管理.',
+        reference: '官方刊例价 USD {usd} / CNY {cny}',
+        title: 'DeepSeek 工具价格',
+      },
       antiDistillation: {
         title: 'OpenAI 防蒸馏保护（零缓存规则）',
         enable: '启用本 OpenAI 分组的保护',
@@ -1327,6 +1333,8 @@ export default {
         }
       },
       codexModelsManifest: {
+        keepHiddenAutoModes: '保留上游隐藏的 Codex 自动模式',
+        keepHiddenAutoModesHint: '保留 codex-auto-review 等上游已在模型选择器中隐藏的自动模式，不再移除。Codex 将使用专用审查模型完成自动审批；上游清单没有其他改动时可沿用上游 ETag。默认关闭。',
         title: '固定账号获取模型列表',
         hint: '开启后，普通模型列表与 Codex Model Manifest 均优先从选定账号获取并合并，再应用账号映射和分组列表过滤；限流/过载中的选定账号仍会被使用。',
         enable: '使用特定账号获取模型列表',

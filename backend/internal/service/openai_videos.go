@@ -38,8 +38,8 @@ func IsOpenAIVideoTaskID(id string) bool {
 	return err == nil
 }
 
-func (s *OpenAIGatewayService) OpenAIVideoModelUsesRelay(ctx context.Context, groupID *int64, model string) (bool, error) {
-	accounts, err := s.listSchedulableAccounts(ctx, groupID, PlatformOpenAI)
+func (s *OpenAIGatewayService) OpenAIVideoModelUsesRelay(ctx context.Context, groupID *int64, model, platform string) (bool, error) {
+	accounts, err := s.listSchedulableAccounts(ctx, groupID, platform)
 	if err != nil {
 		return false, err
 	}
@@ -322,11 +322,18 @@ func (s *OpenAIGatewayService) ForwardOpenAIVideo(
 	ctx context.Context, c *gin.Context, account *Account, endpoint GrokMediaEndpoint,
 	taskID, upstreamTaskID string, body []byte, contentType string, info GrokMediaRequestInfo,
 ) (*OpenAIForwardResult, *OpenAIVideoCreation, error) {
+	ctx = withAPIKeyGroupConstraintFromGin(ctx, c)
+	if !accountAllowedByAPIKeyGroup(ctx, account) {
+		return nil, nil, denyOpenAITurn("group_membership_changed")
+	}
 	if err := CheckUpstreamModeration(ctx, c, account); err != nil {
 		return nil, nil, err
 	}
 	if !endpoint.IsOpenAIVideo() || !account.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityOpenAIVideo) {
 		return nil, nil, fmt.Errorf("OpenAI Videos requires an enabled API Key account")
+	}
+	if account.Platform == PlatformQwen {
+		return s.forwardWanVideo(ctx, c, account, endpoint, taskID, upstreamTaskID, body, info)
 	}
 	base, err := s.validateUpstreamBaseURL(account.GetCredential("base_url"))
 	if err != nil {

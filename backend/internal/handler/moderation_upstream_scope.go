@@ -123,6 +123,11 @@ func (s *upstreamAuditState) check(ctx context.Context, account *service.Account
 	if !applies {
 		return nil
 	}
+	// Binding validation still applies. An excluded account must not cache an
+	// allow decision that could be reused by a later, non-excluded account.
+	if account != nil && s.config.IsAccountExcluded(account.ID) {
+		return nil
+	}
 	if s.completed != nil {
 		return s.completed
 	}

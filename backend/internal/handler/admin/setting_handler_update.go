@@ -45,13 +45,16 @@ type UpdateSettingsRequest struct {
 	LoginAgreementDocuments             []dto.LoginAgreementDocument `json:"login_agreement_documents"`
 
 	// 邮件服务设置
-	SMTPHost     string `json:"smtp_host"`
-	SMTPPort     int    `json:"smtp_port"`
-	SMTPUsername string `json:"smtp_username"`
-	SMTPPassword string `json:"smtp_password"`
-	SMTPFrom     string `json:"smtp_from_email"`
-	SMTPFromName string `json:"smtp_from_name"`
-	SMTPUseTLS   bool   `json:"smtp_use_tls"`
+	SMTPHost         string  `json:"smtp_host"`
+	SMTPPort         int     `json:"smtp_port"`
+	SMTPUsername     string  `json:"smtp_username"`
+	SMTPPassword     string  `json:"smtp_password"`
+	SMTPFrom         string  `json:"smtp_from_email"`
+	SMTPFromName     string  `json:"smtp_from_name"`
+	SMTPUseTLS       bool    `json:"smtp_use_tls"`
+	EmailProvider    *string `json:"email_provider" binding:"omitempty,oneof=smtp resend"`
+	ResendAPIKey     string  `json:"resend_api_key"`
+	resendKeyChanged bool
 
 	// Cloudflare Turnstile 设置
 	TurnstileEnabled   bool   `json:"turnstile_enabled"`
@@ -381,12 +384,15 @@ type UpdateSettingsRequest struct {
 	PublicModelsEnabled      *bool `json:"public_models_enabled"`
 
 	// Subscription feature switch (user-facing subscription surface; see SettingKeySubscriptionEnabled)
-	SubscriptionEnabled *bool `json:"subscription_enabled"`
+	SubscriptionEnabled     *bool `json:"subscription_enabled"`
+	APIKeyMultiGroupEnabled *bool `json:"api_key_multi_group_enabled"`
 
 	// Model Plaza feature switches + description
-	ModelPlazaEnabled     *bool   `json:"model_plaza_enabled"`
-	ModelPlazaRequireAuth *bool   `json:"model_plaza_require_auth"`
-	ModelPlazaDescription *string `json:"model_plaza_description"`
+	ModelPlazaEnabled      *bool                               `json:"model_plaza_enabled"`
+	ModelPlazaRequireAuth  *bool                               `json:"model_plaza_require_auth"`
+	ModelPlazaDescription  *string                             `json:"model_plaza_description"`
+	ModelPlazaUSDToCNYRate *float64                            `json:"model_plaza_usd_to_cny_rate" binding:"omitempty,gt=0"`
+	ModelPlazaCurrency     *service.ModelPlazaCurrencySettings `json:"model_plaza_currency"`
 
 	// Plugin management menu visibility switch; plugin runtime is unaffected.
 	PluginManagementEnabled *bool `json:"plugin_management_enabled"`
@@ -433,10 +439,11 @@ type UpdateSettingsRequest struct {
 	AuthSourceGooglePlatformQuotas   map[string]*service.DefaultPlatformQuotaSetting `json:"auth_source_default_google_platform_quotas"`
 	AuthSourceDingTalkPlatformQuotas map[string]*service.DefaultPlatformQuotaSetting `json:"auth_source_default_dingtalk_platform_quotas"`
 
-	AllowUserViewErrorRequests *bool `json:"allow_user_view_error_requests"`
-	UsageShowCacheRate         *bool `json:"usage_show_cache_rate"`
-	UsageShowCacheRateToUsers  *bool `json:"usage_show_cache_rate_to_users"`
-	UsageShowLongContextBadge  *bool `json:"usage_show_long_context_badge"`
+	AllowUserViewErrorRequests *bool   `json:"allow_user_view_error_requests"`
+	ErrorRequestsBalanceMode   *string `json:"error_requests_balance_mode" binding:"omitempty,oneof=hide collapse"`
+	UsageShowCacheRate         *bool   `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers  *bool   `json:"usage_show_cache_rate_to_users"`
+	UsageShowLongContextBadge  *bool   `json:"usage_show_long_context_badge"`
 }
 
 // UpdateSettings 更新系统设置
@@ -529,6 +536,8 @@ func omittedSettingKeys(sentFields map[string]json.RawMessage) service.OmittedSe
 }
 
 func settingsAuditRequest(req UpdateSettingsRequest) UpdateSettingsRequest {
+	req.resendKeyChanged = strings.TrimSpace(req.ResendAPIKey) != ""
+	req.ResendAPIKey = ""
 	req.TencentCaptchaAppSecretKey = strings.TrimSpace(req.TencentCaptchaAppSecretKey)
 	req.TencentCaptchaCloudSecretID = strings.TrimSpace(req.TencentCaptchaCloudSecretID)
 	req.TencentCaptchaCloudSecretKey = strings.TrimSpace(req.TencentCaptchaCloudSecretKey)
@@ -703,6 +712,27 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		req.SMTPFrom = previousSettings.SMTPFrom
 		req.SMTPFromName = previousSettings.SMTPFromName
 		req.SMTPUseTLS = previousSettings.SMTPUseTLS
+	}
+	provider := previousSettings.EmailProvider
+	if req.EmailProvider != nil {
+		provider = *req.EmailProvider
+	}
+	resendAPIKeyEncrypted := previousSettings.ResendAPIKeyEncrypted
+	if key := strings.TrimSpace(req.ResendAPIKey); key != "" {
+		if h.emailService == nil {
+			response.InternalError(c, "email credential encryption is unavailable")
+			return
+		}
+		var encryptErr error
+		resendAPIKeyEncrypted, encryptErr = h.emailService.EncryptResendAPIKey(key)
+		if encryptErr != nil {
+			response.InternalError(c, "email credential encryption is unavailable")
+			return
+		}
+	}
+	if provider == service.EmailProviderResend && resendAPIKeyEncrypted == "" {
+		response.BadRequest(c, "Resend API key is required when Resend is selected")
+		return
 	}
 
 	turnstileEnabled := req.TurnstileEnabled
@@ -1616,6 +1646,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SMTPFrom:                            req.SMTPFrom,
 		SMTPFromName:                        req.SMTPFromName,
 		SMTPUseTLS:                          req.SMTPUseTLS,
+		EmailProvider:                       provider,
+		ResendAPIKeyEncrypted:               resendAPIKeyEncrypted,
 		TurnstileEnabled:                    req.TurnstileEnabled,
 		TurnstileSiteKey:                    req.TurnstileSiteKey,
 		TurnstileSecretKey:                  req.TurnstileSecretKey,
@@ -1748,6 +1780,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.AllowUserViewErrorRequests
 			}
 			return previousSettings.AllowUserViewErrorRequests
+		}(),
+		ErrorRequestsBalanceMode: func() string {
+			if req.ErrorRequestsBalanceMode != nil {
+				return *req.ErrorRequestsBalanceMode
+			}
+			return previousSettings.ErrorRequestsBalanceMode
 		}(),
 		UsageShowCacheRate: func() bool {
 			if req.UsageShowCacheRate != nil {
@@ -2194,6 +2232,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.AvailableChannelsEnabled
 		}(),
+		APIKeyMultiGroupEnabled: func() bool {
+			if req.APIKeyMultiGroupEnabled != nil {
+				return *req.APIKeyMultiGroupEnabled
+			}
+			return previousSettings.APIKeyMultiGroupEnabled
+		}(),
 		SubscriptionEnabled: func() bool {
 			if req.SubscriptionEnabled != nil {
 				return *req.SubscriptionEnabled
@@ -2217,6 +2261,18 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.ModelPlazaDescription
 			}
 			return previousSettings.ModelPlazaDescription
+		}(),
+		ModelPlazaCurrency: func() service.ModelPlazaCurrencySettings {
+			if req.ModelPlazaCurrency != nil {
+				return *req.ModelPlazaCurrency
+			}
+			return previousSettings.ModelPlazaCurrency
+		}(),
+		ModelPlazaUSDToCNYRate: func() float64 {
+			if req.ModelPlazaUSDToCNYRate != nil {
+				return *req.ModelPlazaUSDToCNYRate
+			}
+			return previousSettings.ModelPlazaUSDToCNYRate
 		}(),
 		PluginManagementEnabled: func() bool {
 			if req.PluginManagementEnabled != nil {
@@ -2495,6 +2551,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SMTPPort:                                               updatedSettings.SMTPPort,
 		SMTPUsername:                                           updatedSettings.SMTPUsername,
 		SMTPPasswordConfigured:                                 updatedSettings.SMTPPasswordConfigured,
+		EmailProvider:                                          updatedSettings.EmailProvider,
+		ResendAPIKeyConfigured:                                 updatedSettings.ResendAPIKeyConfigured,
 		SMTPFrom:                                               updatedSettings.SMTPFrom,
 		SMTPFromName:                                           updatedSettings.SMTPFromName,
 		SMTPUseTLS:                                             updatedSettings.SMTPUseTLS,
@@ -2748,10 +2806,13 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 
 		AvailableChannelsEnabled: updatedSettings.AvailableChannelsEnabled,
 		SubscriptionEnabled:      updatedSettings.SubscriptionEnabled,
+		APIKeyMultiGroupEnabled:  updatedSettings.APIKeyMultiGroupEnabled,
 
 		ModelPlazaEnabled:       updatedSettings.ModelPlazaEnabled,
 		ModelPlazaRequireAuth:   updatedSettings.ModelPlazaRequireAuth,
 		ModelPlazaDescription:   updatedSettings.ModelPlazaDescription,
+		ModelPlazaUSDToCNYRate:  updatedSettings.ModelPlazaUSDToCNYRate,
+		ModelPlazaCurrency:      updatedSettings.ModelPlazaCurrency,
 		PluginManagementEnabled: updatedSettings.PluginManagementEnabled,
 
 		SupportTicketEnabled: updatedSettings.SupportTicketEnabled,
@@ -2774,6 +2835,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		CyberSessionBlockTTLSeconds: updatedSettings.CyberSessionBlockTTLSeconds,
 		AccountSchedulingThresholds: updatedSettings.AccountSchedulingThresholds,
 		AllowUserViewErrorRequests:  updatedSettings.AllowUserViewErrorRequests,
+		ErrorRequestsBalanceMode:    updatedSettings.ErrorRequestsBalanceMode,
 		UsageShowCacheRate:          updatedSettings.UsageShowCacheRate,
 		UsageShowCacheRateToUsers:   updatedSettings.UsageShowCacheRateToUsers,
 		UsageShowLongContextBadge:   updatedSettings.UsageShowLongContextBadge,

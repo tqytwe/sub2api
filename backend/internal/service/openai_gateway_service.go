@@ -235,16 +235,19 @@ type OpenAIUsage struct {
 	// InputAudioTokens and OutputAudioTokens are subsets of the corresponding
 	// total token counts. They are kept separately because realtime providers
 	// price audio tokens differently from text tokens.
-	InputAudioTokens              int `json:"input_audio_tokens,omitempty"`
-	ImageInputTokens              int `json:"image_input_tokens,omitempty"`
-	ImageCacheReadTokens          int `json:"image_cache_read_tokens,omitempty"`
-	OutputTokens                  int `json:"output_tokens"`
-	OutputAudioTokens             int `json:"output_audio_tokens,omitempty"`
-	CacheCreationInputTokens      int `json:"cache_creation_input_tokens,omitempty"`
-	CacheCreationInputAudioTokens int `json:"cache_creation_input_audio_tokens,omitempty"`
-	CacheReadInputTokens          int `json:"cache_read_input_tokens,omitempty"`
-	CacheReadInputAudioTokens     int `json:"cache_read_input_audio_tokens,omitempty"`
-	ImageOutputTokens             int `json:"image_output_tokens,omitempty"`
+	InputAudioTokens                int `json:"input_audio_tokens,omitempty"`
+	ImageInputTokens                int `json:"image_input_tokens,omitempty"`
+	ImageCacheReadTokens            int `json:"image_cache_read_tokens,omitempty"`
+	OutputTokens                    int `json:"output_tokens"`
+	OutputAudioTokens               int `json:"output_audio_tokens,omitempty"`
+	CacheCreationInputTokens        int `json:"cache_creation_input_tokens,omitempty"`
+	CacheCreationInputAudioTokens   int `json:"cache_creation_input_audio_tokens,omitempty"`
+	CacheReadInputTokens            int `json:"cache_read_input_tokens,omitempty"`
+	CacheReadInputAudioTokens       int `json:"cache_read_input_audio_tokens,omitempty"`
+	ImageOutputTokens               int `json:"image_output_tokens,omitempty"`
+	CacheCreation5mTokens           int `json:"cache_creation_5m_tokens,omitempty"`
+	CacheCreation1hTokens           int `json:"cache_creation_1h_tokens,omitempty"`
+	cacheCreationInputTokensPresent bool
 	// Observed HTTP output outside text admission. These are evidence only;
 	// existing media/search pricing continues to use its original billing fields.
 	UnpricedOutputUsage *OpenAIUnpricedOutputUsage `json:"unpriced_output_usage,omitempty"`
@@ -261,6 +264,10 @@ type OpenAIUnpricedOutputUsage struct {
 
 // OpenAIForwardResult represents the result of forwarding
 type OpenAIForwardResult struct {
+	RegionalMetered      bool
+	UsageUnavailable     bool
+	ObservedUsageOnError bool
+	UpstreamProtocol     string
 	// Capture the route's usage policy so settlement matches the response even if account settings change.
 	bpsCacheCreationAsInput *bool
 	AuthConnectionID        string
@@ -304,6 +311,7 @@ type OpenAIForwardResult struct {
 	// UpstreamTerminalEvent is the normalized terminal event observed on an
 	// upstream Responses WebSocket turn. Empty preserves legacy/non-WS success.
 	UpstreamTerminalEvent string
+	streamReadIncomplete  bool
 	ResponseHeaders       http.Header
 	Duration              time.Duration
 	FirstTokenMs          *int
@@ -315,6 +323,8 @@ type OpenAIForwardResult struct {
 	ImageOutputSizes      []string
 	ImageSizeSource       string
 	ImageSizeBreakdown    map[string]int
+	WanBilledSeconds      float64
+	WanBaseCost           *float64
 	VideoCount            int
 	// StarFrame pins explicit group video pricing before any upstream submission.
 	StarframeVideoBilling *StarframeVideoBilling
@@ -472,6 +482,7 @@ var ErrNoAvailableCompactAccounts = errors.New("no available accounts support /r
 
 // OpenAIGatewayService handles OpenAI API gateway operations
 type OpenAIGatewayService struct {
+	regionalMetering      *RegionalMetering
 	groupAntiDistillation *GroupAntiDistillationService
 	agentMessageRecovery  openAIAgentRecoveryState
 	// Set only by production constructors. Legacy direct-struct test fixtures may

@@ -20,6 +20,7 @@ func bindOpenAITurnCredentialParent(account, parent *Account) *Account {
 	admitted.openAITurnCredentialsAdmitted = true
 	admitted.openAITurnCredentialForShadow = false
 	admitted.openAITurnCredentialParent = nil
+	admitted.Extra = RedactOpenAICodexTicketExtra(admitted.Extra)
 	if account.IsShadow() {
 		admittedParent := snapshotOpenAITurnCredentialAccount(parent)
 		if admittedParent == nil {
@@ -27,6 +28,7 @@ func bindOpenAITurnCredentialParent(account, parent *Account) *Account {
 		}
 		admittedParent.openAITurnCredentialsAdmitted = true
 		admittedParent.openAITurnCredentialForShadow = true
+		admittedParent.Extra = RedactOpenAICodexTicketExtra(admittedParent.Extra)
 		admitted.openAITurnCredentialParent = admittedParent
 	}
 	return admitted

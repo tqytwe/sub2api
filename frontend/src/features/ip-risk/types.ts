@@ -1,3 +1,10 @@
+export interface IPBlockRule {
+  network: string
+  note: string
+  enabled: boolean
+  expires_at: number
+}
+
 export type RiskLevel = 'low' | 'medium' | 'high' | 'severe' | 'critical'
 export type RiskCaseStatus = 'open' | 'observing' | 'processing' | 'resolved' | 'ignored'
 export type EvidenceConfidence = 'exact' | 'inferred' | 'mixed'

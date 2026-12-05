@@ -226,7 +226,7 @@ func TestGatewayRoutesImagesAuthErrorsUseOpenAIProtocol(t *testing.T) {
 		},
 	} {
 		t.Run(authError.name, func(t *testing.T) {
-			router, _, _ := newKeyBillingRouteTestRouter(config.RunModeStandard)
+			router, _, _ := newKeyBillingRouteTestRouter(config.RunModeStandard, nil)
 
 			for _, route := range imageProtocolRouteCases() {
 				t.Run(route.method+" "+route.path, func(t *testing.T) {

@@ -275,6 +275,8 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		SMTPPort:                                               settings.SMTPPort,
 		SMTPUsername:                                           settings.SMTPUsername,
 		SMTPPasswordConfigured:                                 settings.SMTPPasswordConfigured,
+		EmailProvider:                                          settings.EmailProvider,
+		ResendAPIKeyConfigured:                                 settings.ResendAPIKeyConfigured,
 		SMTPFrom:                                               settings.SMTPFrom,
 		SMTPFromName:                                           settings.SMTPFromName,
 		SMTPUseTLS:                                             settings.SMTPUseTLS,
@@ -535,11 +537,14 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 
 		AvailableChannelsEnabled: settings.AvailableChannelsEnabled,
 		SubscriptionEnabled:      settings.SubscriptionEnabled,
+		APIKeyMultiGroupEnabled:  settings.APIKeyMultiGroupEnabled,
 
 		ModelPlazaEnabled:       settings.ModelPlazaEnabled,
 		ModelPlazaRequireAuth:   settings.ModelPlazaRequireAuth,
 		PluginManagementEnabled: settings.PluginManagementEnabled,
 		ModelPlazaDescription:   settings.ModelPlazaDescription,
+		ModelPlazaUSDToCNYRate:  settings.ModelPlazaUSDToCNYRate,
+		ModelPlazaCurrency:      settings.ModelPlazaCurrency,
 
 		PublicModelsEnabled:  settings.PublicModelsEnabled,
 		SupportTicketEnabled: settings.SupportTicketEnabled,
@@ -556,6 +561,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		PlayAgentTeamEnabled: settings.PlayAgentTeamEnabled,
 
 		AllowUserViewErrorRequests: settings.AllowUserViewErrorRequests,
+		ErrorRequestsBalanceMode:   settings.ErrorRequestsBalanceMode,
 		UsageShowCacheRate:         settings.UsageShowCacheRate,
 		UsageShowCacheRateToUsers:  settings.UsageShowCacheRateToUsers,
 		UsageShowLongContextBadge:  settings.UsageShowLongContextBadge,

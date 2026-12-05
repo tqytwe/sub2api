@@ -93,6 +93,16 @@ type AuthService struct {
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	balanceLedger         *BalanceLedgerService
 	ipRiskRecorder        IPRiskRecorder
+	mcpGrantRevoker       MCPGrantRevoker
+}
+
+// MCPGrantRevoker revokes long-lived MCP authorizations.
+type MCPGrantRevoker interface {
+	RevokeAllGrants(ctx context.Context, userID int64) error
+}
+
+func (s *AuthService) SetMCPGrantRevoker(revoker MCPGrantRevoker) {
+	s.mcpGrantRevoker = revoker
 }
 
 type CaptchaProof struct {
@@ -2113,6 +2123,11 @@ func (s *AuthService) RevokeAllUserTokens(ctx context.Context, userID int64) err
 
 	if err := s.RevokeAllUserSessions(ctx, userID); err != nil {
 		logger.LegacyPrintf("service.auth", "[Auth] Failed to revoke refresh sessions after token invalidation for user %d: %v", userID, err)
+	}
+	if s.mcpGrantRevoker != nil {
+		if err := s.mcpGrantRevoker.RevokeAllGrants(ctx, userID); err != nil {
+			return fmt.Errorf("revoke MCP grants: %w", err)
+		}
 	}
 	return nil
 }

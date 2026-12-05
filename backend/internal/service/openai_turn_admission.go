@@ -12,6 +12,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 // OpenAITurnAdmissionReader reads an account, its routing/group state and, for
@@ -25,8 +26,9 @@ type OpenAITurnAdmissionReader interface {
 // OpenAITurnAdmissionError is a local pre-send rejection, never an upstream
 // failure. It must not cause account/proxy health penalties or replay a turn.
 type OpenAITurnAdmissionError struct {
-	Reason string
-	cause  error
+	Reason             string
+	cause              error
+	initialHTTPForward bool
 }
 
 func (e *OpenAITurnAdmissionError) Error() string { return "request admission denied: " + e.Reason }
@@ -35,6 +37,28 @@ func IsOpenAITurnAdmissionError(err error) bool {
 	var denied *OpenAITurnAdmissionError
 	return errors.As(err, &denied)
 }
+
+// markOpenAIInitialAdmissionError is used only before the first upstream send.
+func markOpenAIInitialAdmissionError(err error) error {
+	var denied *OpenAITurnAdmissionError
+	if !errors.As(err, &denied) || denied.Reason != "account_binding_changed" {
+		return err
+	}
+	copy := *denied
+	copy.initialHTTPForward = true
+	return &copy
+}
+
+func IsOpenAIInitialAdmissionRejection(err error) bool {
+	var denied *OpenAITurnAdmissionError
+	return errors.As(err, &denied) && denied.initialHTTPForward
+}
+
+func IsOpenAIModelCapabilityRejection(err error) bool {
+	var denied *OpenAITurnAdmissionError
+	return errors.As(err, &denied) && (denied.Reason == "model_not_supported" || denied.Reason == "image_model_not_supported")
+}
+
 func denyOpenAITurn(reason string) error { return &OpenAITurnAdmissionError{Reason: reason} }
 
 // AdmitOpenAITurn always requires authoritative OpenAI state, including on zero-value services.
@@ -47,6 +71,56 @@ func (s *OpenAIGatewayService) AdmitOpenAITurn(ctx context.Context, c *gin.Conte
 // Channel/composite routing can replace the body model before forwarding.
 // Read the immutable original model for this fork's public group allowlist;
 // model-specific account limits still use the actual outbound model separately.
+type openAIImageRequestModelContextKey struct{}
+
+// WithOpenAIImageGenerationRequest refreshes image intent for each turn while
+// keeping an explicit image model separate from the outer Responses model.
+func WithOpenAIImageGenerationRequest(ctx context.Context, requestedModel string, body []byte) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	intent := IsExplicitImageGenerationIntent(openAIResponsesEndpoint, requestedModel, body)
+	ctx = context.WithValue(ctx, ctxkey.OpenAIImageGenerationIntent, intent)
+	model := ""
+	if intent {
+		model = "gpt-image-2"
+		if isOpenAIImageGenerationModel(requestedModel) {
+			model = strings.TrimSpace(requestedModel)
+		} else if bodyModel := gjson.GetBytes(body, "model").String(); isOpenAIImageGenerationModel(bodyModel) {
+			model = strings.TrimSpace(bodyModel)
+		} else {
+			gjson.GetBytes(body, "tools").ForEach(func(_, tool gjson.Result) bool {
+				if openAIJSONString(tool.Get("type")) != "image_generation" {
+					return true
+				}
+				if explicit := openAIJSONString(tool.Get("model")); explicit != "" {
+					model = explicit
+				}
+				return false
+			})
+		}
+	}
+	return context.WithValue(ctx, openAIImageRequestModelContextKey{}, model)
+}
+
+func openAIImageRequestModel(ctx context.Context, requestedModel string) string {
+	if ctx != nil {
+		if model, _ := ctx.Value(openAIImageRequestModelContextKey{}).(string); model != "" {
+			return model
+		}
+	}
+	if isOpenAIImageGenerationModel(requestedModel) {
+		return strings.TrimSpace(requestedModel)
+	}
+	if OpenAIImagesEndpointFromContext(ctx) {
+		return strings.TrimSpace(requestedModel)
+	}
+	if OpenAIImageGenerationIntentFromContext(ctx) {
+		return "gpt-image-2"
+	}
+	return ""
+}
+
 func openAITurnRequestModel(ctx context.Context, fallback string) string {
 	if model, ok := RequestedPublicModelFromContext(ctx); ok {
 		return model
@@ -78,6 +152,130 @@ func priorityInboundEndpoint(c *gin.Context) string {
 		return strings.TrimSpace(endpoint)
 	}
 	return ""
+}
+
+// latestOpenAITurnAccountForGroup rechecks account eligibility at the send
+// boundary. Regional scheduler snapshots remain authoritative; outside that
+// mode, use the combined account/credential-parent repository snapshot.
+func (s *OpenAIGatewayService) latestOpenAITurnAccountForGroup(ctx context.Context, selected *Account, groupID int64, enforceGroup bool) (*Account, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if selected == nil {
+		return nil, denyOpenAITurn("account_unavailable")
+	}
+	if !accountAllowedByAPIKeyGroup(ctx, selected) {
+		return nil, denyOpenAITurn("group_membership_changed")
+	}
+
+	latest := selected
+	var parent *Account
+	authoritative := false
+	regional := s != nil && s.schedulerSnapshot != nil && s.schedulerSnapshot.localSnapshotReader != nil
+	if regional {
+		var err error
+		latest, err = s.schedulerSnapshot.GetAccount(ctx, selected.ID)
+		if err != nil || latest == nil || latest.ID != selected.ID || latest.IsShadow() {
+			return nil, denyOpenAITurn("latest_state_unavailable")
+		}
+		authoritative = true
+	} else if s != nil && s.accountRepo != nil {
+		reader, ok := s.accountRepo.(OpenAITurnAdmissionReader)
+		if !ok {
+			if s.requireLatestTurnAdmission {
+				return nil, denyOpenAITurn("latest_state_unavailable")
+			}
+		} else {
+			readCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			var err error
+			latest, parent, err = reader.GetOpenAITurnAdmission(readCtx, selected.ID)
+			readErr := readCtx.Err()
+			cancel()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if readErr != nil || err != nil || latest == nil || latest.ID != selected.ID {
+				return nil, denyOpenAITurn("latest_state_unavailable")
+			}
+			authoritative = true
+		}
+	} else if s != nil && s.requireLatestTurnAdmission {
+		return nil, denyOpenAITurn("latest_state_unavailable")
+	}
+
+	if latest.Platform != selected.Platform || (latest.Type != selected.Type && selected.AuthConnectionID == "") {
+		return nil, denyOpenAITurn("account_binding_changed")
+	}
+	// The regional scheduler snapshot owns regional pause state. In full mode,
+	// independently re-read AI Ops controls so a cached account cannot bypass
+	// a newly applied pause; missing/error state fails closed.
+	if !regional && s != nil && s.accountRepo != nil {
+		if guard, ok := s.accountRepo.(interface {
+			AIOpsRuntime(context.Context, []int64) (map[int64]AIOpsRuntime, error)
+		}); ok {
+			checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			controls, err := guard.AIOpsRuntime(checkCtx, []int64{latest.ID})
+			checkErr := checkCtx.Err()
+			cancel()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if checkErr != nil || err != nil {
+				return nil, denyOpenAITurn("latest_state_unavailable")
+			}
+			control, found := controls[latest.ID]
+			if !found || control.Paused {
+				return nil, denyOpenAITurn("account_ineligible")
+			}
+		}
+	}
+	if authoritative {
+		if !latest.IsSchedulable() {
+			return nil, denyOpenAITurn("account_ineligible")
+		}
+		if latest.ProxyID != nil && latest.Proxy == nil {
+			return nil, denyOpenAITurn("proxy_unavailable")
+		}
+		if latest.IsShadow() && (parent == nil || latest.ParentAccountID == nil || parent.ID != *latest.ParentAccountID || parent.IsShadow() || !parent.IsOpenAIOAuth() || !parent.IsCredentialUsableForShadow() || (parent.ProxyID != nil && parent.Proxy == nil)) {
+			return nil, denyOpenAITurn("credential_parent_ineligible")
+		}
+		if err := validateOpenAITurnCredentialParentBinding(selected, parent); err != nil {
+			return nil, err
+		}
+	}
+	if enforceGroup && ((groupID != 0 && !slices.Contains(latest.GroupIDs, groupID)) || (groupID == 0 && len(latest.GroupIDs) != 0)) {
+		return nil, denyOpenAITurn("group_membership_changed")
+	}
+	if openAITurnRouteFingerprint(latest) != openAITurnRouteFingerprint(selected) && (!latest.HasManagedOpenAIConnections() || selected.AuthConnectionID == "") {
+		return nil, denyOpenAITurn("account_binding_changed")
+	}
+	if s != nil {
+		if raw, ok := s.openaiAccountRuntimeBlockUntil.Load(latest.ID); ok {
+			if until, valid := raw.(time.Time); valid && time.Now().Before(until) {
+				return nil, denyOpenAITurn("account_runtime_blocked")
+			}
+		}
+	}
+	if authoritative {
+		latest = bindOpenAITurnCredentialParent(latest, parent)
+		if latest == nil {
+			return nil, denyOpenAITurn("credential_snapshot_unavailable")
+		}
+	}
+	return latest, nil
+}
+
+// admitOpenAITurn is the shared HTTP admission entry used by OpenAI request
+// handlers. Keep payload-derived controls on the same final admission path.
+func (s *OpenAIGatewayService) admitOpenAITurn(ctx context.Context, c *gin.Context, selected *Account, outboundModel string, payload ...[]byte) (*Account, error) {
+	if len(payload) > 0 {
+		if err := s.checkAPIKeyLongContextBeforeSend(ctx, c, payload[0], outboundModel); err != nil {
+			return nil, err
+		}
+		ctx = WithOpenAIImageGenerationRequest(ctx, outboundModel, payload[0])
+	}
+	requestModel := openAITurnRequestModel(ctx, outboundModel)
+	return s.admitOpenAITurnModels(ctx, c, selected, requestModel, outboundModel, outboundModel, s == nil || s.requireLatestTurnAdmission)
 }
 
 func (s *OpenAIGatewayService) admitOpenAITurnForRequest(ctx context.Context, c *gin.Context, selected *Account, requestModel, outboundModel string) (*Account, error) {
@@ -158,6 +356,22 @@ func (s *OpenAIGatewayService) admitOpenAITurnModels(ctx context.Context, c *gin
 	if latest.Platform != selected.Platform || (latest.Type != selected.Type && selected.AuthConnectionID == "") {
 		return nil, denyOpenAITurn("account_binding_changed")
 	}
+	// The latest account cache is independent of the AI pause authority.
+	if s != nil && s.accountRepo != nil && (s.schedulerSnapshot == nil || s.schedulerSnapshot.localSnapshotReader == nil) {
+		if guard, ok := s.accountRepo.(interface {
+			AIOpsRuntime(context.Context, []int64) (map[int64]AIOpsRuntime, error)
+		}); ok {
+			checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			controls, err := guard.AIOpsRuntime(checkCtx, []int64{latest.ID})
+			cancel()
+			if err != nil {
+				return nil, denyOpenAITurn("latest_state_unavailable")
+			}
+			if control, found := controls[latest.ID]; !found || control.Paused {
+				return nil, denyOpenAITurn("account_ineligible")
+			}
+		}
+	}
 	if authoritative {
 		if !latest.IsSchedulable() {
 			return nil, denyOpenAITurn("account_ineligible")
@@ -208,6 +422,11 @@ func (s *OpenAIGatewayService) admitOpenAITurnModels(ctx context.Context, c *gin
 	// membership model restriction. This uses the outbound name, independently
 	// of the immutable public name used by the group's allowlist above.
 	if hasGroupContext {
+		// Even in simple mode, keys restricted to their original primary group
+		// must not keep using an account after that membership was removed.
+		if !accountAllowedByAPIKeyGroup(ctx, latest) {
+			return nil, denyOpenAITurn("group_membership_changed")
+		}
 		groupID := getOpenAIGroupIDFromContext(c)
 		// The initial HTTP check still protects the routed alias independently
 		// of the mapped target. Only model cooldowns use the outbound name alone.

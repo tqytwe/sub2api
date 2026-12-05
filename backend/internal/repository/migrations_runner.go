@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -152,7 +153,7 @@ func ApplyMigrations(ctx context.Context, db *sql.DB) error {
 // 迁移执行流程：
 //  1. 获取 PostgreSQL Advisory Lock，防止多实例并发迁移
 //  2. 确保 schema_migrations 表存在
-//  3. 按文件名排序读取所有 .sql 文件
+//  3. 默认按文件名排序读取 .sql 文件，对已知依赖先执行前置迁移
 //  4. 对于每个迁移文件：
 //     - 计算文件内容的 SHA256 校验和
 //     - 检查该迁移是否已应用（通过 filename 查询）
@@ -207,7 +208,7 @@ func applyMigrationsFS(ctx context.Context, db *sql.DB, fsys fs.FS) (retErr erro
 	if err != nil {
 		return fmt.Errorf("list migrations: %w", err)
 	}
-	sort.Strings(files) // 确保按文件名顺序执行迁移
+	orderMigrationFiles(files)
 
 	for _, name := range files {
 		// 读取迁移文件内容
@@ -552,6 +553,24 @@ func tableExists(ctx context.Context, db migrationConnection, tableName string) 
 		)
 	`, tableName).Scan(&exists)
 	return exists, err
+}
+
+func orderMigrationFiles(files []string) {
+	sort.Strings(files)
+	// This candidate imported the profit prerequisites at later numbers than
+	// the view that consumes them. Preserve SQL and schema_migrations identities.
+	const dependent = "396_account_profit_cost_evidence.sql"
+	before := slices.Index(files, dependent)
+	if before < 0 {
+		return
+	}
+	for _, name := range []string{"434_provider_profit_charges.sql", "439_usage_log_platform_snapshot.sql"} {
+		if i := slices.Index(files, name); i > before {
+			copy(files[before+1:i+1], files[before:i])
+			files[before] = name
+			before++
+		}
+	}
 }
 
 func latestMigrationBaseline(fsys fs.FS) (string, string, string, error) {

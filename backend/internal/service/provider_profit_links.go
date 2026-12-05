@@ -15,20 +15,22 @@ var (
 	ErrProviderProfitLinkUnavailable = infraerrors.ServiceUnavailable("PROVIDER_PROFIT_LINK_UNAVAILABLE", "Provider profit links unavailable")
 )
 
+// This projection deliberately excludes connection details, credentials and raw
+// observations. Null spend is unknown; it is not a zero or verified event cost.
 type ProviderProfitLink struct {
-	CostMode     string               `json:"cost_mode"`
-	ProviderID   int64                `json:"provider_id"`
-	ProviderName string               `json:"provider_name"`
-	SiteType     string               `json:"site_type"`
-	ChannelID    int64                `json:"channel_id"`
-	ChannelName  string               `json:"channel_name"`
-	Revision     int64                `json:"revision"`
-	ObservedAt   *time.Time           `json:"observed_at"`
-	Status       string               `json:"status"`
-	Metrics      ProviderProfitMetric `json:"metrics"`
+	CostMode     string                `json:"cost_mode"`
+	ProviderID   int64                 `json:"provider_id"`
+	ProviderName string                `json:"provider_name"`
+	SiteType     string                `json:"site_type"`
+	ChannelID    int64                 `json:"channel_id"`
+	ChannelName  string                `json:"channel_name"`
+	Revision     int64                 `json:"revision"` // Link revision, not the provider refresh counter.
+	ObservedAt   *time.Time            `json:"observed_at"`
+	Status       string                `json:"status"`
+	Metrics      ProviderProfitMetrics `json:"metrics"`
 }
 
-type ProviderProfitMetric struct {
+type ProviderProfitMetrics struct {
 	TodaySpend *float64 `json:"today_spend"`
 	TotalSpend *float64 `json:"total_spend"`
 	Currency   string   `json:"currency"`
@@ -65,8 +67,12 @@ func ValidateProviderProfitLinkPage(page, size int) error {
 	return nil
 }
 
-type ProviderProfitLinkRepository interface {
+type ProviderProfitLinkReader interface {
 	ListProviderProfitLinks(context.Context, int, int) (*ProviderProfitLinkPage, error)
+}
+
+type ProviderProfitLinkRepository interface {
+	ProviderProfitLinkReader
 	SetProviderProfitLink(context.Context, int64, ProviderProfitLinkMutation) (*ProviderProfitLink, error)
 }
 

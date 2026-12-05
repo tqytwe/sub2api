@@ -22,6 +22,7 @@ import (
 )
 
 type Account struct {
+	InitialAdmissionPlan    *ScheduledTestPlan `json:"-"`
 	InitialQualityPlan      *ScheduledTestPlan `json:"-"`
 	AuthConnectionID        string
 	AuthConnectionRevision  int64
@@ -39,15 +40,18 @@ type Account struct {
 	Priority                int
 	// RateMultiplier 账号计费倍率（>=0，允许 0 表示该账号计费为 0）。
 	// 使用指针用于兼容旧版本调度缓存（Redis）中缺字段的情况：nil 表示按 1.0 处理。
-	RateMultiplier     *float64
-	LoadFactor         *int // 调度负载因子；nil 表示使用 Concurrency
-	Status             string
-	ErrorMessage       string
-	LastUsedAt         *time.Time
-	ExpiresAt          *time.Time
-	AutoPauseOnExpired bool
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	RateMultiplier *float64
+	// GroupRateMultiplier applies to the resolved user/group billing multiplier.
+	// Nil and invalid values preserve the 1.0 default.
+	GroupRateMultiplier *float64
+	LoadFactor          *int // 调度负载因子；nil 表示使用 Concurrency
+	Status              string
+	ErrorMessage        string
+	LastUsedAt          *time.Time
+	ExpiresAt           *time.Time
+	AutoPauseOnExpired  bool
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 
 	Schedulable bool
 	// PerformancePaused is an independent live hold; it never mutates Schedulable.
@@ -71,6 +75,13 @@ type Account struct {
 	AccountGroups []AccountGroup
 	GroupIDs      []int64
 	Groups        []*Group
+
+	// Request-local gateway selection and transport binding, never persisted.
+	gatewayProtocolSource  *Account
+	gatewayProtocolModel   string
+	gatewayBindingModel    string
+	gatewayMessagesView    *Account
+	gatewaySelectionTarget string
 
 	// Request-local authoritative credentials; never serialized or cached.
 	openAITurnCredentialsAdmitted bool
@@ -140,11 +151,17 @@ func isOpenAIPersonalAccessTokenAuthMode(value string) bool {
 	}
 }
 
+const (
+	TempUnschedStreamBefore = "before_stream"
+	TempUnschedStreamAfter  = "after_stream"
+)
+
 type TempUnschedulableRule struct {
 	ErrorCode       int      `json:"error_code"`
 	Keywords        []string `json:"keywords"`
 	DurationMinutes int      `json:"duration_minutes"`
 	Description     string   `json:"description"`
+	StreamTiming    string   `json:"stream_timing,omitempty"`
 }
 
 func (a *Account) IsActive() bool {
@@ -177,6 +194,15 @@ func (a *Account) BillingRateMultiplier() float64 {
 	return *a.RateMultiplier
 }
 
+// UserGroupRateMultiplier returns the account-level multiplier used with the
+// resolved user/group rate. Nil and invalid values preserve the 1.0 default.
+func (a *Account) UserGroupRateMultiplier() float64 {
+	if a == nil || a.GroupRateMultiplier == nil || *a.GroupRateMultiplier < 0 {
+		return 1.0
+	}
+	return *a.GroupRateMultiplier
+}
+
 func (a *Account) EffectiveLoadFactor() int {
 	if a == nil {
 		return 1
@@ -191,6 +217,10 @@ func (a *Account) EffectiveLoadFactor() int {
 }
 
 func (a *Account) IsSchedulable() bool {
+	// Neutral gateways only schedule through a request-scoped transport view.
+	if a.gatewayProtocolsPending() {
+		return false
+	}
 	if !a.IsActive() || !a.Schedulable || a.PerformancePaused {
 		return false
 	}
@@ -471,6 +501,7 @@ func (a *Account) GetTempUnschedulableRules() []TempUnschedulableRule {
 			Keywords:        parseTempUnschedStrings(entry["keywords"]),
 			DurationMinutes: parseTempUnschedInt(entry["duration_minutes"]),
 			Description:     parseTempUnschedString(entry["description"]),
+			StreamTiming:    normalizeTempUnschedStreamTiming(entry["stream_timing"]),
 		}
 
 		if rule.ErrorCode <= 0 || rule.DurationMinutes <= 0 || len(rule.Keywords) == 0 {
@@ -481,6 +512,15 @@ func (a *Account) GetTempUnschedulableRules() []TempUnschedulableRule {
 	}
 
 	return rules
+}
+
+func normalizeTempUnschedStreamTiming(value any) string {
+	switch timing := strings.ToLower(parseTempUnschedString(value)); timing {
+	case TempUnschedStreamBefore, TempUnschedStreamAfter:
+		return timing
+	default:
+		return ""
+	}
 }
 
 func parseTempUnschedString(value any) string {
@@ -869,6 +909,10 @@ func resolveRequestedModelInMapping(mapping map[string]string, requestedModel st
 // （isDeepseekServableModel）——未知模型名透传上游只会得到 404/400，并误触发
 // per-(账号,模型) 30 分钟冷却；带 [1m] 上下文后缀的写法先归一化再比对。
 func (a *Account) IsModelSupported(requestedModel string) bool {
+	return supportsOpenAIRequestModel(a, requestedModel, false)
+}
+
+func (a *Account) isModelMappingSupported(requestedModel string) bool {
 	if a.hasOAuthInitialModelSelection() {
 		if !a.oauthInitialSelectionAllows(requestedModel) || !a.oauthInitialSelectionAllows(a.GetMappedModel(requestedModel)) {
 			return false
@@ -1907,6 +1951,11 @@ func (a *Account) GetOpenAISessionID() string {
 func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapability) bool {
 	if a == nil {
 		return false
+	}
+	if capability == OpenAIEndpointCapabilityOpenAIVideo && a.Platform == PlatformQwen {
+		protocol := a.GetCredential("qwen_video_protocol")
+		return a.Type == AccountTypeAPIKey && strings.TrimSpace(a.GetCredential("base_url")) != "" &&
+			(protocol == "dashscope" || protocol == "openai" || protocol == "fixed_duration")
 	}
 	if capability == OpenAIEndpointCapabilityMiniMaxH3 {
 		return a.Platform == PlatformMiniMax && a.Type == AccountTypeAPIKey && !a.IsCodingPlan() &&

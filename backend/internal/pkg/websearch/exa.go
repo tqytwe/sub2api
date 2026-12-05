@@ -5,16 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Wei-Shaw/sub2api/internal/requestledger"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/requestledger"
 )
 
 const (
 	exaSearchEndpoint = "https://api.exa.ai/search"
-	exaProviderName   = "exa"
 	exaMaxResults     = 10
 )
 
@@ -44,6 +44,9 @@ type ExaProvider struct {
 	apiKey     string
 	httpClient *http.Client
 	endpoint   string
+	// Manager uses the upstream Exa defaults and returns all highlights. The
+	// direct constructor keeps the Fork mobile request and snippet limits.
+	useAPIDefaults bool
 }
 
 // NewExaProvider creates an Exa provider using the production endpoint.
@@ -58,7 +61,7 @@ func newExaProviderWithEndpoint(apiKey, endpoint string, httpClient *http.Client
 	return &ExaProvider{apiKey: strings.TrimSpace(apiKey), httpClient: httpClient, endpoint: strings.TrimSpace(endpoint)}
 }
 
-func (e *ExaProvider) Name() string { return exaProviderName }
+func (e *ExaProvider) Name() string { return ProviderTypeExa }
 
 func (e *ExaProvider) Search(ctx context.Context, req SearchRequest) (*SearchResponse, error) {
 	query := strings.TrimSpace(req.Query)
@@ -69,15 +72,19 @@ func (e *ExaProvider) Search(ctx context.Context, req SearchRequest) (*SearchRes
 	if maxResults <= 0 {
 		maxResults = defaultMaxResults
 	}
-	if maxResults > exaMaxResults {
+	if !e.useAPIDefaults && maxResults > exaMaxResults {
 		maxResults = exaMaxResults
 	}
 
 	payload := exaRequest{
-		Query:      query,
-		Type:       "auto",
+		Query:      req.Query,
 		NumResults: maxResults,
-		Contents:   exaContents{Highlights: exaHighlights{MaxCharacters: 500}},
+		Contents:   exaContents{Highlights: true},
+	}
+	if !e.useAPIDefaults {
+		payload.Query = query
+		payload.Type = "auto"
+		payload.Contents.Highlights = exaHighlights{MaxCharacters: 500}
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -97,14 +104,14 @@ func (e *ExaProvider) Search(ctx context.Context, req SearchRequest) (*SearchRes
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
-	if err != nil {
-		return nil, fmt.Errorf("exa: read response: %w", err)
-	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		// Keep provider response details out of errors/logs; the body may contain
 		// account-specific diagnostics or echoed credentials.
-		return nil, &UpstreamStatusError{StatusCode: resp.StatusCode, Err: fmt.Errorf("exa response status %d", resp.StatusCode)}
+		return nil, &UpstreamStatusError{StatusCode: resp.StatusCode, Err: fmt.Errorf("exa: status %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))}
+	}
+	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
+	if err != nil {
+		return nil, fmt.Errorf("exa: read response: %w", err)
 	}
 
 	var raw exaResponse
@@ -117,29 +124,30 @@ func (e *ExaProvider) Search(ctx context.Context, req SearchRequest) (*SearchRes
 		if err != nil || parsedURL.Host == "" || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") {
 			continue
 		}
-		snippet := ""
-		if len(item.Highlights) > 0 {
-			snippet = strings.TrimSpace(item.Highlights[0])
+		highlights := item.Highlights
+		if !e.useAPIDefaults && len(highlights) > 1 {
+			highlights = highlights[:1]
 		}
 		results = append(results, SearchResult{
 			URL:     parsedURL.String(),
 			Title:   strings.TrimSpace(item.Title),
-			Snippet: snippet,
+			Snippet: strings.TrimSpace(strings.Join(highlights, "\n")),
 			PageAge: strings.TrimSpace(item.PublishedDate),
 		})
 	}
-	return &SearchResponse{Results: results, Query: query, Provider: e.Name()}, nil
+	return &SearchResponse{Results: results, Query: payload.Query, Provider: e.Name()}, nil
 }
 
 type exaRequest struct {
 	Query      string      `json:"query"`
-	Type       string      `json:"type"`
+	Type       string      `json:"type,omitempty"`
 	NumResults int         `json:"numResults"`
 	Contents   exaContents `json:"contents"`
 }
 
 type exaContents struct {
-	Highlights exaHighlights `json:"highlights"`
+	// Exa accepts true for API defaults or an object with explicit limits.
+	Highlights any `json:"highlights"`
 }
 
 type exaHighlights struct {

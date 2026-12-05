@@ -1,0 +1,21 @@
+export default {
+  ciallo: {
+    hint: '向原生 OpenAI Responses 文本账号发送一次 ciallo，可能消耗额度。仅在回复完整时检查开头的问候和颜文字。最近五次结果保存在当前浏览器，单次匹配无法鉴定模型身份。',
+    start: '发送一次检测',
+    unsupported: '请选择支持原生 Responses 的 OpenAI 文本账号。',
+    matched: '请求完成 · 问候格式匹配',
+    unmatched: '请求完成 · 问候格式未匹配',
+    unassessable: '无法评估',
+    timeout: '请求超时',
+    cancelled: '请求已取消',
+    auth: '鉴权失败',
+    balance: '上游要求付费',
+    limited: '上游限流',
+    incomplete: '生成未完整结束',
+    empty: '回复为空',
+    output_limit: '回复超过检测上限',
+    request_failed: '请求失败',
+    busy: '此账号已有检测在进行',
+    storage: '浏览器无法读写检测历史',
+  },
+}

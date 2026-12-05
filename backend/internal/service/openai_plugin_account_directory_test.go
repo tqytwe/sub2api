@@ -180,3 +180,20 @@ func TestListPluginAccounts_EmptyScopeReturnsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, infos, "an empty scope must never enumerate accounts")
 }
+
+func TestListPluginAccountsRedactsCodexTicketMaterial(t *testing.T) {
+	account := Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Extra: map[string]any{
+		"codex_turn_ticket:test-model": map[string]any{"state": "sample-private-state", "harvest_cookies": []string{"sample-private-cookie"}},
+		"codex_harvest_proxy_url":      "sample-private-proxy",
+		"openai_compact_mode":          "auto",
+	}}
+	svc := &OpenAIGatewayService{accountRepo: &pluginDirRepoStub{byPlatform: map[string][]Account{PlatformOpenAI: {account}}}}
+	scope := newPluginAccountScope(pluginAccountScopeEntry{Platform: PlatformOpenAI, AccountType: AccountTypeOAuth})
+	infos, err := svc.ListPluginAccounts(context.Background(), scope, "", "")
+	require.NoError(t, err)
+	require.Len(t, infos, 1)
+	var metadata struct{ Extra map[string]any }
+	require.NoError(t, json.Unmarshal([]byte(infos[0].MetadataJSON), &metadata))
+	require.Equal(t, map[string]any{"openai_compact_mode": "auto"}, metadata.Extra)
+	require.Len(t, account.Extra, 3)
+}

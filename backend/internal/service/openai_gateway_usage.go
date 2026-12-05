@@ -168,6 +168,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if result == nil {
 		return errors.New("openai usage result is nil")
 	}
+	if result.RegionalMetered {
+		return nil
+	}
 	ctx, frozen, frozenErr := loadSubscriptionPricing(ctx, input)
 	if frozenErr != nil {
 		return frozenErr
@@ -219,6 +222,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	// OpenAI input_tokens 是总输入，包含缓存读取和缓存写入明细。
 	// 将三类 token 拆成互斥桶，避免缓存写入同时按普通输入和 cache_write 重复计费。
 	cacheCreationTokens := result.Usage.CacheCreationInputTokens
+	cacheCreation5m, cacheCreation1h := result.Usage.CacheCreation5mTokens, result.Usage.CacheCreation1hTokens
 	bpsBillingModel := result.UpstreamModel
 	if strings.TrimSpace(bpsBillingModel) == "" {
 		bpsBillingModel = result.Model
@@ -230,6 +234,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		}
 		if asInput {
 			cacheCreationTokens = 0
+			cacheCreation5m, cacheCreation1h = 0, 0
 		}
 	}
 	actualInputTokens := result.Usage.InputTokens - result.Usage.CacheReadInputTokens - cacheCreationTokens
@@ -256,8 +261,16 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		imageInputTokens = 0
 	}
 
+	// A provider's explicit zero wins over contradictory TTL details for
+	// settlement, but retain the raw detail in the usage log for reconciliation.
+	billedCacheCreation5m, billedCacheCreation1h := cacheCreation5m, cacheCreation1h
+	if result.Usage.cacheCreationInputTokensPresent && cacheCreationTokens == 0 {
+		billedCacheCreation5m, billedCacheCreation1h = 0, 0
+	}
 	// Calculate cost
 	tokens := UsageTokens{
+		CacheCreation5mTokens:    billedCacheCreation5m,
+		CacheCreation1hTokens:    billedCacheCreation1h,
 		InputTokens:              actualInputTokens,
 		InputAudioTokens:         actualInputAudioTokens,
 		ImageInputTokens:         imageInputTokens,
@@ -370,6 +383,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if frozen != nil {
 		freeFast = frozen.FreeFast && (normalizeBillingServiceTier(serviceTier) == "priority" || normalizeBillingServiceTier(serviceTier) == "fast")
 	}
+	var customerCostDetails *CustomerCostDetails
 	if freeFast {
 		standardCost, standardErr := s.calculateOpenAIRecordUsageCost(
 			ctx,
@@ -396,6 +410,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		// usage row instead of dropping it on the Standard re-evaluation.
 		if standardErr == nil && cost != nil && standardCost != nil {
 			cost.ActualCost = standardCost.ActualCost
+			customerCostDetails = newFreeFastCustomerCostDetails(standardCost, multiplier*costModelBillingMultiplier(standardCost))
 		}
 	}
 	var minimumCharge, minimumAdjustment float64
@@ -441,7 +456,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		)
 	}
 	usageLog := &UsageLog{
-		Platform:                 account.Platform,
+		Platform:                 usagePlatformForRequest(ctx, account, apiKey, input.QuotaPlatform),
 		UserID:                   user.ID,
 		APIKeyID:                 apiKey.ID,
 		AccountID:                account.ID,
@@ -462,6 +477,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		OutputTokens:             result.Usage.OutputTokens,
 		OutputAudioTokens:        result.Usage.OutputAudioTokens,
 		CacheCreationTokens:      cacheCreationTokens,
+		CacheCreation5mTokens:    cacheCreation5m,
+		CacheCreation1hTokens:    cacheCreation1h,
 		CacheCreationAudioTokens: result.Usage.CacheCreationInputAudioTokens,
 		CacheReadTokens:          result.Usage.CacheReadInputTokens,
 		CacheReadAudioTokens:     result.Usage.CacheReadInputAudioTokens,
@@ -474,6 +491,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		ImageSizeSource:          optionalTrimmedStringPtr(result.ImageSizeSource),
 		ImageSizeBreakdown:       result.ImageSizeBreakdown,
 		NativeCompactionV2:       input.NativeCompactionV2,
+		CustomerCostDetails:      customerCostDetails,
 	}
 	isVideoUsage := isOpenAIVideoUsageResult(result, billingModels)
 	if isVideoUsage {
@@ -566,6 +584,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		)
 	}
 
+	captureGatewayProcurementCost(usageLog, account)
 	simpleModeKeyRateLimitOnly := simpleModeKeyRateLimitBillingEnabled(s.cfg, apiKey)
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !simpleModeKeyRateLimitOnly {
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.openai_gateway")
@@ -599,7 +618,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		}
 	}
 
-	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, &postUsageBillingParams{
+	billingParams := &postUsageBillingParams{
 		subscriptionUsageWriter:    subscriptionWriter,
 		Cost:                       cost,
 		User:                       user,
@@ -613,7 +632,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		Platform:                   quotaPlatform,
 		SimpleModeKeyRateLimitOnly: simpleModeKeyRateLimitOnly,
 		Surcharge:                  surcharge,
-	}, s.billingDeps(), s.usageBillingRepo)
+		DisableDurableSettlement:   s.regionalMetering != nil,
+	}
+	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, billingParams, s.billingDeps(), s.usageBillingRepo)
 	if frozen != nil {
 		// The durable observation owns pending visibility; Apply owns the settled
 		// projection. A legacy tail INSERT would race recovery after lease release.
@@ -625,6 +646,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		return billingErr
 	}
 
+	if s.DurableUsageBillingEnabled() && useDurableUsageBilling(ctx, billingParams) {
+		return billingErr
+	}
 	if billingErr != nil {
 		if errors.Is(billingErr, ErrUsageBillingRequestConflict) && !simpleModeKeyRateLimitOnly && !IsImageStudioManagedBilling(ctx) {
 			return billingErr
@@ -1096,6 +1120,9 @@ func (s *OpenAIGatewayService) calculateOpenAIVideoCost(
 	result *OpenAIForwardResult,
 	multiplier float64,
 ) *CostBreakdown {
+	if result.WanBaseCost != nil {
+		return &CostBreakdown{TotalCost: *result.WanBaseCost, ActualCost: *result.WanBaseCost * multiplier, BillingMode: string(BillingModeVideo)}
+	}
 	if result.MiniMaxH3BaseCost != nil {
 		return &CostBreakdown{TotalCost: *result.MiniMaxH3BaseCost, ActualCost: *result.MiniMaxH3BaseCost * multiplier, BillingMode: string(BillingModeVideo)}
 	}

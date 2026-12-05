@@ -95,10 +95,14 @@ func (a *Account) GroupAllowedModels(groupID int64) []string {
 // IsModelAllowedInGroup 判断账号能否在指定分组里服务该模型。
 // 没有分组上下文、没有指定模型、账号在该分组没有设置限制时一律放行。
 // 调度和模型目录传入路由模型名，最终发送准入传入映射后的上游模型名。
-// 显式别名映射在受限清单中需要同时允许别名和目标；不替代分组公共模型白名单。
+// 普通账号的显式别名和映射目标都要通过限制清单，不替代分组公共模型白名单。
+// 网关的请求级传输视图始终使用已准入的选号模型检查绑定。
 func (a *Account) IsModelAllowedInGroup(groupID *int64, requestedModel string) bool {
 	if a == nil || groupID == nil {
 		return true
+	}
+	if a.gatewayBindingModel != "" {
+		requestedModel = a.gatewayBindingModel
 	}
 	allowed := a.GroupAllowedModels(*groupID)
 	if len(allowed) == 0 {

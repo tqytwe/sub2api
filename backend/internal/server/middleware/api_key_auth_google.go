@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/googleapi"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/requestledger"
@@ -30,6 +31,9 @@ type GoogleCacheGroupLookup func(context.Context, int64, string) (int64, error)
 //
 // It is intended for Gemini native endpoints (/v1beta) to match Gemini SDK expectations.
 func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config, cacheGroupLookup ...GoogleCacheGroupLookup) gin.HandlerFunc {
+	if apiKeyService.UsesRegionalAuth() {
+		return regionalAPIKeyPreview(apiKeyService.GetRegionalByKey, cfg, true)
+	}
 	var authenticate gin.HandlerFunc
 	authenticate = func(c *gin.Context) {
 		if rejectInvalidAuthAbuse(c, apiKeyService) {
@@ -76,6 +80,10 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 				recordInvalidAuthFailure(c, apiKeyService)
 				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 				abortWithGoogleError(c, 401, "Invalid API key")
+				return
+			}
+			if errors.Is(err, service.ErrAPIKeyPrimaryGroupRequired) || errors.Is(err, service.ErrAPIKeyGroupPolicyUnavailable) {
+				abortWithGoogleError(c, infraerrors.Code(err), infraerrors.Message(err))
 				return
 			}
 			if errors.Is(err, service.ErrAPIKeyAuthOverloaded) {

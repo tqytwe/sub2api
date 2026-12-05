@@ -30,26 +30,28 @@ type contentModerationConfigRequest struct {
 	BaseURL              *string                                               `json:"base_url"`
 	Model                *string                                               `json:"model"`
 	// 审计请求使用的代理服务器：null 不修改；0 清除（直连）；>0 指定代理。
-	ProxyID              *int64              `json:"proxy_id"`
-	APIKey               *string             `json:"api_key"`
-	APIKeys              *[]string           `json:"api_keys"`
-	APIKeysMode          string              `json:"api_keys_mode"`
-	DeleteAPIKeyHashes   *[]string           `json:"delete_api_key_hashes"`
-	ClearAPIKey          bool                `json:"clear_api_key"`
-	TimeoutMS            *int                `json:"timeout_ms"`
-	SampleRate           *int                `json:"sample_rate"`
-	AllGroups            *bool               `json:"all_groups"`
-	GroupIDs             *[]int64            `json:"group_ids"`
-	RecordNonHits        *bool               `json:"record_non_hits"`
-	Thresholds           *map[string]float64 `json:"thresholds"`
-	WorkerCount          *int                `json:"worker_count"`
-	QueueSize            *int                `json:"queue_size"`
-	BlockStatus          *int                `json:"block_status"`
-	BlockMessage         *string             `json:"block_message"`
-	EmailOnHit           *bool               `json:"email_on_hit"`
-	AutoBanEnabled       *bool               `json:"auto_ban_enabled"`
-	BanThreshold         *int                `json:"ban_threshold"`
-	ViolationWindowHours *int                `json:"violation_window_hours"`
+	ProxyID              *int64                                               `json:"proxy_id"`
+	APIKey               *string                                              `json:"api_key"`
+	APIKeys              *[]string                                            `json:"api_keys"`
+	APIKeysMode          string                                               `json:"api_keys_mode"`
+	DeleteAPIKeyHashes   *[]string                                            `json:"delete_api_key_hashes"`
+	ClearAPIKey          bool                                                 `json:"clear_api_key"`
+	TimeoutMS            *int                                                 `json:"timeout_ms"`
+	SampleRate           *int                                                 `json:"sample_rate"`
+	AllGroups            *bool                                                `json:"all_groups"`
+	GroupIDs             *[]int64                                             `json:"group_ids"`
+	ExcludedAccountIDs   *[]int64                                             `json:"excluded_account_ids"`
+	RecordNonHits        *bool                                                `json:"record_non_hits"`
+	Thresholds           *map[string]float64                                  `json:"thresholds"`
+	CategorySettings     *map[string]service.ContentModerationCategorySetting `json:"category_settings"`
+	WorkerCount          *int                                                 `json:"worker_count"`
+	QueueSize            *int                                                 `json:"queue_size"`
+	BlockStatus          *int                                                 `json:"block_status"`
+	BlockMessage         *string                                              `json:"block_message"`
+	EmailOnHit           *bool                                                `json:"email_on_hit"`
+	AutoBanEnabled       *bool                                                `json:"auto_ban_enabled"`
+	BanThreshold         *int                                                 `json:"ban_threshold"`
+	ViolationWindowHours *int                                                 `json:"violation_window_hours"`
 	// cyber_policy 命中是否排除出自动封号计数；前端 RiskControlView 已发送该字段，
 	// service.UpdateContentModerationConfigInput 已支持，此前 handler 层缺透传导致开关静默失效。
 	CyberPolicyExcludeFromBanCount *bool                                 `json:"cyber_policy_exclude_from_ban_count"`
@@ -63,15 +65,16 @@ type contentModerationConfigRequest struct {
 }
 
 type contentModerationAPIKeyTestRequest struct {
-	Engine     string              `json:"engine"`
-	Thresholds *map[string]float64 `json:"thresholds"`
-	APIKeys    []string            `json:"api_keys"`
-	BaseURL    string              `json:"base_url"`
-	Model      string              `json:"model"`
-	TimeoutMS  int                 `json:"timeout_ms"`
-	ProxyID    *int64              `json:"proxy_id"`
-	Prompt     string              `json:"prompt"`
-	Images     []string            `json:"images"`
+	Engine           string                                               `json:"engine"`
+	Thresholds       *map[string]float64                                  `json:"thresholds"`
+	CategorySettings *map[string]service.ContentModerationCategorySetting `json:"category_settings"`
+	APIKeys          []string                                             `json:"api_keys"`
+	BaseURL          string                                               `json:"base_url"`
+	Model            string                                               `json:"model"`
+	TimeoutMS        int                                                  `json:"timeout_ms"`
+	ProxyID          *int64                                               `json:"proxy_id"`
+	Prompt           string                                               `json:"prompt"`
+	Images           []string                                             `json:"images"`
 }
 
 type contentModerationHashRequest struct {
@@ -122,8 +125,10 @@ func (h *ContentModerationHandler) UpdateConfig(c *gin.Context) {
 		SampleRate:                     req.SampleRate,
 		AllGroups:                      req.AllGroups,
 		GroupIDs:                       req.GroupIDs,
+		ExcludedAccountIDs:             req.ExcludedAccountIDs,
 		RecordNonHits:                  req.RecordNonHits,
 		Thresholds:                     req.Thresholds,
+		CategorySettings:               req.CategorySettings,
 		WorkerCount:                    req.WorkerCount,
 		QueueSize:                      req.QueueSize,
 		BlockStatus:                    req.BlockStatus,
@@ -155,7 +160,7 @@ func (h *ContentModerationHandler) TestAPIKeys(c *gin.Context) {
 		return
 	}
 	result, err := h.service.TestAPIKeys(c.Request.Context(), service.TestContentModerationAPIKeysInput{
-		Engine: req.Engine, Thresholds: req.Thresholds,
+		Engine: req.Engine, Thresholds: req.Thresholds, CategorySettings: req.CategorySettings,
 		APIKeys:   req.APIKeys,
 		BaseURL:   req.BaseURL,
 		Model:     req.Model,
@@ -316,6 +321,45 @@ func (h *ContentModerationHandler) ClearFlaggedHashes(c *gin.Context) {
 		return
 	}
 	response.Success(c, result)
+}
+
+func (h *ContentModerationHandler) SearchAccounts(c *gin.Context) {
+	allGroups := strings.EqualFold(strings.TrimSpace(c.Query("all_groups")), "true") || strings.TrimSpace(c.Query("all_groups")) == "1"
+	var groupIDs []int64
+	for _, rawVal := range c.QueryArray("group_ids") {
+		for _, part := range strings.Split(rawVal, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			id, err := strconv.ParseInt(part, 10, 64)
+			if err != nil || id <= 0 {
+				response.BadRequest(c, "Invalid group_ids")
+				return
+			}
+			groupIDs = append(groupIDs, id)
+		}
+	}
+	limit := 20
+	if rawLimit := strings.TrimSpace(c.Query("limit")); rawLimit != "" {
+		parsedLimit, err := strconv.Atoi(rawLimit)
+		if err != nil || parsedLimit <= 0 {
+			response.BadRequest(c, "Invalid limit")
+			return
+		}
+		limit = parsedLimit
+	}
+	items, err := h.service.SearchAccounts(c.Request.Context(), service.ContentModerationAccountSearchFilter{
+		Search:    strings.TrimSpace(c.Query("search")),
+		AllGroups: allGroups,
+		GroupIDs:  groupIDs,
+		Limit:     limit,
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, items)
 }
 
 func parseContentModerationDate(raw string) (time.Time, bool, error) {

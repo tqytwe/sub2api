@@ -1,26 +1,19 @@
+import { settingsLocation } from '@/utils/settingsSearch'
 /**
  * Vue Router configuration for Sub2API frontend
  * Defines all application routes with lazy loading and navigation guards
  */
 
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { applyLocaleFromRoute, ensureLocaleMessagesForRoute, getLocale, inheritedEnglishLocaleQuery } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import { useAdminComplianceStore } from '@/stores/adminCompliance'
 import { useNavigationLoadingState } from '@/composables/useNavigationLoading'
+import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
-import { useTheme } from '@/composables/useTheme'
-import { recoverFromChunkLoadError } from './chunkRecovery'
-import { applyPublicRouteSeo } from '@/utils/routeSeo'
-import { FORUM_SSO_RESUME_PARAM } from '@/composables/useForumSsoResume'
-import { resolveCustomMenuRouteById, resolveLegacyDocsCustomPageRoute } from './customMenuTarget'
-import { createNavigationGeneration } from './navigationGeneration'
-
-const adminPromptAuditPath = '/admin/pro' + 'mpt-audit'
 
 /**
  * Route definitions with lazy loading
@@ -39,108 +32,12 @@ const routes: RouteRecordRaw[] = [
 
   // ==================== Public Routes ====================
   {
-    path: '/en',
-    name: 'EnglishHome',
+    path: '/home',
+    name: 'Home',
     component: () => import('@/views/HomeView.vue'),
     meta: {
       requiresAuth: false,
-      title: 'Jisudeng',
-      absoluteTitle: 'Jisudeng: One OpenAI-Compatible API for Frontier AI Models',
-      frame: 'fluid'
-    }
-  },
-  {
-    path: '/en/catalog',
-    name: 'EnglishModels',
-    component: () => import('@/views/ModelPlazaView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'Models & Pricing',
-      absoluteTitle: 'DeepSeek, Qwen, Kimi, GLM, Claude API Pricing | Jisudeng',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/en/catalog/:family(deepseek|qwen|kimi|glm)',
-    name: 'EnglishModelFamily',
-    component: () => import('@/views/ModelPlazaView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'Model pricing',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/en/models',
-    // Legacy browser route. The protected root /models API remains a backend
-    // contract; old English page bookmarks move to the canonical catalog.
-    redirect: to => ({ path: '/en/catalog', query: to.query }),
-  },
-  {
-    path: '/en/models/:family(deepseek|qwen|kimi|glm)',
-    redirect: to => ({ path: `/en/catalog/${to.params.family}`, query: to.query }),
-  },
-  {
-    path: '/en/docs',
-    name: 'EnglishDocs',
-    component: () => import('@/views/public/DocsView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'Docs',
-      absoluteTitle: 'Jisudeng API Docs - OpenAI-Compatible Gateway Quickstart',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/en/status',
-    name: 'EnglishStatus',
-    component: () => import('@/views/public/PublicStatusView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'System status',
-      absoluteTitle: 'Jisudeng System Status',
-      frame: 'reading',
-    },
-  },
-  {
-    path: '/en/about',
-    name: 'EnglishAbout',
-    component: () => import('@/views/public/AboutView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'About Jisudeng',
-      frame: 'reading'
-    }
-  },
-  {
-    path: '/en/contact',
-    name: 'EnglishContact',
-    component: () => import('@/views/public/ContactView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'Contact Jisudeng',
-      frame: 'reading'
-    }
-  },
-  {
-    path: '/pricing',
-    // design-governance-allow: visual-evidence - this compatibility route only restores a named redirect and does not add a new visual surface
-    name: 'Pricing',
-    redirect: to => ({ path: '/catalog', query: to.query }),
-  },
-  {
-    path: '/pricing/:family(deepseek|qwen|kimi|glm)',
-    redirect: to => ({ path: `/catalog/${to.params.family}`, query: to.query }),
-  },
-  {
-    path: '/download/android',
-    name: 'AndroidDownload',
-    component: () => import('@/views/public/AndroidDownloadView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'Android 下载',
-      titleKey: 'androidDownload.metaTitle',
-      frame: 'content'
+      title: 'Home'
     }
   },
   {
@@ -268,7 +165,6 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: false,
       title: 'Key Usage',
-      frame: 'reading'
     }
   },
   {
@@ -281,96 +177,8 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
-    path: '/about',
-    name: 'About',
-    component: () => import('@/views/public/AboutView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'About',
-      titleKey: 'about.eyebrow',
-      frame: 'reading'
-    }
-  },
-  {
-    path: '/contact',
-    name: 'Contact',
-    component: () => import('@/views/public/ContactView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'Contact',
-      titleKey: 'contact.title',
-      frame: 'reading'
-    }
-  },
-  {
-    path: '/contact/qq',
-    name: 'ContactQQ',
-    redirect: '/contact'
-  },
-  {
-    path: '/docs',
-    name: 'Docs',
-    component: () => import('@/views/public/DocsView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'Docs',
-      titleKey: 'docs.title',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/status',
-    name: 'Status',
-    component: () => import('@/views/public/PublicStatusView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: '系统状态',
-      absoluteTitle: '极速蹬系统状态',
-      frame: 'reading',
-    },
-  },
-  {
-    path: '/blindbox',
-    name: 'Blindbox',
-    component: () => import('@/views/public/BlindboxView.vue'),
-    meta: {
-      requiresAuth: false,
-      playFeature: 'blindbox',
-      title: 'Blindbox',
-      titleKey: 'play.blindbox.title',
-      hidePageHeader: true,
-      frame: 'workspace',
-    }
-  },
-  {
-    path: '/arena',
-    name: 'Arena',
-    component: () => import('@/views/public/ArenaView.vue'),
-    meta: {
-      requiresAuth: false,
-      playFeature: 'arena',
-      title: 'Token Farm',
-      titleKey: 'play.arena.title',
-      hidePageHeader: true,
-      frame: 'workspace',
-    }
-  },
-  {
-    path: '/quiz-quest',
-    name: 'QuizQuest',
-    component: () => import('@/views/public/QuizQuestView.vue'),
-    meta: {
-      requiresAuth: false,
-      playFeature: 'quiz-quest',
-      title: 'Quiz Quest',
-      titleKey: 'play.quizQuest.title',
-      hidePageHeader: true,
-      frame: 'workspace',
-    }
-  },
-  {
-    path: '/catalog',
-    name: 'Models',
+    path: '/model-plaza',
+    name: 'ModelPlaza',
     component: () => import('@/views/ModelPlazaView.vue'),
     meta: {
       requiresAuth: false,
@@ -378,58 +186,11 @@ const routes: RouteRecordRaw[] = [
       titleKey: 'modelPlaza.title'
     }
   },
-  {
-    path: '/catalog/:family(deepseek|qwen|kimi|glm)',
-    name: 'ModelFamily',
-    component: () => import('@/views/ModelPlazaView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: 'Model pricing',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/models',
-    // Keep in-app legacy links useful without reintroducing /models as an SEO
-    // page or changing the OpenAI-compatible API endpoint on the server.
-    redirect: to => ({ path: '/catalog', query: to.query }),
-  },
-  {
-    path: '/models/:family(deepseek|qwen|kimi|glm)',
-    redirect: to => ({ path: `/catalog/${to.params.family}`, query: to.query }),
-  },
-  {
-    path: '/model-plaza',
-    redirect: to => ({ path: '/catalog', query: to.query }),
-  },
-  {
-    path: '/agent-team',
-    name: 'AgentTeam',
-    component: () => import('@/views/public/AgentTeamView.vue'),
-    meta: {
-      requiresAuth: false,
-      playFeature: 'agent-team',
-      title: 'Agent Team',
-      titleKey: 'play.agentTeam.title',
-      hidePageHeader: true,
-      frame: 'workspace',
-    }
-  },
 
   // ==================== User Routes ====================
   {
     path: '/',
-    name: 'Home',
-    component: () => import('@/views/HomeView.vue'),
-    meta: {
-      requiresAuth: false,
-      title: '',
-      frame: 'fluid'
-    }
-  },
-  {
-    path: '/home',
-    redirect: '/'
+    redirect: '/home'
   },
   {
     path: '/dashboard',
@@ -440,9 +201,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Dashboard',
       titleKey: 'dashboard.title',
-      descriptionKey: 'dashboard.welcomeMessage',
-      localeScopes: ['user-dashboard'],
-      frame: 'workspace'
+      descriptionKey: 'dashboard.welcomeMessage'
     }
   },
   {
@@ -454,21 +213,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'API Keys',
       titleKey: 'keys.title',
-      descriptionKey: 'keys.description',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/keys/speed-test',
-    name: 'KeySpeedTest',
-    component: () => import('@/views/user/SpeedTestView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: false,
-      title: 'Speed Test',
-      titleKey: 'keys.speedTest.title',
-      descriptionKey: 'keys.speedTest.description',
-      frame: 'workspace'
+      descriptionKey: 'keys.description'
     }
   },
   {
@@ -481,42 +226,19 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Batch Image Guide',
       titleKey: 'batchImageGuide.title',
-      descriptionKey: 'batchImageGuide.description',
-      localeScopes: ['user-dashboard', 'user-batch'],
-      frame: 'workspace'
+      descriptionKey: 'batchImageGuide.description'
     }
-  },
-  {
-    path: '/admin/requests',
-    name: 'AdminRequestLedger',
-    component: () => import('@/views/shared/RequestLedgerView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, title: 'Request ledger', titleKey: 'requestLedger.title', descriptionKey: 'requestLedger.description', frame: 'workspace' }
   },
   {
     path: '/usage',
     name: 'Usage',
-    component: () => import('@/views/user/UsageView.vue'),
+    component: () => import('@/views/user/UsageEntryView.vue'),
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
       title: 'Usage Records',
       titleKey: 'usage.title',
-      descriptionKey: 'usage.description',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/wallet',
-    name: 'Wallet',
-    component: () => import('@/views/user/WalletView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: false,
-      title: 'Wallet',
-      titleKey: 'wallet.title',
-      descriptionKey: 'wallet.description',
-      localeScopes: ['user-dashboard', 'user-wallet', 'user-misc'],
-      frame: 'content'
+      descriptionKey: 'usage.description'
     }
   },
   {
@@ -528,61 +250,20 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Redeem Code',
       titleKey: 'redeem.title',
-      descriptionKey: 'redeem.description',
-      frame: 'form'
+      descriptionKey: 'redeem.description'
     }
   },
   {
-    path: '/ai',
-    // design-governance-allow: visual-evidence - this compatibility route only restores a named redirect and does not add a visual surface
-    redirect: '/ai-creation-space',
+    path: '/lottery',
+    name: 'Lottery',
+    component: () => import('@/views/user/LotteryView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: 'Recharge Draws', titleKey: 'lottery.title' }
   },
   {
-    path: '/ai-creation-space',
-    name: 'AICreationSpace',
-    component: () => import('@/views/user/CanvasLaunchView.vue'),
-    meta: {
-      requiresAuth: false,
-      requiresAdmin: false,
-      title: 'AI创作空间',
-      titleKey: 'nav.aiCreationSpace',
-      hideMobileSupport: true,
-      hidePageHeader: true,
-      frame: 'fluid',
-    },
-  },
-  {
-    path: '/image-studio',
-    // design-governance-allow: visual-evidence - this compatibility route only restores a named redirect and does not add a visual surface
-    redirect: '/ai-creation-space',
-  },
-  {
-    path: '/play',
-    name: 'PlayHub',
-    component: () => import('@/views/user/PlayHubView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: false,
-      title: 'Play Hub',
-      titleKey: 'playHub.title',
-      descriptionKey: 'playHub.subtitle',
-      hidePageHeader: true,
-      frame: 'workspace',
-    },
-  },
-  {
-    path: '/check-in',
-    name: 'CheckIn',
-    component: () => import('@/views/user/CheckInView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: false,
-      title: 'Daily Check-in',
-      titleKey: 'checkin.title',
-      descriptionKey: 'checkin.description',
-      hidePageHeader: true,
-      frame: 'workspace',
-    }
+    path: '/admin/lottery',
+    name: 'AdminLottery',
+    component: () => import('@/views/admin/LotteryView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Prize Draw Management', titleKey: 'lottery.adminTitle' }
   },
   {
     path: '/affiliate',
@@ -593,9 +274,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Affiliate',
       titleKey: 'affiliate.title',
-      descriptionKey: 'affiliate.description',
-      hidePageHeader: true,
-      frame: 'workspace',
+      descriptionKey: 'affiliate.description'
     }
   },
   {
@@ -632,8 +311,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Available Channels',
       titleKey: 'availableChannels.title',
-      descriptionKey: 'availableChannels.description',
-      frame: 'workspace'
+      descriptionKey: 'availableChannels.description'
     }
   },
   {
@@ -645,8 +323,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Profile',
       titleKey: 'profile.title',
-      descriptionKey: 'profile.description',
-      frame: 'form'
+      descriptionKey: 'profile.description'
     }
   },
   {
@@ -659,7 +336,7 @@ const routes: RouteRecordRaw[] = [
       title: 'My Subscriptions',
       titleKey: 'userSubscriptions.title',
       descriptionKey: 'userSubscriptions.description',
-      frame: 'content'
+      requiresSubscription: true
     }
   },
   {
@@ -672,8 +349,7 @@ const routes: RouteRecordRaw[] = [
       title: 'Purchase Subscription',
       titleKey: 'nav.buySubscription',
       descriptionKey: 'purchase.description',
-      requiresPayment: true,
-      frame: 'content'
+      requiresPayment: true
     }
   },
   {
@@ -685,8 +361,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'My Orders',
       titleKey: 'nav.myOrders',
-      requiresPayment: true,
-      frame: 'workspace'
+      requiresPayment: true
     }
   },
   {
@@ -698,9 +373,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Payment',
       titleKey: 'payment.qr.scanToPay',
-      requiresPayment: true,
-      hidePageHeader: true,
-      frame: 'compact'
+      requiresPayment: true
     }
   },
   {
@@ -712,8 +385,19 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Payment Result',
       titleKey: 'payment.result.success',
-      requiresPayment: false,
-      frame: 'compact'
+      requiresPayment: false
+    }
+  },
+  {
+    path: '/payment/crypto/:outTradeNo',
+    name: 'CryptoPayment',
+    component: () => import('@/views/user/CryptoPaymentView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Crypto Payment',
+      titleKey: 'payment.cryptoCheckout.title',
+      requiresPayment: false
     }
   },
   {
@@ -725,9 +409,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Stripe Payment',
       titleKey: 'payment.stripePay',
-      requiresPayment: false,
-      hidePageHeader: true,
-      frame: 'compact'
+      requiresPayment: false
     }
   },
   {
@@ -739,9 +421,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Airwallex Payment',
       titleKey: 'payment.airwallexPay',
-      requiresPayment: false,
-      hidePageHeader: true,
-      frame: 'compact'
+      requiresPayment: false
     }
   },
   {
@@ -752,8 +432,7 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: false,
       requiresAdmin: false,
       title: 'Payment',
-      requiresPayment: false,
-      frame: 'compact'
+      requiresPayment: false
     }
   },
   {
@@ -765,7 +444,6 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: false,
       title: 'Custom Page',
       titleKey: 'customPage.title',
-      frame: 'workspace',
     }
   },
 
@@ -783,10 +461,14 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Admin Dashboard',
       titleKey: 'admin.dashboard.title',
-      descriptionKey: 'admin.dashboard.description',
-      localeScopes: ['admin-overview'],
-      frame: 'workspace'
+      descriptionKey: 'admin.dashboard.description'
     }
+  },
+  {
+    path: '/admin/request-captures',
+    name: 'AdminRequestCaptures',
+    component: () => import('@/views/admin/RequestCaptureView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, requiresRequestCapture: true, titleKey: 'admin.requestCapture.title' }
   },
   {
     path: '/admin/ops',
@@ -797,66 +479,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Ops Monitoring',
       titleKey: 'admin.ops.title',
-      descriptionKey: 'admin.ops.description',
-      localeScopes: ['admin-ops'],
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/play-ops',
-    name: 'AdminPlayOps',
-    component: () => import('@/views/admin/PlayOpsView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Play Ops',
-      titleKey: 'admin.playOps.title',
-      descriptionKey: 'admin.playOps.description',
-      localeScopes: ['admin-play', 'admin-resources'],
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/funds',
-    name: 'AdminFunds',
-    component: () => import('@/views/admin/AdminFundsView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Fund Management',
-      titleKey: 'admin.funds.title',
-      descriptionKey: 'admin.funds.description',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/funds/classification',
-    redirect: '/admin/funds/operations',
-  },
-  {
-    path: '/admin/funds/:tab(refunds|credits|operations)',
-    name: 'AdminFundsTab',
-    component: () => import('@/views/admin/AdminFundsView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Fund Management',
-      titleKey: 'admin.funds.title',
-      descriptionKey: 'admin.funds.description',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/withdrawals',
-    name: 'AdminWithdrawals',
-    component: () => import('@/views/admin/AdminWithdrawalsView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Withdrawals',
-      titleKey: 'admin.withdrawals.title',
-      descriptionKey: 'admin.withdrawals.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.ops.description'
     }
   },
   {
@@ -868,8 +491,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Audit Logs',
       titleKey: 'admin.audit.title',
-      descriptionKey: 'admin.audit.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.audit.description'
     }
   },
   {
@@ -881,9 +503,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'User Management',
       titleKey: 'admin.users.title',
-      descriptionKey: 'admin.users.description',
-      localeScopes: ['admin-resources'],
-      frame: 'workspace'
+      descriptionKey: 'admin.users.description'
     }
   },
   {
@@ -895,8 +515,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Group Management',
       titleKey: 'admin.groups.title',
-      descriptionKey: 'admin.groups.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.groups.description'
     }
   },
   {
@@ -912,71 +531,8 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Channel Management',
       titleKey: 'admin.channels.title',
-      descriptionKey: 'admin.channels.description',
-      localeScopes: ['admin-channels'],
-      frame: 'workspace'
+      descriptionKey: 'admin.channels.description'
     }
-  },
-  {
-    path: '/admin/channels/operations',
-    name: 'AdminChannelOperations',
-    component: () => import('@/views/admin/ChannelOperationsView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Channel Operations',
-      titleKey: 'admin.channelOperations.title',
-      descriptionKey: 'admin.channelOperations.description',
-      localeScopes: ['admin-channels'],
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/providers',
-    name: 'AdminMatureProviders',
-    component: () => import('@/views/admin/MatureProvidersView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Provider Operations',
-      titleKey: 'matureProviders.title',
-      descriptionKey: 'matureProviders.description',
-      frame: 'workspace',
-    },
-  },
-  {
-    path: '/admin/priority-scheduling',
-    name: 'AdminPriorityScheduling',
-    component: () => import('@/views/admin/PrioritySchedulingView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Priority Scheduling',
-      titleKey: 'admin.priorityScheduling.title',
-      descriptionKey: 'admin.priorityScheduling.description',
-      localeScopes: ['admin-resources'],
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/account-quality',
-    name: 'AdminAccountQuality',
-    component: () => import('@/views/admin/AccountQualityView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Account Quality Operations',
-      titleKey: 'admin.qualityOps.title',
-      descriptionKey: 'admin.qualityOps.description',
-      localeScopes: ['admin-resources'],
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/pelican-tests',
-    name: 'AdminPelicanTests',
-    component: () => import('@/views/admin/PelicanTestsView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'pelicanTests.title', descriptionKey: 'pelicanTests.description', localeScopes: ['admin-resources', 'user-dashboard'], frame: 'workspace' },
   },
   {
     path: '/admin/channels/monitor',
@@ -987,22 +543,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Channel Monitor',
       titleKey: 'admin.channelMonitor.title',
-      descriptionKey: 'admin.channelMonitor.description',
-      localeScopes: ['admin-channels', 'channel-monitor'],
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/model-plaza',
-    name: 'AdminModelPlaza',
-    component: () => import('@/views/admin/ModelCatalogView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Model Catalog',
-      titleKey: 'modelPlaza.title',
-      descriptionKey: 'modelPlaza.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.channelMonitor.description'
     }
   },
   {
@@ -1013,8 +554,19 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: true,
       requiresAdmin: false,
       title: 'Channel Status',
-      titleKey: 'nav.channelStatus',
-      frame: 'workspace'
+      titleKey: 'nav.channelStatus'
+    }
+  },
+  {
+    path: '/pelican-showcase',
+    name: 'PelicanShowcase',
+    component: () => import('@/views/user/PelicanShowcaseView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Pelican Showcase',
+      titleKey: 'pelicanShowcase.title',
+      descriptionKey: 'pelicanShowcase.description'
     }
   },
   {
@@ -1026,37 +578,42 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Subscription Management',
       titleKey: 'admin.subscriptions.title',
-      descriptionKey: 'admin.subscriptions.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.subscriptions.description'
     }
   },
+  { path: '/admin/priority-scheduling', name: 'AdminPriorityScheduling', component: () => import('@/views/admin/PrioritySchedulingView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Priority scheduling', titleKey: 'priorityScheduling.title' } },
+  { path: '/admin/auto-config', name: 'AdminAutoConfig', component: () => import('@/views/admin/AutoConfigView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Auto Configuration', titleKey: 'autoConfig.title' } },
+  { path: '/admin/group-cache-tests', name: 'AdminGroupCacheTests', component: () => import('@/views/admin/GroupCacheTestView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Group cache test', titleKey: 'admin.groupCacheTest.title', descriptionKey: 'admin.groupCacheTest.description' } },
+  { path: '/coupons', name: 'UserCoupons', component: () => import('@/views/user/UserCouponsView.vue'), meta: { requiresAuth: true, titleKey: 'coupon.title' } },
+  { path: '/admin/orders/coupons', name: 'AdminCoupons', component: () => import('@/views/admin/orders/AdminCouponsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'coupon.adminTitle' } },
+  { path: '/qqbot/bind', name: 'QQBotBind', component: () => import('@/views/auth/QQBotBindView.vue'), meta: { requiresAuth: false, titleKey: 'qqbot.emailBindTitle' } },
+  { path: '/qqbot/transfer', name: 'QQBotTransfer', component: () => import('@/views/auth/QQBotTransferView.vue'), meta: { requiresAuth: false, titleKey: 'qqbot.transferConfirmTitle' } },
+  { path: '/admin/qqbot', redirect: '/admin/qqbot/overview' },
+  { path: '/admin/qqbot/overview', name: 'AdminQQBotOverview', component: () => import('@/views/admin/QQBotOverviewView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.workspace.overview' } },
+  { path: '/admin/qqbot/groups', name: 'AdminQQBotGroups', component: () => import('@/views/admin/QQBotView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.workspace.groups' } },
+  { path: '/admin/qqbot/setup', name: 'AdminQQBotSetup', component: () => import('@/views/admin/QQBotSetupView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.simple.setup' } },
+  { path: '/admin/qqbot/config', name: 'AdminQQBotConfig', component: () => import('@/views/admin/QQBotView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.basicConfig' } },
+  { path: '/admin/qqbot/bindings', name: 'AdminQQBotBindings', component: () => import('@/views/admin/QQBotBindingsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.bindingsTitle' } },
+  { path: '/admin/qqbot/records', name: 'AdminQQBotRecords', component: () => import('@/views/admin/QQBotRecordsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.recordsTitle' } },
+  { path: '/admin/qqbot/activities', name: 'AdminQQBotActivities', component: () => import('@/views/admin/QQBotActivitiesView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.activitiesTitle' } },
+  { path: '/admin/qqbot/runtime', redirect: '/admin/qqbot/records' },
+  { path: '/admin/qqbot/checkin', redirect: { path: '/admin/qqbot/activities', query: { tab: 'checkin' } } },
+  { path: '/admin/qqbot/lottery', redirect: { path: '/admin/qqbot/activities', query: { tab: 'lottery' } } },
+  { path: '/admin/channel-config', name: 'AdminChannelConfig', component: () => import('@/views/admin/ChannelConfigView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'channelConfig.title' } },
+  { path: '/admin/channel-operations', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'channels' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/upstream-channels', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'channels' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/profit-operations', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'profit' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/smart-ops', redirect: '/admin/account-quality', meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/ai-ops', name: 'AdminAIOps', component: () => import('@/views/admin/AIOpsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'AI operations', titleKey: 'aiOps.title', descriptionKey: 'aiOps.description' } },
+  { path: '/admin/controlled-experiments', name: 'AdminControlledExperiments', component: () => import('@/views/admin/ControlledExperimentsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Controlled experiments', titleKey: 'controlledExperiments.title', descriptionKey: 'controlledExperiments.description' } },
+  { path: '/admin/pelican-tests', name: 'AdminPelicanTests', component: () => import('@/views/admin/PelicanTestsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Pelican Showcase', titleKey: 'pelicanTests.title', descriptionKey: 'pelicanTests.description' } },
+  { path: '/admin/token-guard-v2', name: 'AdminTokenGuardV2', component: () => import('@/views/admin/ops/TokenGuardV2View.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Credential Operations', titleKey: 'tokenGuardV2.title', descriptionKey: 'tokenGuardV2.description' } },
+  { path: '/admin/account-ops', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'accounts' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
   {
-    path: '/admin/token-guard-v2',
-    name: 'AdminTokenGuardV2',
-    component: () => import('@/views/admin/ops/TokenGuardV2View.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Credential Guard V2',
-      titleKey: 'tokenGuardV2.title',
-      descriptionKey: 'tokenGuardV2.description',
-      localeScopes: ['admin-token-guard-v2'],
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/account-ops',
-    name: 'AdminAccountOps',
-    component: () => import('@/views/admin/AccountOpsView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Account operations',
-      titleKey: 'accountOps.title',
-      descriptionKey: 'accountOps.description',
-      localeScopes: ['admin-account-ops', 'admin-accounts'],
-      frame: 'workspace'
-    }
+    path: '/admin/account-quality',
+    name: 'AdminAccountQuality',
+    component: () => import('@/views/admin/AccountQualityView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Account Quality Operations', titleKey: 'qualityOps.title', descriptionKey: 'qualityOps.description' }
   },
   {
     path: '/admin/accounts',
@@ -1064,12 +621,10 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/admin/AccountsView.vue'),
     meta: {
       requiresAuth: true,
-      requiresAdmin: true,
+      requiresAccountManagement: true,
       title: 'Account Management',
       titleKey: 'admin.accounts.title',
-      descriptionKey: 'admin.accounts.description',
-      localeScopes: ['admin-accounts'],
-      frame: 'workspace'
+      descriptionKey: 'admin.accounts.description'
     }
   },
   {
@@ -1081,8 +636,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Plugin Management',
       titleKey: 'admin.plugins.title',
-      descriptionKey: 'admin.plugins.description',
-      localeScopes: ['admin-settings', 'admin-plugins']
+      descriptionKey: 'admin.plugins.description'
     }
   },
   {
@@ -1094,8 +648,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Announcements',
       titleKey: 'admin.announcements.title',
-      descriptionKey: 'admin.announcements.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.announcements.description'
     }
   },
   {
@@ -1132,34 +685,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Proxy Management',
       titleKey: 'admin.proxies.title',
-      descriptionKey: 'admin.proxies.description',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/proxies/risk',
-    name: 'AdminIPRisk',
-    component: () => import('@/views/admin/ProxiesView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'IP Risk Detection',
-      titleKey: 'admin.ipRisk.title',
-      descriptionKey: 'admin.ipRisk.description',
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/proxies/actions',
-    name: 'AdminIPRiskActions',
-    component: () => import('@/views/admin/ProxiesView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'IP Risk Actions',
-      titleKey: 'admin.ipRisk.actionsView.title',
-      descriptionKey: 'admin.ipRisk.actionsView.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.proxies.description'
     }
   },
   {
@@ -1171,8 +697,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Redeem Code Management',
       titleKey: 'admin.redeem.title',
-      descriptionKey: 'admin.redeem.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.redeem.description'
     }
   },
   {
@@ -1184,8 +709,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Promo Code Management',
       titleKey: 'admin.promo.title',
-      descriptionKey: 'admin.promo.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.promo.description'
     }
   },
   {
@@ -1197,9 +721,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'System Settings',
       titleKey: 'admin.settings.title',
-      descriptionKey: 'admin.settings.description',
-      localeScopes: ['admin-settings'],
-      frame: 'workspace'
+      descriptionKey: 'admin.settings.description'
     }
   },
   {
@@ -1212,22 +734,44 @@ const routes: RouteRecordRaw[] = [
       title: 'Risk Control',
       titleKey: 'admin.riskControl.title',
       descriptionKey: 'admin.riskControl.description',
-      requiresRiskControl: true,
-      frame: 'workspace'
+      requiresRiskControl: true
     }
   },
   {
-    path: adminPromptAuditPath,
+    path: '/security-records', name: 'SecurityRecords',
+    component: () => import('@/features/security-penalties/SecurityRecordsView.vue'),
+    meta: { requiresAuth: true, title: 'Security records', titleKey: 'securityRecords.title' }
+  },
+  {
+    path: '/admin/ip-audit',
+    name: 'AdminIPAudit',
+    component: () => import('@/features/ip-audit/IPAuditView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'ipAudit.title' }
+  },
+  {
+    path: '/admin/prompt-audit',
     name: 'AdminPromptAudit',
-    component: () => import('@/features/security-audit/PromptAuditRouteView.vue'),
+    component: () => import('@/features/prompt-audit/PromptAuditView.vue'),
     meta: {
       requiresAuth: true,
       requiresAdmin: true,
-      title: '提示词审计',
+      title: 'Prompt Audit',
       titleKey: 'admin.promptAudit.title',
       descriptionKey: 'admin.promptAudit.description',
-      requiresRiskControl: true,
-      frame: 'workspace'
+      requiresRiskControl: true
+    }
+  },
+  {
+    path: '/admin/safety-prompt-audit',
+    name: 'AdminSafetyPromptAudit',
+    component: () => import('@/views/admin/SafetyPromptAuditView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Safety Injection Audit',
+      titleKey: 'admin.safetyPromptAudit.title',
+      descriptionKey: 'admin.safetyPromptAudit.description',
+      requiresRiskControl: true
     }
   },
   {
@@ -1239,26 +783,12 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Usage Records',
       titleKey: 'admin.usage.title',
-      descriptionKey: 'admin.usage.description',
-      frame: 'workspace'
+      descriptionKey: 'admin.usage.description'
     }
   },
   {
     path: '/admin/affiliates',
-    redirect: to => ({ path: '/admin/affiliates/overview', query: to.query, hash: to.hash })
-  },
-  {
-    path: '/admin/affiliates/overview',
-    name: 'AdminAffiliateOverview',
-    component: () => import('@/views/admin/affiliates/AdminAffiliateOverviewView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Affiliate Operations',
-      titleKey: 'admin.affiliateOperations.title',
-      descriptionKey: 'admin.affiliateOperations.description',
-      frame: 'workspace'
-    }
+    redirect: '/admin/affiliates/invites'
   },
   {
     path: '/admin/affiliates/invites',
@@ -1269,8 +799,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Affiliate Invite Records',
       titleKey: 'nav.affiliateInviteRecords',
-      descriptionKey: 'admin.affiliates.invitesDescription',
-      frame: 'workspace'
+      descriptionKey: 'admin.affiliates.invitesDescription'
     }
   },
   {
@@ -1282,8 +811,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Affiliate Rebate Records',
       titleKey: 'nav.affiliateRebateRecords',
-      descriptionKey: 'admin.affiliates.rebatesDescription',
-      frame: 'workspace'
+      descriptionKey: 'admin.affiliates.rebatesDescription'
     }
   },
   {
@@ -1295,8 +823,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Affiliate Transfer Records',
       titleKey: 'nav.affiliateTransferRecords',
-      descriptionKey: 'admin.affiliates.transfersDescription',
-      frame: 'workspace'
+      descriptionKey: 'admin.affiliates.transfersDescription'
     }
   },
 
@@ -1311,8 +838,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Payment Dashboard',
       titleKey: 'nav.paymentDashboard',
-      requiresPayment: true,
-      frame: 'workspace'
+      requiresPayment: true
     }
   },
   {
@@ -1324,8 +850,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Order Management',
       titleKey: 'nav.orderManagement',
-      requiresPayment: true,
-      frame: 'workspace'
+      requiresPayment: true
     }
   },
   {
@@ -1337,21 +862,7 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Subscription Plans',
       titleKey: 'nav.paymentPlans',
-      requiresPayment: true,
-      frame: 'workspace'
-    }
-  },
-  {
-    path: '/admin/orders/play-billing',
-    name: 'AdminPlayBillingConfig',
-    component: () => import('@/views/admin/orders/AdminPlayBillingConfigView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Google Play Billing',
-      titleKey: 'nav.playBilling',
-      requiresPayment: true,
-      frame: 'workspace'
+      requiresPayment: true
     }
   },
 
@@ -1372,7 +883,9 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
+  scrollBehavior(to, _from, savedPosition) {
+    // SettingsView waits for its async form and reveals the target tab first.
+    if (to.path === '/admin/settings' && settingsLocation(to.query.tab, to.hash).linked) return false
     // Scroll to saved position when using browser back/forward
     if (savedPosition) {
       return savedPosition
@@ -1387,21 +900,11 @@ const router = createRouter({
  */
 let authInitialized = false
 
-// 初始化导航加载状态
+// 初始化导航加载状态和预加载
 const navigationLoading = useNavigationLoadingState()
-const navigationGeneration = createNavigationGeneration()
-const BACKEND_MODE_ALLOWED_PATHS = [
-  '/login',
-  '/ai-creation-space',
-  '/key-usage',
-  '/setup',
-  '/payment/result',
-  '/payment/airwallex',
-  '/legal',
-  '/download/android',
-  '/catalog',
-  '/en/catalog',
-]
+// 延迟初始化预加载，传入 router 实例
+let routePrefetch: ReturnType<typeof useRoutePrefetch> | null = null
+const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal']
 const BACKEND_MODE_CALLBACK_PATHS = [
   '/auth/callback',
   '/auth/linuxdo/callback',
@@ -1429,33 +932,9 @@ function isBackendModePublicRouteAllowed(path: string, hasPendingAuthSession: bo
   return false
 }
 
-router.beforeEach(async (to, from, next) => {
-  const guardGeneration = navigationGeneration.begin()
-  const abortIfSuperseded = (): boolean => {
-    if (navigationGeneration.isCurrent(guardGeneration)) return false
-    next(false)
-    return true
-  }
-
+router.beforeEach(async (to, _from, next) => {
   // 开始导航加载状态
   navigationLoading.startNavigation()
-
-  // An explicit English workspace query is an opt-in session marker. Preserve it
-  // across internal links, while a direct no-query visit still defaults to Chinese.
-  const inheritedLocaleQuery = inheritedEnglishLocaleQuery(from.query, to.query, to.path)
-  if (inheritedLocaleQuery) {
-    next({ path: to.path, query: inheritedLocaleQuery, hash: to.hash })
-    return
-  }
-
-  const localeTransitionApplied = await applyLocaleFromRoute(to.path, to.query)
-  if (!localeTransitionApplied) {
-    next(false)
-    return
-  }
-  if (abortIfSuperseded()) return
-  await ensureLocaleMessagesForRoute(to.name, undefined, to.meta.localeScopes)
-  if (abortIfSuperseded()) return
 
   const authStore = useAuthStore()
 
@@ -1465,44 +944,30 @@ router.beforeEach(async (to, from, next) => {
     authInitialized = true
   }
 
+  // Old IP tabs are now a separate page. Normalize before auth/feature checks
+  // so refresh, same-route query navigation and login return URLs agree.
+  if (to.path === '/admin/prompt-audit' && to.query.tab === 'ip') {
+    const query = { ...to.query }
+    delete query.tab
+    next({ path: '/admin/ip-audit', query, hash: to.hash, replace: true })
+    return
+  }
+
+  // The former settings form now lives on IP Audit. Match the exact anchor
+  // so unrelated Security settings and their deep links stay on Settings.
+  if (to.path === '/admin/settings' && to.hash === '#ip-risk-settings') {
+    next({ path: '/admin/ip-audit', query: { ...to.query, tab: 'config' }, hash: to.hash, replace: true })
+    return
+  }
+
   // Set page title
   const appStore = useAppStore()
   const adminSettingsStore = useAdminSettingsStore()
-  if (to.name === 'CustomPage') {
-    const customMenuID = typeof to.params.id === 'string' ? to.params.id : ''
-    const legacyDocsRoute = resolveLegacyDocsCustomPageRoute(customMenuID, getLocale())
-    if (legacyDocsRoute) {
-      next(legacyDocsRoute)
-      return
-    }
-    if (!appStore.publicSettingsLoaded) {
-      await appStore.fetchPublicSettings()
-      if (abortIfSuperseded()) return
-    }
-    // AppSidebar normally loads admin settings after the first render. A
-    // direct cold-start visit to an admin custom page can arrive before that
-    // request completes, so wait for the shared in-flight fetch before
-    // deciding whether the entry is a first-party native docs route.
-    if (authStore.isAdmin && !adminSettingsStore.loaded) {
-      await adminSettingsStore.fetch()
-      if (abortIfSuperseded()) return
-    }
-    const nativeDocsRoute = resolveCustomMenuRouteById([
-      ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
-      ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
-    ], customMenuID, getLocale())
-    if (nativeDocsRoute) {
-      next(nativeDocsRoute)
-      return
-    }
-  }
   const customMenuItems = [
     ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
     ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
   ]
-  if (!applyPublicRouteSeo(to.path)) {
-    document.title = resolveRouteDocumentTitle(to, appStore.siteName, customMenuItems)
-  }
+  document.title = resolveRouteDocumentTitle(to, appStore.siteName, customMenuItems)
 
   // Check if route requires authentication
   const requiresAuth = to.meta.requiresAuth !== false // Default to true
@@ -1511,14 +976,12 @@ router.beforeEach(async (to, from, next) => {
   if (to.path === '/setup') {
     try {
       const status = await getSetupStatus()
-      if (abortIfSuperseded()) return
       if (!status.needs_setup) {
-        next(resolveCompletedSetupRedirectPath(authStore.isAuthenticated, authStore.isAdmin))
+        next(resolveCompletedSetupRedirectPath(authStore.isAuthenticated, authStore.isAdmin, authStore.isObserver))
         return
       }
     } catch {
       // If setup status cannot be determined, keep the setup page reachable.
-      if (abortIfSuperseded()) return
     }
   }
 
@@ -1529,32 +992,24 @@ router.beforeEach(async (to, from, next) => {
       // In backend mode, non-admin users should NOT be redirected away from login
       // (they are blocked from all protected routes, so redirecting would cause a loop)
       if (appStore.backendModeEnabled && !authStore.isAdmin) {
-        next()
-        return
-      }
-      if (to.path === '/login' && to.query[FORUM_SSO_RESUME_PARAM]) {
-        next()
+        if (authStore.isObserver) {
+          next('/admin/accounts')
+        } else {
+          next()
+        }
         return
       }
       // Admin users go to admin dashboard, regular users go to user dashboard
-      next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+      next(authStore.isAdmin ? '/admin/dashboard' : authStore.isObserver ? '/admin/accounts' : '/dashboard')
       return
     }
     // Model Plaza:公开路由但受「启用开关 + 可选强制登录」双重控制(后端同口径 fail-closed)
-    const isModelPlazaRoute =
-      to.path === '/model-plaza' ||
-      to.path === '/catalog' ||
-      to.path.startsWith('/catalog/') ||
-      to.path === '/en/catalog' ||
-      to.path.startsWith('/en/catalog/')
-    if (isModelPlazaRoute) {
+    if (to.path === '/model-plaza') {
       if (!appStore.publicSettingsLoaded) {
         try {
           await appStore.fetchPublicSettings()
-          if (abortIfSuperseded()) return
         } catch (error) {
           console.warn('Failed to load public settings in route guard', error)
-          if (abortIfSuperseded()) return
         }
       }
       const plazaSettings = appStore.cachedPublicSettings
@@ -1565,12 +1020,12 @@ router.beforeEach(async (to, from, next) => {
             ? authStore.isAdmin
               ? '/admin/dashboard'
               : '/dashboard'
-            : '/'
+            : '/home'
         )
         return
       }
       if (plazaSettings?.model_plaza_require_auth === true && !authStore.isAuthenticated) {
-        next({ path: '/login', query: { redirect: to.fullPath, ...(getLocale() === 'en' ? { lang: 'en' } : {}) } })
+        next({ path: '/login', query: { redirect: to.fullPath } })
         return
       }
       // Backend mode:登录的非管理员也不可见(匿名由下方公共拦截处理,广场不在白名单)
@@ -1596,8 +1051,13 @@ router.beforeEach(async (to, from, next) => {
     // Not authenticated, redirect to login
     next({
       path: '/login',
-      query: { redirect: to.fullPath, ...(getLocale() === 'en' ? { lang: 'en' } : {}) }
+      query: { redirect: to.fullPath } // Save intended destination
     })
+    return
+  }
+
+  if (to.meta.requiresAccountManagement && !authStore.canManageAccounts) {
+    next('/dashboard')
     return
   }
 
@@ -1608,14 +1068,17 @@ router.beforeEach(async (to, from, next) => {
     return
   }
 
-  if (requiresAdmin && authStore.isAdmin) {
+  if (requiresAdmin && authStore.isAdmin && to.meta.requiresRequestCapture) {
+    await adminSettingsStore.fetch(true)
+    if (!adminSettingsStore.requestCaptureEnabled) { next('/admin/settings'); return }
+  }
+
+  if ((requiresAdmin || to.meta.requiresAccountManagement) && authStore.isAdmin) {
     const adminComplianceStore = useAdminComplianceStore()
     if (!adminComplianceStore.initialized) {
       try {
         await adminComplianceStore.fetchStatus()
-        if (abortIfSuperseded()) return
       } catch (error) {
-        if (abortIfSuperseded()) return
         const err = error as { status?: number; code?: string; metadata?: Record<string, string> }
         if (err.status === 423 && err.code === 'ADMIN_COMPLIANCE_ACK_REQUIRED') {
           adminComplianceStore.requireAcknowledgement(err.metadata)
@@ -1628,16 +1091,11 @@ router.beforeEach(async (to, from, next) => {
   // 公共设置可能尚未加载（App.vue 的 onMounted 异步拉取晚于首次导航，且纯静态部署
   // 无 __APP_CONFIG__ 注入）。此时 cachedPublicSettings 为空会把 payment/risk_control
   // 误判为“未启用”而错误拦截，故这里先确保设置加载完成。
-  if (
-    (to.meta.requiresPayment || to.meta.requiresRiskControl || to.meta.requiresNextChat || to.meta.requiresSupportTickets) &&
-    !appStore.publicSettingsLoaded
-  ) {
+  if ((to.meta.requiresPayment || to.meta.requiresRiskControl || to.meta.requiresSubscription || to.meta.requiresSupportTickets) && !appStore.publicSettingsLoaded) {
     try {
       await appStore.fetchPublicSettings()
-      if (abortIfSuperseded()) return
     } catch (error) {
-      console.warn('Failed to load public settings before route guard:', error)
-      if (abortIfSuperseded()) return
+      console.warn('Failed to load public settings in route guard', error)
     }
   }
 
@@ -1671,20 +1129,19 @@ router.beforeEach(async (to, from, next) => {
     return
   }
 
+  // 订阅功能是 opt-out 开关：只有显式 false 才拦截「我的订阅」页直达。
   if (
-    to.meta.requiresNextChat &&
+    to.meta.requiresSubscription &&
     appStore.publicSettingsLoaded &&
-    appStore.cachedPublicSettings?.nextchat_enabled !== true
+    appStore.cachedPublicSettings?.subscription_enabled === false
   ) {
-    next('/dashboard')
+    next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
     return
   }
 
   // 简易模式下限制访问某些页面
   if (authStore.isSimpleMode) {
     const restrictedPaths = [
-      '/admin/groups',
-      '/admin/play-ops',
       '/admin/subscriptions',
       '/admin/redeem',
       '/subscriptions',
@@ -1698,9 +1155,9 @@ router.beforeEach(async (to, from, next) => {
     }
   }
 
-  // Backend mode: admin gets full access, non-admin blocked
+  // Backend mode: admins get full access; observers may use account management and their own usage.
   if (appStore.backendModeEnabled) {
-    if (authStore.isAuthenticated && authStore.isAdmin) {
+    if (authStore.isAuthenticated && (authStore.isAdmin || (authStore.isObserver && (to.meta.requiresAccountManagement || to.path === '/usage')))) {
       next()
       return
     }
@@ -1716,24 +1173,49 @@ router.beforeEach(async (to, from, next) => {
 })
 
 /**
- * Navigation guard: End loading
+ * Navigation guard: End loading and trigger prefetch
  */
-router.afterEach(() => {
-  // Keep html.dark in sync when crossing public vs authenticated layouts.
-  useTheme().applyThemeClass()
-
+router.afterEach((to) => {
   // 结束导航加载状态
   navigationLoading.endNavigation()
 
+  // 懒初始化预加载（首次导航时创建，传入 router 实例）
+  if (!routePrefetch) {
+    routePrefetch = useRoutePrefetch(router)
+  }
+  // 触发路由预加载（在浏览器空闲时执行）
+  routePrefetch.triggerPrefetch(to)
 })
 
 /**
  * Navigation guard: Error handling
  * Handles dynamic import failures caused by deployment updates
  */
-router.onError((error, to) => {
+router.onError((error) => {
   console.error('Router error:', error)
-  recoverFromChunkLoadError(error, to?.fullPath)
+
+  // Check if this is a dynamic import failure (chunk loading error)
+  const isChunkLoadError =
+    error.message?.includes('Failed to fetch dynamically imported module') ||
+    error.message?.includes('Loading chunk') ||
+    error.message?.includes('Loading CSS chunk') ||
+    error.name === 'ChunkLoadError'
+
+  if (isChunkLoadError) {
+    // Avoid infinite reload loop by checking sessionStorage
+    const reloadKey = 'chunk_reload_attempted'
+    const lastReload = sessionStorage.getItem(reloadKey)
+    const now = Date.now()
+
+    // Allow reload if never attempted or more than 10 seconds ago
+    if (!lastReload || now - parseInt(lastReload) > 10000) {
+      sessionStorage.setItem(reloadKey, now.toString())
+      console.warn('Chunk load error detected, reloading page to fetch latest version...')
+      window.location.reload()
+    } else {
+      console.error('Chunk load error persists after reload. Please clear browser cache.')
+    }
+  }
 })
 
 export default router

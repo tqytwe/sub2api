@@ -22,6 +22,7 @@ import (
 const codexImportClockSkewSeconds int64 = 120
 
 type CodexSessionImportRequest struct {
+	InitializeOpenAITwoFA   bool           `json:"initialize_openai_two_fa"`
 	Content                 string         `json:"content"`
 	Contents                []string       `json:"contents"`
 	Name                    string         `json:"name"`
@@ -328,7 +329,12 @@ func (h *AccountHandler) importCodexSessions(ctx context.Context, req CodexSessi
 			continue
 		}
 
+		source := service.OAuthImportJSON
+		if req.InitializeOpenAITwoFA {
+			source = service.OAuthImportTwoFA
+		}
 		account, createErr := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
+			OAuthImportSource:     source,
 			Name:                  accountName,
 			Notes:                 req.Notes,
 			Platform:              service.PlatformOpenAI,

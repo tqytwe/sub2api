@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 )
@@ -52,12 +53,16 @@ type UsageBillingCommand struct {
 	BillingSurchargeMode  string
 	BillingSurchargeValue float64
 
-	BalanceCost         float64
-	SubscriptionCost    float64
-	APIKeyQuotaCost     float64
-	APIKeyRateLimitCost float64
-	AccountQuotaCost    float64
-	GeminiCacheChange   *GeminiCachedContentChange `json:"-"`
+	BalanceCost           float64
+	SubscriptionCost      float64
+	APIKeyQuotaCost       float64
+	APIKeyRateLimitCost   float64
+	AccountQuotaCost      float64
+	QuotedActualCost      *float64
+	PlatformQuotaPlatform string
+	PlatformQuotaCost     float64
+	PlatformUsageAt       time.Time
+	GeminiCacheChange     *GeminiCachedContentChange `json:"-"`
 }
 
 func (c *UsageBillingCommand) Normalize() {
@@ -102,6 +107,7 @@ func (c *UsageBillingCommand) quantizeMonetaryFields() {
 	c.APIKeyQuotaCost = QuantizeUsageBillingAmount(c.APIKeyQuotaCost)
 	c.APIKeyRateLimitCost = QuantizeUsageBillingAmount(c.APIKeyRateLimitCost)
 	c.AccountQuotaCost = QuantizeUsageBillingAmount(c.AccountQuotaCost)
+	c.PlatformQuotaCost = QuantizeUsageBillingAmount(c.PlatformQuotaCost)
 }
 
 // QuantizeUsageBillingAmount 把金额舍入到 UsageBillingMonetaryScale 位小数，
@@ -190,6 +196,7 @@ type UsageBillingApplyResult struct {
 	SettlementVerified    bool   `json:"-"`
 	SettlementFingerprint string `json:"-"`
 	APIKeyQuotaExhausted  bool
+	PlatformQuotaApplied  bool
 	NewBalance            *float64           // post-deduction balance (nil = no balance deduction)
 	BalanceOverdrafted    bool               // true when the sufficient-balance guard missed and debt was still recorded
 	QuotaState            *AccountQuotaState // post-increment quota state (nil = no quota increment)
@@ -297,4 +304,10 @@ type UsageBillingRepository interface {
 
 type ImageStudioBillingReconciler interface {
 	ReconcileImageStudioBilling(ctx context.Context, limit int) (int, error)
+}
+
+// UsageBillingBatchOutcome holds the settlement status of one command in a recovery batch.
+type UsageBillingBatchOutcome struct {
+	Result *UsageBillingApplyResult
+	Err    error
 }

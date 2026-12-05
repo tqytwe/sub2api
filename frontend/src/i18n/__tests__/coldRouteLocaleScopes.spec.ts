@@ -100,6 +100,8 @@ const COLD_ROUTE_CASES: readonly ColdRouteCase[] = [
     routeName: 'AdminAccounts',
     requiredScope: 'admin-accounts',
     literals: [
+      { source: 'src/components/account/CNProviderBalanceCell.vue', key: 'admin.accounts.cnProviders.balanceSnapshot' },
+      { source: 'src/components/account/CNProviderBalanceCell.vue', key: 'admin.accounts.cnProviders.balanceSnapshotTooltip' },
       { source: 'src/components/admin/account/ScheduledTestsPanel.vue', key: 'pelicanTests.accountSchedule.enable' },
       { source: 'src/components/admin/account/ScheduledTestsPanel.vue', key: 'pelicanTests.accountSchedule.samples' },
       { source: 'src/components/admin/account/PelicanPromptMode.vue', key: 'pelicanTests.questionBank.mode' },

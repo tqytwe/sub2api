@@ -5,7 +5,7 @@
       <span
         data-test="cn-provider-balance-value"
         :class="['text-[10px] font-medium leading-4', platformTextClass(account.platform)]"
-        :title="t('admin.accounts.cnProviders.balanceProbeTooltip')"
+        :title="probeAllowed ? t('admin.accounts.cnProviders.balanceProbeTooltip') : snapshotTooltip"
       >
         {{ balanceLabel }}
       </span>
@@ -23,7 +23,7 @@
          buttons): the old chip doubled as the data display and a hidden click
          target, which users could not discover. The verb label makes the
          affordance explicit. -->
-    <div class="flex flex-wrap items-center gap-1.5">
+    <div v-if="probeAllowed" class="flex flex-wrap items-center gap-1.5">
       <button
         type="button"
         data-test="cn-provider-balance-probe"
@@ -44,6 +44,9 @@
         {{ t('admin.accounts.cnProviders.probe') }}
       </button>
     </div>
+    <div v-else class="text-[10px] text-gray-500 dark:text-gray-400" :title="snapshotTooltip">
+      {{ snapshotLabel }}
+    </div>
 
     <div v-if="error" class="truncate text-[10px] text-red-600 dark:text-red-400" :title="error">
       {{ truncatedError }}
@@ -52,69 +55,72 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { CNProviderBalanceEntry, CNProviderBalanceResult } from '@/api/admin/cnProviders'
 import type { Account } from '@/types'
 import { platformTextClass } from '@/utils/platformColors'
-import { cnBalanceCellVisible, commandCodeUsageVisible } from './credentialsBuilder'
+import { useCNProviderBalance } from './useCNProviderBalance'
 
 const props = defineProps<{
   account: Account
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { visible, probeAllowed, snapshotEntries } = useCNProviderBalance(() => props.account)
 
-const readMode = (): string => {
-  const mode = props.account.credentials?.account_mode
-  return typeof mode === 'string' ? mode : ''
-}
-
-// 仅 kimi / deepseek payg 账号有公开余额端点（智谱 payg 无）。
-const visible = computed(() => props.account.platform === 'command_code'
-  ? commandCodeUsageVisible(props.account)
-  : cnBalanceCellVisible(props.account.platform, readMode(), props.account))
+// Keep the upstream copy available while the Fork's locale files are synced separately.
+const snapshotLabel = computed(() => t('admin.accounts.cnProviders.balanceSnapshot',
+  locale.value === 'zh' ? '余额快照' : 'Saved balance'))
+const snapshotTooltip = computed(() => t('admin.accounts.cnProviders.balanceSnapshotTooltip', locale.value === 'zh'
+  ? '已保存的余额快照，可能过期或来自之前的端点；未确认支持余额接口的自定义端点不提供查询。'
+  : 'Saved balance snapshot; may be outdated or belong to a previous endpoint. Query is unavailable for unverified custom endpoints.'))
 
 const loading = ref(false)
 const error = ref<string | null>(null)
 const data = ref<CNProviderBalanceResult | null>(null)
+const isDeepSeek = computed(() => props.account.platform === 'deepseek')
+const accountIdentity = computed(() => {
+  const { id, platform, type, proxy_id, credentials, credentials_status } = props.account
+  return JSON.stringify([id, platform, type, proxy_id, credentials, credentials_status])
+})
+let probeGeneration = 0
 
 const extraKey = (suffix: string) => `${props.account.platform}_${suffix}`
+const snapshotLow = computed(() => props.account.extra?.[extraKey('balance_low')] === true)
+const reactiveLowVersion = ref(0)
+const queriedLowVersion = ref(0)
 
-// 落库快照（后端周期探测/响应式写入 account.Extra）。
-const snapshotBalance = computed(() => {
-  const v = props.account.extra?.[extraKey('balance')]
-  return typeof v === 'number' ? v : null
+// Reactive insufficient-balance writes can arrive without a new balance timestamp.
+watch(snapshotLow, low => {
+  if (isDeepSeek.value && low) reactiveLowVersion.value++
+}, { flush: 'sync' })
+
+const snapshotTime = computed(() => {
+  const raw = props.account.extra?.deepseek_balance_updated_at
+  return isDeepSeek.value && typeof raw === 'string' ? Date.parse(raw) : Number.NaN
 })
-const snapshotCurrency = computed(() => {
-  const v = props.account.extra?.[extraKey('balance_currency')]
-  return typeof v === 'string' ? v : ''
+const snapshotSupersedes = (result: CNProviderBalanceResult): boolean => {
+  const updated = snapshotTime.value
+  return Number.isFinite(updated) && (!Number.isFinite(result.fetched_at) || updated >= result.fetched_at * 1000)
+}
+
+const balanceLow = computed(() => {
+  if (data.value) {
+    const laterLowMarker = isDeepSeek.value && snapshotLow.value && reactiveLowVersion.value > queriedLowVersion.value
+    return !data.value.available || laterLowMarker
+  }
+  return snapshotLow.value || (isDeepSeek.value && props.account.extra?.deepseek_balance_available === false)
 })
-// 多币种快照（后端写 <platform>_balances：[{currency, balance}]，deepseek CNY+USD）。
-const snapshotBalances = computed<CNProviderBalanceEntry[]>(() => {
-  const v = props.account.extra?.[extraKey('balances')]
-  if (!Array.isArray(v)) return []
-  return v.flatMap((item): CNProviderBalanceEntry[] => {
-    if (!item || typeof item !== 'object') return []
-    const { currency, balance } = item as Record<string, unknown>
-    if (typeof currency !== 'string' || typeof balance !== 'number') return []
-    return [{ currency, balance }]
-  })
-})
-const balanceLow = computed(() => props.account.extra?.[extraKey('balance_low')] === true)
 
 // 优先用探测结果，其次落库快照。多币种返回全部明细，否则主币种单条。
 const currentEntries = computed<CNProviderBalanceEntry[]>(() => {
-  if (data.value && data.value.success) {
+  if (data.value) {
     if (data.value.balances && data.value.balances.length > 0) return data.value.balances
     return [{ currency: data.value.currency || '', balance: data.value.balance }]
   }
-  if (snapshotBalances.value.length > 0) return snapshotBalances.value
-  if (snapshotBalance.value != null) {
-    return [{ currency: snapshotCurrency.value, balance: snapshotBalance.value }]
-  }
-  return []
+  return snapshotEntries.value
 })
 
 const formatEntry = (entry: CNProviderBalanceEntry): string => {
@@ -152,30 +158,44 @@ const truncatedError = computed(() => {
 })
 
 const handleProbe = async () => {
-  if (loading.value) return
+  if (!probeAllowed.value || loading.value) return
+  const generation = ++probeGeneration
+  const lowVersion = reactiveLowVersion.value
+  const isCurrent = () => generation === probeGeneration
   loading.value = true
   error.value = null
   try {
     const result = await adminAPI.cnProviders.queryBalance(props.account.id)
+    if (!isCurrent()) return
     // 失败时保留快照展示（仅显示错误行），成功才覆盖。
     if (result.success) {
-      data.value = result
+      if (!snapshotSupersedes(result)) {
+        queriedLowVersion.value = lowVersion
+        data.value = result
+      }
     } else {
       error.value = result.error || t('common.error')
     }
   } catch (e) {
-    error.value = extractErrorMessage(e)
+    if (isCurrent()) error.value = extractErrorMessage(e)
   } finally {
-    loading.value = false
+    if (isCurrent()) loading.value = false
   }
 }
 
-watch(
-  () => props.account.id,
-  () => {
+watch(snapshotTime, () => {
+  if (data.value && snapshotSupersedes(data.value)) {
     data.value = null
     error.value = null
-    loading.value = false
   }
-)
+}, { flush: 'sync' })
+
+watch(accountIdentity, () => {
+  probeGeneration++
+  data.value = null
+  error.value = null
+  loading.value = false
+}, { flush: 'sync' })
+
+onScopeDispose(() => { probeGeneration++ })
 </script>

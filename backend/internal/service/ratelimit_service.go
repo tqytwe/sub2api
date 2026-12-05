@@ -365,6 +365,9 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 // The gateway observes the response before its own request/model policy returns.
 // Do not reset again here: that could erase a later concurrent IP-401 failure.
 func (s *RateLimitService) handleUpstreamErrorAfterStreakReset(ctx context.Context, account *Account, statusCode int, headers http.Header, responseBody []byte, requestedModel ...string) (shouldDisable bool) {
+	if isOpenAIWrappedConcurrency401(account, statusCode, responseBody) {
+		return false
+	}
 	ctx, disabledOn429 := s.maybeDisableOpenAISchedulingOn429(ctx, account, statusCode, headers)
 	if disabledOn429 {
 		defer func() { shouldDisable = true }()
@@ -500,7 +503,7 @@ func (s *RateLimitService) handleUpstreamErrorAfterStreakReset(ctx context.Conte
 			authAccount = resolved
 		}
 		// OpenAI: token_invalidated / token_revoked 表示 token 被永久作废（非过期），直接标记 error
-		openai401Code := extractUpstreamErrorCode(responseBody)
+		openai401Code := strings.ToLower(strings.TrimSpace(extractUpstreamErrorCode(responseBody)))
 		if authAccount.Platform == PlatformOpenAI && (openai401Code == "token_invalidated" || openai401Code == "token_revoked") {
 			msg := "Token revoked (401): account authentication permanently revoked"
 			if upstreamMsg != "" {
@@ -518,6 +521,10 @@ func (s *RateLimitService) handleUpstreamErrorAfterStreakReset(ctx context.Conte
 			}
 			s.handleAuthError(ctx, authAccount, msg)
 			shouldDisable = true
+			break
+		}
+		if handled, disabled := s.markOpenAIRecoverableAuth(ctx, authAccount, headers, responseBody); handled {
+			shouldDisable = disabled
 			break
 		}
 		// OAuth 账号在 401 错误时临时不可调度（给 token 刷新窗口）；非 OAuth 账号保持原有 SetError 行为。
@@ -2808,6 +2815,8 @@ func matchTempUnschedulableRules(account *Account, statusCode int, responseBody 
 	return matches
 }
 
+type tempUnschedMidstreamOptInKey struct{}
+
 func (s *RateLimitService) tryTempUnschedulable(ctx context.Context, account *Account, statusCode int, responseBody []byte, requestedModel ...string) bool {
 	if account == nil {
 		return false
@@ -2832,7 +2841,11 @@ func (s *RateLimitService) tryTempUnschedulable(ctx context.Context, account *Ac
 			return false
 		}
 	}
+	optInOnly, _ := ctx.Value(tempUnschedMidstreamOptInKey{}).(bool)
 	for _, match := range matchTempUnschedulableRules(account, statusCode, responseBody) {
+		if optInOnly && match.rule.StreamTiming != TempUnschedStreamAfter {
+			continue
+		}
 		if s.triggerTempUnschedulable(ctx, account, match.rule, match.ruleIndex, statusCode, match.matchedKeyword, responseBody, tempUnschedulableModel(ctx, requestedModel)) {
 			return true
 		}

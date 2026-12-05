@@ -8,6 +8,8 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+const openAIEncryptedErrorRedacted = "Upstream encrypted content error (details redacted)"
+
 var (
 	openAIEncryptedLocator    = regexp.MustCompile(`^The encrypted content ([A-Za-z0-9_-]{4})\.\.\.([A-Za-z0-9_-]{4}) could not be verified\. Reason: Encrypted content could not be decrypted or parsed\.$`)
 	openAIEncryptedRelayTrace = regexp.MustCompile(`^（traceid: [0-9a-fA-F]{32}）$`)
@@ -146,4 +148,21 @@ func openAIEncryptedDigestSet(digests []string) map[string]struct{} {
 		invalid[digest] = struct{}{}
 	}
 	return invalid
+}
+
+func redactOpenAIEncryptedDiagnostic(message string) string {
+	lower := strings.ToLower(message)
+	if strings.Contains(lower, "encrypted content") || strings.Contains(lower, `"encrypted_content"`) || strings.Contains(lower, "invalid_encrypted_content") || strings.Contains(lower, "thinking_signature_invalid") {
+		return openAIEncryptedErrorRedacted
+	}
+
+	if strings.HasPrefix(strings.TrimSpace(message), "{") && gjson.Valid(message) {
+		for _, path := range []string{"error.message", "response.error.message", "message", "error.code", "response.error.code", "code"} {
+			decoded := gjson.Get(message, path).String()
+			if decoded != "" && decoded != message && redactOpenAIEncryptedDiagnostic(decoded) != decoded {
+				return openAIEncryptedErrorRedacted
+			}
+		}
+	}
+	return message
 }

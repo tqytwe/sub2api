@@ -132,14 +132,19 @@ func (s *OpenAIGatewayService) FetchPinnedCodexModelsManifest(ctx context.Contex
 		return nil, nil, err
 	}
 	bodies := make([][]byte, 0, len(results))
+	var sourceETags []string
 	for _, result := range results {
 		bodies = append(bodies, result.response.Body)
+		sourceETags = append(sourceETags, result.response.upstreamCatalogETags()...)
 	}
 	merged, err := mergeCodexModelsManifestBodies(bodies)
 	if err != nil {
 		return nil, nil, fmt.Errorf("merge pinned codex models manifests: %w", err)
 	}
-	return &OpenAIModelsResponse{Body: merged, ETag: codexModelsManifestBodyETag(merged)}, results[0].account, nil
+	if len(results) == 1 && bytes.Equal(merged, results[0].response.Body) {
+		return results[0].response, results[0].account, nil
+	}
+	return &OpenAIModelsResponse{Body: merged, ETag: codexModelsManifestBodyETag(merged), sourceETags: sourceETags}, results[0].account, nil
 }
 
 type pinnedOpenAIModelsResult struct {

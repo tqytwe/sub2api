@@ -268,6 +268,7 @@ type CreateAccountRequest struct {
 	ExpiresAt               *int64         `json:"expires_at"`
 	AutoPauseOnExpired      *bool          `json:"auto_pause_on_expired"`
 	ProbeEnabled            *bool          `json:"upstream_billing_probe_enabled"`
+	GroupSyncEnabled        *bool          `json:"upstream_billing_group_sync_enabled"`
 	ConfirmMixedChannelRisk *bool          `json:"confirm_mixed_channel_risk"` // 用户确认混合渠道风险
 	UpstreamChannelID       int64          `json:"upstream_channel_id,omitempty"`
 	ConfirmUpstreamChannel  bool           `json:"confirm_upstream_channel_binding,omitempty"`
@@ -276,24 +277,27 @@ type CreateAccountRequest struct {
 // UpdateAccountRequest represents update account request
 // 使用指针类型来区分"未提供"和"设置为0"
 type UpdateAccountRequest struct {
-	Name                    string             `json:"name"`
-	Notes                   *string            `json:"notes"`
-	Type                    string             `json:"type" binding:"omitempty,oneof=oauth setup-token apikey upstream bedrock service_account"`
-	Credentials             map[string]any     `json:"credentials"`
-	Extra                   map[string]any     `json:"extra"`
-	ProxyID                 *int64             `json:"proxy_id"`
-	Concurrency             *int               `json:"concurrency"`
-	Priority                *int               `json:"priority"`
-	RateMultiplier          *float64           `json:"rate_multiplier"`
-	LoadFactor              *int               `json:"load_factor"`
-	Status                  string             `json:"status" binding:"omitempty,oneof=active inactive error"`
-	GroupIDs                *[]int64           `json:"group_ids"`
-	GroupAllowedModels      map[int64][]string `json:"group_allowed_models"` // Omitted/null preserves; {} clears current memberships.
-	ExpiresAt               *int64             `json:"expires_at"`
-	AutoPauseOnExpired      *bool              `json:"auto_pause_on_expired"`
-	ProbeEnabled            *bool              `json:"upstream_billing_probe_enabled"`
-	RateSyncEnabled         *bool              `json:"upstream_billing_rate_sync_enabled"`
-	ConfirmMixedChannelRisk *bool              `json:"confirm_mixed_channel_risk"` // 用户确认混合渠道风险
+	Platform                string                          `json:"platform"`
+	Name                    string                          `json:"name"`
+	Notes                   *string                         `json:"notes"`
+	Type                    string                          `json:"type" binding:"omitempty,oneof=oauth setup-token apikey upstream bedrock service_account"`
+	Credentials             map[string]any                  `json:"credentials"`
+	Extra                   map[string]any                  `json:"extra"`
+	ProxyID                 *int64                          `json:"proxy_id"`
+	Concurrency             *int                            `json:"concurrency"`
+	Priority                *int                            `json:"priority"`
+	RateMultiplier          *float64                        `json:"rate_multiplier"`
+	LoadFactor              *int                            `json:"load_factor"`
+	Status                  string                          `json:"status" binding:"omitempty,oneof=active inactive error"`
+	GroupIDs                *[]int64                        `json:"group_ids"`
+	GroupAllowedModels      map[int64][]string              `json:"group_allowed_models"` // Omitted/null preserves; {} clears current memberships.
+	ExpiresAt               *int64                          `json:"expires_at"`
+	AutoPauseOnExpired      *bool                           `json:"auto_pause_on_expired"`
+	ProbeEnabled            *bool                           `json:"upstream_billing_probe_enabled"`
+	RateSyncEnabled         *bool                           `json:"upstream_billing_rate_sync_enabled"`
+	GroupSyncEnabled        *bool                           `json:"upstream_billing_group_sync_enabled"`
+	UpstreamGroupGuard      *service.UpstreamGroupSyncGuard `json:"upstream_group_guard"`
+	ConfirmMixedChannelRisk *bool                           `json:"confirm_mixed_channel_risk"` // 用户确认混合渠道风险
 }
 
 // BulkUpdateAccountsRequest represents the payload for bulk editing accounts
@@ -1245,6 +1249,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 			ExpiresAt:             req.ExpiresAt,
 			AutoPauseOnExpired:    req.AutoPauseOnExpired,
 			ProbeEnabled:          req.ProbeEnabled,
+			GroupSyncEnabled:      req.GroupSyncEnabled,
 			SkipMixedChannelCheck: skipCheck,
 		})
 		if execErr != nil {
@@ -1364,6 +1369,7 @@ func (h *AccountHandler) Update(c *gin.Context) {
 	skipCheck := req.ConfirmMixedChannelRisk != nil && *req.ConfirmMixedChannelRisk
 
 	account, err := h.adminService.UpdateAccount(c.Request.Context(), accountID, &service.UpdateAccountInput{
+		Platform:              req.Platform,
 		Name:                  req.Name,
 		Notes:                 req.Notes,
 		Type:                  req.Type,
@@ -1381,6 +1387,8 @@ func (h *AccountHandler) Update(c *gin.Context) {
 		AutoPauseOnExpired:    req.AutoPauseOnExpired,
 		ProbeEnabled:          req.ProbeEnabled,
 		RateSyncEnabled:       req.RateSyncEnabled,
+		GroupSyncEnabled:      req.GroupSyncEnabled,
+		UpstreamGroupGuard:    req.UpstreamGroupGuard,
 		SkipMixedChannelCheck: skipCheck,
 	})
 	if err != nil {
@@ -1453,9 +1461,11 @@ func (h *AccountHandler) Delete(c *gin.Context) {
 
 // TestAccountRequest represents the request body for testing an account
 type TestAccountRequest struct {
-	ModelID string `json:"model_id"`
-	Prompt  string `json:"prompt"`
-	Mode    string `json:"mode"`
+	ModelID  string `json:"model_id"`
+	Prompt   string `json:"prompt"`
+	Mode     string `json:"mode"`
+	GroupID  int64  `json:"group_id"`
+	Platform string `json:"platform"`
 	// Optional media for Grok (and future) real generation tests.
 	// ImageDataURL / AudioDataURL are data:<mime>;base64,... payloads.
 	ImageDataURL string `json:"image_data_url"`
@@ -1493,6 +1503,8 @@ func (h *AccountHandler) Test(c *gin.Context) {
 	opts := service.AccountTestOptions{
 		ImageDataURL: req.ImageDataURL,
 		AudioDataURL: req.AudioDataURL,
+		GroupID:      req.GroupID,
+		Platform:     req.Platform,
 	}
 
 	// Use AccountTestService to test the account with SSE streaming
@@ -1501,7 +1513,7 @@ func (h *AccountHandler) Test(c *gin.Context) {
 		return
 	}
 
-	if h.rateLimitService != nil {
+	if h.rateLimitService != nil && !service.IsGatewayAccountTest(c.Request.Context()) {
 		if _, err := h.rateLimitService.RecoverAccountAfterSuccessfulTest(c.Request.Context(), accountID); err != nil {
 			_ = c.Error(err)
 		}

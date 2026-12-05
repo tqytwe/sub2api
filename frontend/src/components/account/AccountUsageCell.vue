@@ -11,20 +11,20 @@
       <div v-if="loading" class="space-y-1.5">
         <!-- OAuth: 3 rows, Setup Token: 1 row -->
         <div class="flex items-center gap-1">
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-1.5 w-8  rounded-full bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
         </div>
         <template v-if="account.type === 'oauth'">
           <div class="flex items-center gap-1">
-            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-            <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-1.5 w-8  rounded-full bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
           </div>
           <div class="flex items-center gap-1">
-            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-            <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-1.5 w-8  rounded-full bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
           </div>
         </template>
       </div>
@@ -104,7 +104,6 @@
           >
             <svg
               class="h-2.5 w-2.5"
-              :class="{ 'animate-spin': activeQueryLoading }"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -159,7 +158,6 @@
             >
               <svg
                 class="h-2.5 w-2.5"
-                :class="{ 'animate-spin': activeQueryLoading }"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -178,14 +176,14 @@
       </div>
       <div v-else-if="loading" class="space-y-1.5">
         <div class="flex items-center gap-1">
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-1.5 w-8  rounded-full bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
         </div>
         <div class="flex items-center gap-1">
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-1.5 w-8  rounded-full bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
         </div>
       </div>
       <div v-else>
@@ -283,9 +281,9 @@
       <!-- Loading state -->
       <div v-else-if="loading" class="space-y-1.5">
         <div class="flex items-center gap-1">
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-1.5 w-8  rounded-full bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
         </div>
       </div>
 
@@ -346,9 +344,9 @@
     <template v-else-if="account.platform === 'grok' && account.type === 'oauth'">
       <div v-if="loading" class="space-y-1.5">
         <div class="flex items-center gap-1">
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-1.5 w-8  rounded-full bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
         </div>
       </div>
       <div v-else-if="error" class="text-xs text-red-500">
@@ -548,15 +546,15 @@
           v-else-if="showGeminiTodayStats && todayStatsLoading"
           class="mb-0.5 flex items-center gap-1"
         >
-          <div class="h-3 w-10 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-3 w-8 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-3 w-12 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-10  rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-8  rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-12  rounded bg-gray-200 dark:bg-gray-700"></div>
         </div>
         <div v-if="loading" class="space-y-1">
           <div class="flex items-center gap-1">
-            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-            <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-1.5 w-8  rounded-full bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-3 w-[32px]  rounded bg-gray-200 dark:bg-gray-700"></div>
           </div>
         </div>
         <div v-else-if="error" class="text-xs text-red-500">
@@ -608,6 +606,7 @@
         :account="account"
         @updated="handleOpenCodeGoUsageUpdated"
       />
+      <CNProviderBalanceCell v-else-if="showDeepSeekBalance" :account="account" />
       <!-- Today stats row (requests, tokens, cost, user_cost) -->
       <div
         v-if="todayStats"
@@ -637,9 +636,9 @@
         v-else-if="todayStatsLoading"
         class="mb-0.5 flex items-center gap-1"
       >
-        <div class="h-3 w-10 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-        <div class="h-3 w-8 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-        <div class="h-3 w-12 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+        <div class="h-3 w-10  rounded bg-gray-200 dark:bg-gray-700"></div>
+        <div class="h-3 w-8  rounded bg-gray-200 dark:bg-gray-700"></div>
+        <div class="h-3 w-12  rounded bg-gray-200 dark:bg-gray-700"></div>
       </div>
 
       <!-- API Key accounts with quota limits: show progress bars -->
@@ -666,7 +665,7 @@
 
       <!-- No data at all -->
       <div
-        v-if="!todayStats && !todayStatsLoading && !hasApiKeyQuota && !account.ollama_cloud_usage?.eligible && !account.opencode_go_usage?.eligible"
+        v-if="!todayStats && !todayStatsLoading && !hasApiKeyQuota && !showDeepSeekBalance && !account.ollama_cloud_usage?.eligible && !account.opencode_go_usage?.eligible"
         class="text-xs text-gray-400"
       >-</div>
     </div>
@@ -689,7 +688,8 @@ import GrokQuotaProbeCell from './GrokQuotaProbeCell.vue'
 import CNProviderQuotaCell from './CNProviderQuotaCell.vue'
 import CNProviderBalanceCell from './CNProviderBalanceCell.vue'
 import OllamaCloudUsageCell from './OllamaCloudUsageCell.vue'
-import { cnQuotaCellVisible as cnQuotaCellVisibleFn, cnBalanceCellVisible as cnBalanceCellVisibleFn, commandCodeUsageVisible } from './credentialsBuilder'
+import { cnQuotaCellVisible as cnQuotaCellVisibleFn, commandCodeUsageVisible } from './credentialsBuilder'
+import { useCNProviderBalance } from './useCNProviderBalance'
 import OpenCodeGoUsageCell from './OpenCodeGoUsageCell.vue'
 
 // Module-level cache shared across all AccountUsageCell instances
@@ -752,6 +752,8 @@ let visibilityObserver: IntersectionObserver | null = null
 const showUsageWindows = computed(() => {
   // Gemini: we can always compute local usage windows from DB logs (simulated quotas).
   if (props.account.platform === 'gemini') return true
+  // DeepSeek keys keep the Fork's local usage row alongside the balance cell.
+  if (props.account.platform === 'deepseek' && props.account.type === 'apikey') return false
   // CN providers: apikey 账号也有滚动用量窗口（coding plan）或余额（payg），
   // 由 CNProviderQuotaCell / CNProviderBalanceCell 自行探测与展示。
   if (
@@ -797,9 +799,8 @@ const cnAccountMode = computed(() => {
 const cnQuotaCellVisible = computed(() => props.account.platform === 'command_code'
   ? commandCodeUsageVisible(props.account)
   : cnQuotaCellVisibleFn(props.account.platform, cnAccountMode.value, props.account))
-const cnBalanceCellVisible = computed(() => props.account.platform === 'command_code'
-  ? commandCodeUsageVisible(props.account)
-  : cnBalanceCellVisibleFn(props.account.platform, cnAccountMode.value, props.account))
+const { visible: cnBalanceCellVisible } = useCNProviderBalance(() => props.account)
+const showDeepSeekBalance = computed(() => props.account.platform === 'deepseek' && cnBalanceCellVisible.value)
 
 const isBatchManaged = computed(() => typeof props.requestBatchedUsage === 'function')
 

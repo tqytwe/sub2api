@@ -44,6 +44,14 @@ type OpsRuntimeSettingsRefreshHealth struct {
 
 // OpsService provides ingestion and query APIs for the Ops monitoring module.
 type OpsService struct {
+	aiOpsMu          sync.Mutex
+	aiOpsCancel      context.CancelFunc
+	aiOpsDone        chan struct{}
+	aiOpsProbeRunner func(context.Context, int64, string, string) (bool, error)
+	aiOpsProbeWG     sync.WaitGroup
+	aiOpsContext     context.Context
+	aiOpsStopping    bool
+
 	autoConfigObserver func(AccountConcurrencyResult)
 	opsRepo            OpsRepository
 	settingRepo        SettingRepository
@@ -513,6 +521,8 @@ func (s *OpsService) prepareErrorLogInput(ctx context.Context, entry *OpsInsertE
 		break
 	}
 
+	NormalizeOpsClientRejection(entry)
+
 	// Sanitize + truncate error_body to avoid storing sensitive data.
 	if strings.TrimSpace(entry.ErrorBody) != "" {
 		sanitized, _ := sanitizeErrorBodyForStorage(entry.ErrorBody, opsMaxStoredErrorBodyBytes)
@@ -699,6 +709,9 @@ func (s *OpsService) GetErrorLogs(ctx context.Context, filter *OpsErrorLogFilter
 	}
 	if s.opsRepo == nil {
 		return &OpsErrorLogList{Errors: []*OpsErrorLog{}, Total: 0, Page: 1, PageSize: 20}, nil
+	}
+	if err := s.applyErrorInsightsSettings(ctx, filter); err != nil {
+		return nil, err
 	}
 	result, err := s.opsRepo.ListErrorLogs(ctx, filter)
 	if err != nil {

@@ -57,7 +57,7 @@ func TestAccountAdminUpdateShadowProxyAndCacheCommitTogether(t *testing.T) {
 		return nil
 	}}
 	groups := newGroupRepositoryWithSQL(integrationEntClient, integrationDB)
-	svc := service.NewAdminService(nil, nil, groups, accounts, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	svc := service.NewAdminService(nil, nil, groups, accounts, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	constraint := fmt.Sprintf("account_shadow_failure_%d", id)
 	_, err = integrationDB.ExecContext(ctx, fmt.Sprintf("ALTER TABLE scheduler_outbox ADD CONSTRAINT %s CHECK(account_id IS DISTINCT FROM %d OR event_type<>'account_groups_changed') NOT VALID", constraint, id))
 	require.NoError(t, err)
@@ -97,7 +97,7 @@ func TestAccountAdminUpdatePolicyFailureRollsBackActivation(t *testing.T) {
 			before.Status = "inactive"
 			require.NoError(t, accounts.Update(ctx, before))
 			groups := newGroupRepositoryWithSQL(integrationEntClient, integrationDB)
-			svc := service.NewAdminService(nil, nil, groups, accounts, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+			svc := service.NewAdminService(nil, nil, groups, accounts, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			constraint := fmt.Sprintf("account_edit_failure_%d", id)
 			_, err = integrationDB.ExecContext(ctx, fmt.Sprintf("ALTER TABLE scheduler_outbox ADD CONSTRAINT %s CHECK(account_id IS DISTINCT FROM %d OR event_type<>'account_groups_changed') NOT VALID", constraint, id))
 			require.NoError(t, err)
@@ -148,7 +148,7 @@ func TestAccountAdminUpdatePreservesExplicitBillingIntent(t *testing.T) {
 	require.NotNil(t, updated.RateMultiplier)
 	require.Equal(t, 3.0, *updated.RateMultiplier)
 	zero := 0.0
-	updated, err = accounts.UpdateAdminAccount(ctx, updated, service.AccountAdminUpdateOptions{RateMultiplier: &zero})
+	updated, err = accounts.UpdateAdminAccount(ctx, updated, service.AccountAdminUpdateOptions{AccountBillingSettingsUpdate: service.AccountBillingSettingsUpdate{RateMultiplier: &zero}})
 	require.NoError(t, err)
 	require.Equal(t, 0.0, *updated.RateMultiplier)
 }

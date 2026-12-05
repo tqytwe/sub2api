@@ -133,6 +133,19 @@ func RequestedPublicModelFromContext(ctx context.Context) (string, bool) {
 	return model, true
 }
 
+// compositeClientModel preserves the public alias in client responses when a
+// composite route rewrote the request to a different upstream model.
+func compositeClientModel(ctx context.Context, fallback string) string {
+	publicModel, ok := RequestedPublicModelFromContext(ctx)
+	if !ok {
+		return fallback
+	}
+	if upstreamModel, ok := ResolvedUpstreamModelFromContext(ctx); !ok || upstreamModel == publicModel {
+		return fallback
+	}
+	return publicModel
+}
+
 func CompositeRouteSourceFromContext(ctx context.Context) (string, bool) {
 	if ctx == nil {
 		return "", false

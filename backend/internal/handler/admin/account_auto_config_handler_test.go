@@ -94,3 +94,17 @@ func TestOAuthAutomationUnavailableIsServiceError(t *testing.T) {
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/config", nil))
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
+
+func TestOAuthAutomationHandlerPersistsImportScheduling(t *testing.T) {
+	r, settings := automationHandlerFixture(t)
+	body := `{"json_import_auto_schedule":{"openai":false},"two_fa_login_auto_schedule":{"openai":true}}`
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/config", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var cfg service.OAuthAutoConfig
+	require.NoError(t, json.Unmarshal([]byte(settings.raw), &cfg))
+	require.Equal(t, map[string]bool{"openai": false}, cfg.JSONImportAutoSchedule)
+	require.Equal(t, map[string]bool{"openai": true}, cfg.TwoFALoginAutoSchedule)
+}

@@ -61,6 +61,7 @@ const messages: Record<string, string> = {
   'usage.tabs.usage': 'Usage records',
   'usage.tabs.errors': 'Error records',
   'traffic.title': 'Body traffic',
+  'usageApi.title': 'Usage API guide',
   'usage.apiKeyFilter': 'API Key',
   'usage.model': 'Model',
   'usage.time': 'Time',
@@ -178,6 +179,7 @@ function mountUsageView(realTable = false) {
         UsageTable: realTable ? false : chartStub,
         UserErrorRequestsTable: { template: '<div data-testid="usage-errors" />' },
         TrafficPanel: { template: '<div data-testid="usage-traffic" />' },
+        UsageApiGuide: { template: '<div data-testid="usage-api-guide" />' },
         ModelDistributionChart: chartStub,
         GroupDistributionChart: chartStub,
         EndpointDistributionChart: chartStub,
@@ -203,6 +205,18 @@ describe('user UsageView', () => {
     await selectTab('Body traffic')
     expect(wrapper.find('[data-testid="usage-errors"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="usage-traffic"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps the usage API guide as one tab inside the existing usage page', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+    const tabs = wrapper.findAll('button.tab')
+    expect(tabs.filter(tab => tab.text() === 'Usage API guide')).toHaveLength(1)
+    await tabs.find(tab => tab.text() === 'Usage API guide')!.trigger('click')
+    expect(wrapper.find('[data-testid="usage-api-guide"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="usage-traffic"]').exists()).toBe(false)
+    expect(wrapper.findComponent(UsageTable).exists()).toBe(false)
     wrapper.unmount()
   })
 

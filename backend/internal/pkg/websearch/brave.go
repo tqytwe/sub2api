@@ -64,13 +64,14 @@ func (b *BraveProvider) Search(ctx context.Context, req SearchRequest) (*SearchR
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	if resp.StatusCode != http.StatusOK {
+		// Avoid reporting provider error bodies that may echo credentials.
+		return nil, fmt.Errorf("brave: status %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+	}
+
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
 	if err != nil {
 		return nil, fmt.Errorf("brave: read body: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("brave: status %d: %s", resp.StatusCode, truncateBody(body))
 	}
 
 	var raw braveResponse

@@ -1,0 +1,21 @@
+export default {
+  ciallo: {
+    hint: 'Send ciallo once to a native OpenAI Responses text account. Usage charges may apply. Completed replies are checked for an opening greeting and emoticon. The last five results are stored in this browser. A match cannot identify the underlying model.',
+    start: 'Run once',
+    unsupported: 'Select an OpenAI text account with native Responses support.',
+    matched: 'Completed · greeting matched',
+    unmatched: 'Completed · greeting did not match',
+    unassessable: 'Unable to assess',
+    timeout: 'Request timed out',
+    cancelled: 'Request cancelled',
+    auth: 'Authentication failed',
+    balance: 'Payment required',
+    limited: 'Rate limited',
+    incomplete: 'Incomplete generation',
+    empty: 'Empty response',
+    output_limit: 'Response exceeded the limit',
+    request_failed: 'Request failed',
+    busy: 'A test is already running for this account',
+    storage: 'Browser history is unavailable',
+  },
+}

@@ -32,11 +32,11 @@ type antiDistillationRouteCache struct {
 	service.GroupAntiDistillationCache
 }
 
-func (antiDistillationRouteCache) PauseRemaining(context.Context, int64) (time.Duration, error) {
+func (antiDistillationRouteCache) PauseRemaining(context.Context, service.GroupAntiDistillationScope) (time.Duration, error) {
 	return time.Minute, nil
 }
 
-func (antiDistillationRouteCache) Observe(context.Context, int64, string, bool, time.Duration, time.Time) (bool, time.Time, error) {
+func (antiDistillationRouteCache) Observe(context.Context, service.GroupAntiDistillationScope, string, bool, time.Duration, time.Time) (bool, time.Time, error) {
 	return false, time.Time{}, nil
 }
 

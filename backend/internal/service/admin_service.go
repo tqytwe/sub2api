@@ -413,24 +413,35 @@ type UpdateGroupInput struct {
 	CopyAccountsFromGroupIDs []int64
 }
 
+type OAuthImportSource string
+
+const (
+	OAuthImportJSON  OAuthImportSource = "json"
+	OAuthImportTwoFA OAuthImportSource = "two_fa"
+)
+
 type CreateAccountInput struct {
-	ProxyMode          string // 受限写入在验权后选择代理。
-	InitialQualityPlan *ScheduledTestPlan
-	Name               string
-	Notes              *string
-	Platform           string
-	Type               string
-	Credentials        map[string]any
-	Extra              map[string]any
-	ProxyID            *int64
-	Concurrency        int
-	Priority           int
-	RateMultiplier     *float64 // 账号计费倍率（>=0，允许 0）
-	LoadFactor         *int
-	GroupIDs           []int64
-	ExpiresAt          *int64
-	AutoPauseOnExpired *bool
-	ProbeEnabled       *bool
+	OAuthImportSource    OAuthImportSource `json:"-"`
+	initialAutoSchedule  *bool
+	InitialAdmissionPlan *ScheduledTestPlan `json:"-"`
+	ProxyMode            string             // 受限写入在验权后选择代理。
+	InitialQualityPlan   *ScheduledTestPlan
+	Name                 string
+	Notes                *string
+	Platform             string
+	Type                 string
+	Credentials          map[string]any
+	Extra                map[string]any
+	ProxyID              *int64
+	Concurrency          int
+	Priority             int
+	RateMultiplier       *float64 // 账号计费倍率（>=0，允许 0）
+	LoadFactor           *int
+	GroupIDs             []int64
+	ExpiresAt            *int64
+	AutoPauseOnExpired   *bool
+	ProbeEnabled         *bool
+	GroupSyncEnabled     *bool
 	// SkipDefaultGroupBind prevents auto-binding to platform default group when GroupIDs is empty.
 	SkipDefaultGroupBind bool
 	// SkipMixedChannelCheck skips the mixed channel risk check when binding groups.
@@ -448,6 +459,9 @@ type ShadowOptions struct {
 }
 
 type UpdateAccountInput struct {
+	UpstreamGroupGuard  *UpstreamGroupSyncGuard
+	GroupSyncEnabled    *bool
+	Platform            string // Empty preserves the existing platform.
 	ProxyMode           string // 受限写入在验权后选择代理。
 	Name                string
 	Notes               *string
@@ -620,6 +634,8 @@ type ProxyQualityCheckResult struct {
 	ExitIP         string                  `json:"exit_ip,omitempty"`
 	Country        string                  `json:"country,omitempty"`
 	CountryCode    string                  `json:"country_code,omitempty"`
+	Region         string                  `json:"region,omitempty"`
+	City           string                  `json:"city,omitempty"`
 	BaseLatencyMs  int64                   `json:"base_latency_ms,omitempty"`
 	PassedCount    int                     `json:"passed_count"`
 	WarnCount      int                     `json:"warn_count"`
@@ -744,6 +760,7 @@ type adminServiceImpl struct {
 	compositeResolver    *CompositeRouteResolver
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
 	channelCacheInvalidator ChannelCacheInvalidator
+	userPlatformQuotaRepo   UserPlatformQuotaRepository
 }
 
 type ChannelCacheInvalidator interface {
@@ -806,6 +823,7 @@ func NewAdminService(
 	compositeRouteRepo CompositeModelRouteRepository,
 	compositeResolver *CompositeRouteResolver,
 	channelCacheInvalidator ChannelCacheInvalidator,
+	userPlatformQuotaRepo UserPlatformQuotaRepository,
 ) AdminService {
 	return &adminServiceImpl{
 		cfg:                     cfg,
@@ -829,6 +847,7 @@ func NewAdminService(
 		settingService:          settingService,
 		defaultSubAssigner:      defaultSubAssigner,
 		userSubRepo:             userSubRepo,
+		userPlatformQuotaRepo:   userPlatformQuotaRepo,
 		privacyClientFactory:    privacyClientFactory,
 		runtimeBlocker:          runtimeBlocker,
 		affiliateService:        affiliateService,

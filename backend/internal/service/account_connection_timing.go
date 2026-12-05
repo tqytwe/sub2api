@@ -29,17 +29,25 @@ func timedAccountTestUpstream(upstream HTTPUpstream) HTTPUpstream {
 }
 
 func (u accountTimingUpstream) Do(req *http.Request, proxy string, account int64, concurrency int) (*http.Response, error) {
+	if err := ValidateOAuth429Upstream(req, account); err != nil {
+		return nil, err
+	}
 	req, trace := requesttiming.StartAttempt(req, account, 0)
 	resp, err := u.upstream.Do(req, proxy, account, concurrency)
 	trace.Response(resp, err)
+	recordOAuth429TestStatus(req, account, resp, err)
 	accountTestResponseMode(req, resp)
 	return resp, err
 }
 
 func (u accountTimingUpstream) DoWithTLS(req *http.Request, proxy string, account int64, concurrency int, profile *tlsfingerprint.Profile) (*http.Response, error) {
+	if err := ValidateOAuth429Upstream(req, account); err != nil {
+		return nil, err
+	}
 	req, trace := requesttiming.StartAttempt(req, account, 0)
 	resp, err := u.upstream.DoWithTLS(req, proxy, account, concurrency, profile)
 	trace.Response(resp, err)
+	recordOAuth429TestStatus(req, account, resp, err)
 	accountTestResponseMode(req, resp)
 	return resp, err
 }

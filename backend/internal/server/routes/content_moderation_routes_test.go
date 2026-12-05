@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestContentModerationUserRoutesRequireAdminAuthentication(t *testing.T) {
+func TestContentModerationRoutesRequireAdminAuthentication(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	handlers := &handler.Handlers{Admin: &handler.AdminHandlers{
@@ -30,6 +30,7 @@ func TestContentModerationUserRoutesRequireAdminAuthentication(t *testing.T) {
 	RegisterAdminRoutes(router.Group("/api/v1"), handlers, adminAuth, auditLog, stepUp, nil, nil)
 
 	for _, route := range []struct{ method, path string }{
+		{method: http.MethodGet, path: "/api/v1/admin/risk-control/accounts/search"},
 		{method: http.MethodGet, path: "/api/v1/admin/risk-control/users"},
 		{method: http.MethodGet, path: "/api/v1/admin/risk-control/users/27"},
 		{method: http.MethodPost, path: "/api/v1/admin/risk-control/users/27/unban"},
@@ -53,4 +54,26 @@ func TestContentModerationUserRoutesRequireAdminAuthentication(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestContentModerationAccountSearchRoute(t *testing.T) {
+	router := gin.New()
+	admin := router.Group("/api/v1/admin", func(c *gin.Context) {
+		if c.GetHeader("X-Test-Admin") == "" {
+			c.AbortWithStatus(http.StatusUnauthorized)
+		}
+	})
+	registerContentModerationRoutes(admin, &handler.Handlers{Admin: &handler.AdminHandlers{
+		ContentModeration: adminhandler.NewContentModerationHandler(nil),
+	}})
+	const path = "/api/v1/admin/risk-control/accounts/search"
+	unauthenticated := httptest.NewRecorder()
+	router.ServeHTTP(unauthenticated, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusUnauthorized, unauthenticated.Code)
+	request := httptest.NewRequest(http.MethodGet, path+"?group_ids=invalid", nil)
+	request.Header.Set("X-Test-Admin", "1")
+	invalid := httptest.NewRecorder()
+	router.ServeHTTP(invalid, request)
+	require.Equal(t, http.StatusBadRequest, invalid.Code)
+	require.Contains(t, invalid.Body.String(), "Invalid group_ids")
 }

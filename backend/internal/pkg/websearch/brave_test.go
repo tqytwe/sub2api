@@ -70,7 +70,7 @@ func TestBraveProvider_Search_DefaultMaxResults(t *testing.T) {
 func TestBraveProvider_Search_HTTPError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(429)
-		_, _ = w.Write([]byte("rate limited"))
+		_, _ = w.Write([]byte("reflected-brave-key"))
 	}))
 	defer srv.Close()
 
@@ -81,7 +81,7 @@ func TestBraveProvider_Search_HTTPError(t *testing.T) {
 	defer func() { *braveSearchURL = origURL }()
 
 	_, err := p.Search(context.Background(), SearchRequest{Query: "test"})
-	require.ErrorContains(t, err, "brave: status 429")
+	require.EqualError(t, err, "brave: status 429 Too Many Requests")
 }
 
 func TestBraveProvider_Search_InvalidJSON(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"compress/zlib"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +34,13 @@ const (
 type PrereadBody struct {
 	body   []byte
 	reader *bytes.Reader
+}
+
+type decodedBodyLimitKey struct{}
+
+// WithDecodedBodyLimit applies a route's wire limit to decompression as well.
+func WithDecodedBodyLimit(ctx context.Context, maxBytes int64) context.Context {
+	return context.WithValue(ctx, decodedBodyLimitKey{}, maxBytes)
 }
 
 // NewPrereadBody 包装一段已读取的请求体。
@@ -95,7 +103,8 @@ func ReadRequestBodyWithPrealloc(req *http.Request) ([]byte, error) {
 		return normalizeReadRequestBody(req, raw), nil
 	}
 
-	decoded, err := decompressRequestBody(enc, raw)
+	limit, _ := req.Context().Value(decodedBodyLimitKey{}).(int64)
+	decoded, err := decompressRequestBody(enc, raw, limit)
 	if err != nil {
 		return nil, fmt.Errorf("decode Content-Encoding %q: %w", enc, err)
 	}
@@ -135,7 +144,8 @@ func ReadLenientJSONRequestBodyWithPrealloc(req *http.Request, maxNormalizedByte
 	return NormalizeLenientJSONRequestBody(body, maxNormalizedBytes)
 }
 
-func decompressRequestBody(encoding string, raw []byte) ([]byte, error) {
+func decompressRequestBody(encoding string, raw []byte, routeLimit int64) ([]byte, error) {
+	var reader io.Reader
 	switch encoding {
 	case "zstd":
 		dec, err := zstd.NewReader(bytes.NewReader(raw))
@@ -143,24 +153,37 @@ func decompressRequestBody(encoding string, raw []byte) ([]byte, error) {
 			return nil, err
 		}
 		defer dec.Close()
-		return io.ReadAll(io.LimitReader(dec, maxDecompressedBodySize))
+		reader = dec
 	case "gzip", "x-gzip":
 		gr, err := gzip.NewReader(bytes.NewReader(raw))
 		if err != nil {
 			return nil, err
 		}
 		defer func() { _ = gr.Close() }()
-		return io.ReadAll(io.LimitReader(gr, maxDecompressedBodySize))
+		reader = gr
 	case "deflate":
 		zr, err := zlib.NewReader(bytes.NewReader(raw))
 		if err != nil {
 			return nil, err
 		}
 		defer func() { _ = zr.Close() }()
-		return io.ReadAll(io.LimitReader(zr, maxDecompressedBodySize))
+		reader = zr
 	default:
 		return nil, errors.New("unsupported Content-Encoding")
 	}
+	if routeLimit <= 0 {
+		return io.ReadAll(io.LimitReader(reader, maxDecompressedBodySize))
+	}
+	limit := min(routeLimit, maxDecompressedBodySize)
+	// Read one extra byte to distinguish the exact limit from an oversized body.
+	decoded, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if int64(len(decoded)) > limit {
+		return nil, &http.MaxBytesError{Limit: limit}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return decoded, nil
 }
 
 // NormalizeLenientJSONRequestBody escapes raw control bytes that broken

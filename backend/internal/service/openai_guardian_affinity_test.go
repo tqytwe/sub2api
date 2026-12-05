@@ -447,4 +447,18 @@ func TestOpenAIGatewayService_PreviousResponseSimpleModeIgnoresGroupMembership(t
 	if selection.ReleaseFunc != nil {
 		selection.ReleaseFunc()
 	}
+
+	// A disabled multi-group policy confines continuation to its original
+	// account. The other primary-group account cannot resume this response.
+	restrictedCtx := WithAPIKeyGroupConstraint(context.Background(), &APIKey{primaryOnlyGroupID: groupID})
+	selection, _, err = svc.SelectAccountWithSchedulerForCapability(
+		restrictedCtx, &groupID, responseID, "", codexAutoReviewModel,
+		nil, OpenAIUpstreamTransportAny, OpenAIEndpointCapabilityResponses,
+		false, true, true,
+	)
+	require.Error(t, err)
+	require.Nil(t, selection)
+	owner, err := store.GetResponseAccount(context.Background(), groupID, responseID)
+	require.NoError(t, err)
+	require.Equal(t, bound.ID, owner)
 }

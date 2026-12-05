@@ -110,6 +110,10 @@ func TestModelBillingFreeFastRepricesOnce(t *testing.T) {
 	standard := inputPrice*100 + outputPrice*50
 	require.InDelta(t, standard*fast, logs.lastLog.TotalCost, 1e-12)
 	require.InDelta(t, standard*.2*3, logs.lastLog.ActualCost, 1e-12)
+	require.NotNil(t, logs.lastLog.CustomerCostDetails)
+	require.True(t, logs.lastLog.CustomerCostDetails.FreeFast)
+	require.InDelta(t, standard, logs.lastLog.CustomerCostDetails.TotalCost, 1e-12)
+	require.InDelta(t, logs.lastLog.ActualCost, logs.lastLog.CustomerCostDetails.ActualCost, 1e-12)
 	require.InDelta(t, logs.lastLog.ActualCost, billing.lastCmd.BalanceCost, 1e-12)
 }
 

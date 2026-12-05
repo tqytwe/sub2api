@@ -33,7 +33,7 @@
 - [ ] 整版关闭操作（部署后）：生产部署 SHA、健康/API、适用的数据对账和本机三身份验收已记录；声明 `fully_migrated=true` 的变更通过 `python3 scripts/check_upstream_dispositions.py --verify-git --require-complete`。首次部署前此项不适用，继续保持 `fully_migrated=false`。
 - [ ] 整版关闭 PR 已补齐逐项处置和生产验收证据，并同步来源锁与管理员端状态。
 
-交接记录 ID / 核查时间（规则见 `docs/PROJECT_HYGIENE.md`）：
+交接记录路径或 PR / 核查时间（字段见 `docs/ENGINEERING_HANDOFF.md`）：
 
 模块/文件归属、负责人或待分配、并行冲突协调：
 
@@ -41,7 +41,9 @@
 
 增量迁移编号/完整文件名、兼容与回退触发条件（不改历史 SQL）：
 
-UI/API/schema/test 关联、真实持久化及用户闭环剩余项：
+唯一常用入口、直达路由、API、角色与开关、数据及测试关联：
+
+接手后的第一步、预期结果与当前阻断：
 
 弃用/移除决策 ID、版本、替代路径、兼容监控、明确批准与保留回归（不涉及则说明）：
 

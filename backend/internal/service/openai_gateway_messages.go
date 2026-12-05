@@ -77,7 +77,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 
 	// OpenCode Go：按模型原生协议分流。规则未命中兜底 Chat Completions。
 	if account.IsOpenCodeGo() || account.IsCommandCode() {
-		mapped := resolveOpenCodeGoMappedModel(account, body, defaultMappedModel)
+		mapped := resolveMappedUpstreamModel(account, body, defaultMappedModel)
 		switch s.modelRoutedUpstreamProtocol(ctx, account, APIProtocolAnthropic, mapped) {
 		case APIProtocolAnthropic:
 			return s.forwardAnthropicViaNativeAnthropicEndpoint(ctx, c, account, body, defaultMappedModel)
@@ -174,7 +174,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 
 	// 3. Convert Anthropic → Responses after compatibility-only replay guard.
 	anthropicReq.Model = upstreamModel
-	responsesReq, err := apicompat.AnthropicToResponses(&anthropicReq)
+	responsesReq, err := apicompat.AnthropicToResponsesWithMinOutputTokens(&anthropicReq, configuredMinOutputTokens(s.cfg))
 	if err != nil {
 		return nil, fmt.Errorf("convert anthropic to responses: %w", err)
 	}

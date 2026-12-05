@@ -65,9 +65,13 @@ func (s *OpenAIGatewayService) DiagnoseModelAvailabilityForPlatform(
 		return fallback
 	}
 
-	diag := ModelAvailabilityDiagnosis{}
+	diag := ModelAvailabilityDiagnosis{Complete: true}
 	for i := range accounts {
+		if !accountAllowedByAPIKeyGroup(ctx, &accounts[i]) {
+			continue
+		}
 		diag.HasAccountsInPool = true
+		diag.ConfiguredAccounts++
 		// Mirrors the per-candidate filter used during account selection
 		// (openai_account_scheduler.isAccountRequestCompatible): empty
 		// model_mapping accepts everything; otherwise the explicit / wildcard

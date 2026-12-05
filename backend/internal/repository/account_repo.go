@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -51,7 +52,8 @@ type accountRepository struct {
 	// 确保粘性会话能及时感知账号不可用状态。
 	// Used to proactively sync account snapshot to cache when status changes,
 	// ensuring sticky sessions can promptly detect unavailable accounts.
-	schedulerCache service.SchedulerCache
+	schedulerCache       service.SchedulerCache
+	oauth429RoutingModel *atomic.Pointer[string]
 }
 
 var schedulerNeutralExtraKeyPrefixes = []string{
@@ -124,14 +126,14 @@ func NewAdminAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCac
 // newAccountRepositoryWithSQL 是内部构造函数，支持依赖注入 SQL 执行器。
 // 这种设计便于单元测试时注入 mock 对象。
 func newAccountRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor, schedulerCache service.SchedulerCache) *accountRepository {
-	return &accountRepository{client: client, sql: sqlq, schedulerCache: schedulerCache}
+	return &accountRepository{client: client, sql: sqlq, schedulerCache: schedulerCache, oauth429RoutingModel: new(atomic.Pointer[string])}
 }
 
 func (r *accountRepository) Create(ctx context.Context, account *service.Account) error {
 	if scoped := r.accountTransactionScope(ctx); scoped != r {
 		return scoped.Create(ctx, account)
 	}
-	if account != nil && account.InitialQualityPlan != nil {
+	if account != nil && (account.InitialQualityPlan != nil || account.InitialAdmissionPlan != nil) {
 		return r.createWithInitialQuality(ctx, account)
 	}
 	client := r.client
@@ -169,7 +171,6 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 
 	builder := client.Account.Create().
 		SetName(account.Name).
-		SetNillableNotes(account.Notes).
 		SetPlatform(account.Platform).
 		SetType(account.Type).
 		SetCredentials(normalizeJSONMap(account.Credentials)).
@@ -491,7 +492,7 @@ func (r *accountRepository) Update(ctx context.Context, account *service.Account
 	if scoped := r.accountTransactionScope(ctx); scoped != r {
 		return scoped.Update(ctx, account)
 	}
-	return r.updateAccount(ctx, account, nil, nil, account.RateMultiplier)
+	return r.updateAccount(ctx, account, service.AccountBillingSettingsUpdate{RateMultiplier: account.RateMultiplier, SetName: true, SetNotes: true})
 }
 
 // UpdateWithAccountBillingSettings applies an admin account edit while
@@ -500,19 +501,15 @@ func (r *accountRepository) Update(ctx context.Context, account *service.Account
 func (r *accountRepository) UpdateWithAccountBillingSettings(
 	ctx context.Context,
 	account *service.Account,
-	probeEnabled *bool,
-	rateSyncEnabled *bool,
-	rateMultiplier *float64,
+	settings service.AccountBillingSettingsUpdate,
 ) error {
-	return r.updateAccount(ctx, account, probeEnabled, rateSyncEnabled, rateMultiplier)
+	return r.updateAccount(ctx, account, settings)
 }
 
 func (r *accountRepository) updateAccount(
 	ctx context.Context,
 	account *service.Account,
-	explicitProbeEnabled *bool,
-	explicitRateSyncEnabled *bool,
-	explicitRateMultiplier *float64,
+	settings service.AccountBillingSettingsUpdate,
 ) error {
 	if account == nil {
 		return nil
@@ -537,14 +534,7 @@ func (r *accountRepository) updateAccount(
 		}
 	}
 
-	updated, err := r.updateLockedAccount(
-		ctx,
-		client,
-		account,
-		explicitProbeEnabled,
-		explicitRateSyncEnabled,
-		explicitRateMultiplier,
-	)
+	updated, err := r.updateLockedAccount(ctx, client, account, settings)
 	if err != nil {
 		return translatePersistenceError(err, service.ErrAccountNotFound, nil)
 	}
@@ -558,6 +548,7 @@ func (r *accountRepository) updateAccount(
 	}
 
 	account.UpdatedAt = updated.UpdatedAt
+	account.Name, account.Notes = updated.Name, updated.Notes
 	account.Schedulable = updated.Schedulable
 	// 普通账号编辑（如 model_mapping / credentials）也需要立即刷新单账号快照，
 	// 否则网关在 outbox worker 延迟或异常时仍可能读到旧配置。
@@ -571,11 +562,9 @@ func (r *accountRepository) updateLockedAccount(
 	ctx context.Context,
 	client *dbent.Client,
 	account *service.Account,
-	explicitProbeEnabled *bool,
-	explicitRateSyncEnabled *bool,
-	explicitRateMultiplier *float64,
+	settings service.AccountBillingSettingsUpdate,
 ) (*dbent.Account, error) {
-	extra, err := lockAndMergeAccountProbeExtra(ctx, client, account, explicitProbeEnabled, explicitRateSyncEnabled)
+	extra, err := lockAndMergeAccountProbeExtra(ctx, client, account, settings)
 	if err != nil {
 		return nil, err
 	}
@@ -614,8 +603,18 @@ func (r *accountRepository) updateLockedAccount(
 		builder.SetSchedulable(schedulable)
 	}
 
-	if explicitRateMultiplier != nil {
-		builder.SetRateMultiplier(*explicitRateMultiplier)
+	if settings.SetName {
+		builder.SetName(account.Name)
+	}
+	if settings.SetNotes {
+		if account.Notes == nil {
+			builder.ClearNotes()
+		} else {
+			builder.SetNotes(*account.Notes)
+		}
+	}
+	if settings.RateMultiplier != nil {
+		builder.SetRateMultiplier(*settings.RateMultiplier)
 	}
 	if account.LoadFactor != nil {
 		builder.SetLoadFactor(*account.LoadFactor)
@@ -670,10 +669,6 @@ func (r *accountRepository) updateLockedAccount(
 	} else {
 		builder.ClearSessionWindowStatus()
 	}
-	if account.Notes == nil {
-		builder.ClearNotes()
-	}
-
 	builder.SetQuotaDimension(dbaccount.QuotaDimension(account.QuotaDimensionOrDefault()))
 	builder.SetNillableParentAccountID(account.ParentAccountID)
 
@@ -684,9 +679,9 @@ func lockAndMergeAccountProbeExtra(
 	ctx context.Context,
 	client *dbent.Client,
 	account *service.Account,
-	explicitProbeEnabled *bool,
-	explicitRateSyncEnabled *bool,
+	settings service.AccountBillingSettingsUpdate,
 ) (map[string]any, error) {
+	explicitProbeEnabled, explicitRateSyncEnabled := settings.ProbeEnabled, settings.RateSyncEnabled
 	credentials, err := json.Marshal(normalizeJSONMap(account.Credentials))
 	if err != nil {
 		return nil, err
@@ -743,7 +738,9 @@ func lockAndMergeAccountProbeExtra(
 			extra -> 'quality_model_isolation',
 			extra -> 'upstream_model_sync',
 			extra -> 'upstream_billing_provider',
-			extra -> 'grok_rate_limit_history'
+			extra -> 'grok_rate_limit_history',
+			COALESCE(extra, '{}'::jsonb),
+			updated_at
 		FROM accounts
 		WHERE id = $1 AND deleted_at IS NULL
 		FOR NO KEY UPDATE
@@ -776,6 +773,8 @@ func lockAndMergeAccountProbeExtra(
 		currentUpstreamModelSync       []byte
 		currentBillingProvider         []byte
 		currentGrokHistory             []byte
+		currentExtraJSON               []byte
+		currentUpdatedAt               time.Time
 	)
 	if err := rows.Scan(
 		&identityUnchanged,
@@ -794,6 +793,8 @@ func lockAndMergeAccountProbeExtra(
 		&currentUpstreamModelSync,
 		&currentBillingProvider,
 		&currentGrokHistory,
+		&currentExtraJSON,
+		&currentUpdatedAt,
 	); err != nil {
 		return nil, err
 	}
@@ -802,6 +803,9 @@ func lockAndMergeAccountProbeExtra(
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
+	}
+	if settings.ExpectedUpdatedAt != nil && !currentUpdatedAt.Equal(*settings.ExpectedUpdatedAt) {
+		return nil, service.ErrAccountUpdateConflict
 	}
 	validNewAPIBinding := false
 	var applyNewAPIUSD, syncNewAPICost []byte
@@ -833,6 +837,16 @@ func lockAndMergeAccountProbeExtra(
 	}
 
 	extra := copyJSONMap(normalizeJSONMap(stripQualityIsolationFromExtra(account.Extra)))
+	var currentExtra map[string]any
+	if len(currentExtraJSON) > 0 {
+		if err := json.Unmarshal(currentExtraJSON, &currentExtra); err != nil {
+			logger.LegacyPrintf("repository.account", "[Account] current extra unmarshal failed, managed settings preservation skipped: id=%d err=%v", account.ID, err)
+			currentExtra = nil
+		}
+	}
+	if identityUnchanged {
+		extra = preserveCommittedCodexUsage(extra, currentExtra)
+	}
 	delete(extra, service.GrokRateLimitHistoryExtraKey)
 	if account.IsGrokOAuth() {
 		if state, present, err := decodeAccountExtraJSON(currentGrokHistory); err != nil {
@@ -868,6 +882,7 @@ func lockAndMergeAccountProbeExtra(
 	for _, key := range []string{
 		service.UpstreamBillingProbeEnabledExtraKey,
 		service.UpstreamBillingRateSyncEnabledExtraKey,
+		service.UpstreamBillingGroupSyncEnabledExtraKey,
 		service.UpstreamBillingProbeExtraKey,
 		service.OllamaCloudUsageSessionExtraKey,
 		service.OllamaCloudUsageAutoRefreshExtraKey,
@@ -921,6 +936,13 @@ func lockAndMergeAccountProbeExtra(
 		}
 		if rateSyncEnabledPresent {
 			extra[service.UpstreamBillingRateSyncEnabledExtraKey] = rateSyncEnabled
+		}
+		groupSync, present := currentExtra[service.UpstreamBillingGroupSyncEnabledExtraKey].(bool)
+		if settings.GroupSyncEnabled != nil {
+			groupSync, present = *settings.GroupSyncEnabled, true
+		}
+		if present {
+			extra[service.UpstreamBillingGroupSyncEnabledExtraKey] = groupSync && probeEnabled
 		}
 	}
 	probeExplicitlyDisabled := probeEnabledPresent && !probeEnabled
@@ -1849,18 +1871,19 @@ func (r *accountRepository) SetGrokOAuthErrorIfCredentialsUnchanged(
 	return true, nil
 }
 
-// UpdateGrokOAuthCredentialsIfUnchanged persists provider-issued replacement
-// credentials only while the complete Grok OAuth credential document and
-// proxy still match the fresh snapshot used by the upstream refresh call. The
-// scheduler outbox insert is part of the same PostgreSQL statement, so a
-// durable invalidation failure rolls the credential update back as well.
-func (r *accountRepository) UpdateGrokOAuthCredentialsIfUnchanged(
-	ctx context.Context,
-	id int64,
-	expectedCredentials map[string]any,
-	expectedProxyID *int64,
-	credentials map[string]any,
-) (bool, error) {
+// UpdateGrokOAuthCredentialsIfUnchanged persists provider-issued credentials only
+// while the credentials and proxy still match the refresh attempt.
+func (r *accountRepository) UpdateGrokOAuthCredentialsIfUnchanged(ctx context.Context, id int64, expectedCredentials map[string]any, expectedProxyID *int64, credentials map[string]any) (bool, error) {
+	return r.updateOAuthCredentialsIfUnchanged(ctx, id, service.PlatformGrok, expectedCredentials, expectedProxyID, credentials)
+}
+
+// UpdateOpenAIOAuthCredentialsIfUnchanged preserves a completed token rotation
+// without overwriting concurrent reauthorization or writing to a credential shadow.
+func (r *accountRepository) UpdateOpenAIOAuthCredentialsIfUnchanged(ctx context.Context, id int64, expectedCredentials map[string]any, expectedProxyID *int64, credentials map[string]any) (bool, error) {
+	return r.updateOAuthCredentialsIfUnchanged(ctx, id, service.PlatformOpenAI, expectedCredentials, expectedProxyID, credentials)
+}
+
+func (r *accountRepository) updateOAuthCredentialsIfUnchanged(ctx context.Context, id int64, platform string, expectedCredentials map[string]any, expectedProxyID *int64, credentials map[string]any) (bool, error) {
 	if r == nil || r.sql == nil {
 		return false, errors.New("account repository SQL executor is not configured")
 	}
@@ -1874,28 +1897,15 @@ func (r *accountRepository) UpdateGrokOAuthCredentialsIfUnchanged(
 	}
 	result, err := r.sql.ExecContext(ctx, `
 		WITH updated AS (
-		UPDATE accounts AS a
-		SET credentials = $1::jsonb,
-			updated_at = NOW()
-		WHERE a.id = $2
-			AND a.deleted_at IS NULL
-			AND a.platform = $3
-			AND a.type = $4
-			AND a.credentials = $5::jsonb
-			AND a.proxy_id IS NOT DISTINCT FROM $6
+		UPDATE accounts AS a SET credentials = $1::jsonb, updated_at = NOW()
+		WHERE a.id = $2 AND a.deleted_at IS NULL AND a.platform = $3 AND a.type = $4
+		  AND a.credentials = $5::jsonb AND a.proxy_id IS NOT DISTINCT FROM $6
+		  AND ($3 <> 'openai' OR a.parent_account_id IS NULL)
 		RETURNING a.id
 		)
 		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
 		SELECT $7, updated.id, NULL, NULL FROM updated
-	`,
-		string(credentialsJSON),
-		id,
-		service.PlatformGrok,
-		service.AccountTypeOAuth,
-		string(expectedJSON),
-		expectedProxyID,
-		service.SchedulerOutboxEventAccountChanged,
-	)
+	`, string(credentialsJSON), id, platform, service.AccountTypeOAuth, string(expectedJSON), expectedProxyID, service.SchedulerOutboxEventAccountChanged)
 	if err != nil {
 		return false, err
 	}

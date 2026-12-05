@@ -34,7 +34,16 @@ const (
 	GrokMediaEndpointVideosExtensions  GrokMediaEndpoint = "videos_extensions"
 	GrokMediaEndpointVideoStatus       GrokMediaEndpoint = "video_status"
 	GrokMediaEndpointVideoContent      GrokMediaEndpoint = "video_content"
+	grokMediaMaxEditSourceImages                         = 5
 )
+
+type GrokMediaInputValidationError struct {
+	Reason string
+}
+
+func (e *GrokMediaInputValidationError) Error() string {
+	return e.Reason
+}
 
 func (e GrokMediaEndpoint) RequiresRequestBody() bool {
 	if e.IsSeedance() {
@@ -356,7 +365,8 @@ func GrokMediaVideoRequestSessionHash(requestID string, userID, apiKeyID int64) 
 }
 
 type GrokVideoPendingBilling struct {
-	UpstreamTaskID string `json:"upstream_task_id,omitempty"`
+	UpstreamTaskID string   `json:"upstream_task_id,omitempty"`
+	WanUnitPrice   *float64 `json:"wan_unit_price,omitempty"`
 	// H3 prices requested seconds at submission; later edits cannot reprice a task.
 	MiniMaxH3BaseCost    *float64 `json:"minimax_h3_base_cost,omitempty"`
 	Model                string   `json:"model"`
@@ -478,8 +488,59 @@ func StableGrokVideoBillingRequestID(taskRequestID string) string {
 
 func IsGrokVideoStatusBillable(statusBody []byte) bool {
 	return len(statusBody) > 0 && gjson.ValidBytes(statusBody) &&
-		strings.EqualFold(strings.TrimSpace(gjson.GetBytes(statusBody, "status").String()), "done") &&
+		isGrokVideoStatusComplete(statusBody) &&
 		strings.TrimSpace(gjson.GetBytes(statusBody, "video.url").String()) != ""
+}
+
+func isGrokVideoStatusComplete(statusBody []byte) bool {
+	switch strings.ToLower(strings.TrimSpace(gjson.GetBytes(statusBody, "status").String())) {
+	case "done", "completed":
+		return true
+	default:
+		return false
+	}
+}
+
+// normalizeCompatibleGrokVideoStatus validates a compatible provider receipt
+// against the task being polled and exposes only the task-scoped content route.
+func normalizeCompatibleGrokVideoStatus(body []byte, requestID string) ([]byte, error) {
+	if !gjson.ValidBytes(body) || !isGrokVideoStatusComplete(body) {
+		return body, nil
+	}
+	requestID = strings.TrimSpace(requestID)
+	if requestID == "" {
+		return nil, fmt.Errorf("grok video lookup task identity is missing")
+	}
+	for _, path := range []string{"request_id", "id", "data.request_id", "data.id", "video.request_id", "video.id", "task_id", "data.task_id", "video.task_id"} {
+		id := strings.TrimSpace(gjson.GetBytes(body, path).String())
+		if id != "" && id != requestID {
+			return nil, fmt.Errorf("grok video task identity mismatch")
+		}
+	}
+	for _, path := range []string{"video.url", "metadata.url"} {
+		if id, ok := grokMediaVideoContentRequestID(gjson.GetBytes(body, path).String()); ok && id != requestID {
+			return nil, fmt.Errorf("grok video content task identity mismatch")
+		}
+	}
+	if !strings.EqualFold(gjson.GetBytes(body, "object").String(), "video") || gjson.GetBytes(body, "video.url").Exists() {
+		return body, nil
+	}
+	output := gjson.GetBytes(body, "video_url")
+	if output.Type != gjson.String || strings.TrimSpace(output.String()) == "" {
+		return body, nil
+	}
+	if extractGrokMediaVideoRequestID(body) != requestID {
+		return nil, fmt.Errorf("compatible Grok video task identity mismatch")
+	}
+	content := strings.TrimSpace(gjson.GetBytes(body, "metadata.url").String())
+	if !isGrokMediaVideoContentURL(content, requestID) {
+		return nil, fmt.Errorf("compatible Grok video is missing its task content route")
+	}
+	out, err := sjson.SetBytes(body, "video.url", "/v1/videos/"+url.PathEscape(requestID)+"/content")
+	if err != nil {
+		return nil, fmt.Errorf("normalize compatible Grok video receipt: %w", err)
+	}
+	return out, nil
 }
 
 func ExtractGrokVideoBillingFromStatusBody(statusBody []byte, pending *GrokVideoPendingBilling, requestID string) *OpenAIForwardResult {
@@ -599,6 +660,10 @@ func (s *OpenAIGatewayService) ForwardGrokMedia(
 	body []byte,
 	contentType string,
 ) (*OpenAIForwardResult, error) {
+	ctx = withAPIKeyGroupConstraintFromGin(ctx, c)
+	if !accountAllowedByAPIKeyGroup(ctx, account) {
+		return nil, denyOpenAITurn("group_membership_changed")
+	}
 	if err := CheckUpstreamModeration(ctx, c, account); err != nil {
 		return nil, err
 	}
@@ -714,6 +779,10 @@ func (s *OpenAIGatewayService) ForwardGrokMedia(
 		}
 	}
 	if endpoint == GrokMediaEndpointVideoStatus {
+		respBody, err = normalizeCompatibleGrokVideoStatus(respBody, requestID)
+		if err != nil {
+			return nil, err
+		}
 		respBody = rewriteGrokMediaVideoContentURLs(
 			respBody,
 			requestID,
@@ -798,7 +867,17 @@ func (s *OpenAIGatewayService) forwardGrokMediaVideoContent(
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		return nil, err
 	}
+	statusBody, err = normalizeCompatibleGrokVideoStatus(statusBody, requestID)
+	if err != nil {
+		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
+		return nil, err
+	}
 
+	statusBody, err = normalizeCompatibleGrokVideoStatus(statusBody, requestID)
+	if err != nil {
+		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
+		return nil, err
+	}
 	contentURL, err := grokMediaSignedVideoContentURL(statusBody, requestID)
 	if err != nil {
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
@@ -1497,22 +1576,31 @@ func rewriteGrokMediaVideoContentURLValue(value *any, requestID, proxyURL string
 }
 
 func isGrokMediaVideoContentURL(rawURL, requestID string) bool {
+	id, ok := grokMediaVideoContentRequestID(rawURL)
+	return ok && id == strings.Trim(requestID, "/")
+}
+
+func grokMediaVideoContentRequestID(rawURL string) (string, bool) {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || parsed.Path == "" {
-		return false
+		return "", false
 	}
 	segments := strings.Split(strings.Trim(parsed.EscapedPath(), "/"), "/")
 	if len(segments) < 3 {
-		return false
+		return "", false
 	}
-	requestID = strings.Trim(requestID, "/")
 	decodedID, err := url.PathUnescape(segments[len(segments)-2])
 	if err != nil {
-		return false
+		return "", false
 	}
-	return segments[len(segments)-3] == "videos" &&
-		decodedID == requestID &&
-		segments[len(segments)-1] == "content"
+	videoRoute := segments[len(segments)-3] == "videos"
+	if len(segments) >= 4 && segments[len(segments)-4] == "videos" {
+		switch segments[len(segments)-3] {
+		case "generations", "edits", "extensions":
+			videoRoute = true
+		}
+	}
+	return decodedID, videoRoute && segments[len(segments)-1] == "content"
 }
 
 func grokMediaContentProxyURL(c *gin.Context, requestID string) string {

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/geminicli"
@@ -15,19 +16,21 @@ import (
 var ErrUpstreamOperationsValidation = infraerrors.BadRequest("UPSTREAM_OPERATIONS_VALIDATION", "运维查询参数无效：请检查时间范围、分页、模型口径及安全上游网址")
 
 type UpstreamOperationsFilter struct {
-	From       time.Time `json:"from"`
-	Until      time.Time `json:"until"`
-	Upstream   string    `json:"upstream"`
-	ChannelID  int64     `json:"channel_id,omitempty"`
-	AccountID  int64     `json:"account_id"`
-	GroupID    int64     `json:"group_id"`
-	Model      string    `json:"model"`
-	ModelScope string    `json:"model_scope"`
-	Dimension  string    `json:"dimension"`
-	Sort       string    `json:"sort"`
-	Direction  string    `json:"direction"`
-	Page       int       `json:"page"`
-	PageSize   int       `json:"page_size"`
+	AccountUsage      bool      `json:"account_usage,omitempty"`
+	CollectProfitRows bool      `json:"-"`
+	From              time.Time `json:"from"`
+	Until             time.Time `json:"until"`
+	Upstream          string    `json:"upstream"`
+	ChannelID         int64     `json:"channel_id,omitempty"`
+	AccountID         int64     `json:"account_id"`
+	GroupID           int64     `json:"group_id"`
+	Model             string    `json:"model"`
+	ModelScope        string    `json:"model_scope"`
+	Dimension         string    `json:"dimension"`
+	Sort              string    `json:"sort"`
+	Direction         string    `json:"direction"`
+	Page              int       `json:"page"`
+	PageSize          int       `json:"page_size"`
 }
 
 type UpstreamOperationsSnapshot struct {
@@ -37,6 +40,14 @@ type UpstreamOperationsSnapshot struct {
 	Usage       json.RawMessage          `json:"usage"`
 	Quality     ChannelOperationsSection `json:"quality"`
 	Errors      ChannelOperationsSection `json:"errors"`
+}
+
+type UpstreamOperationsRepository interface {
+	ReadUpstreamOperations(context.Context, UpstreamOperationsFilter) (*UpstreamOperationsSnapshot, error)
+}
+
+func ValidateUpstreamOperationsFilter(f UpstreamOperationsFilter) error {
+	return validateUpstreamOperationsFilter(f, 31*24*time.Hour)
 }
 
 func validateUpstreamOperationsFilter(f UpstreamOperationsFilter, maxWindow time.Duration) error {
@@ -63,6 +74,18 @@ func validateUpstreamOperationsFilter(f UpstreamOperationsFilter, maxWindow time
 		}
 	}
 	return nil
+}
+func (s *ChannelService) UpstreamOperations(ctx context.Context, f UpstreamOperationsFilter) (*UpstreamOperationsSnapshot, error) {
+	if err := ValidateUpstreamOperationsFilter(f); err != nil {
+		return nil, err
+	}
+	repo, ok := s.repo.(UpstreamOperationsRepository)
+	if !ok {
+		return nil, infraerrors.ServiceUnavailable("UPSTREAM_OPERATIONS_UNAVAILABLE", "Upstream operations data source unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	return repo.ReadUpstreamOperations(ctx, f)
 }
 
 // ResolveOperationsUpstream never claims the current account configuration is a

@@ -144,6 +144,14 @@ func judgeQualityProbe(result *ScheduledTestResult, config *PelicanTestConfig) (
 		result.ResponseText = ""
 		return judgment, "passed"
 	}
+	if config.Quality.Action == QualityActionOpenAITwoFAAdmission && strings.TrimSpace(response) == "29" {
+		judgment["verdict"] = "incorrect"
+		judgment["reason"] = "admission_isolation_answer"
+		result.Status = "failed"
+		result.ErrorMessage = "answer_mismatch"
+		result.ResponseText = ""
+		return judgment, "answer_29"
+	}
 	judgment["verdict"] = "incorrect"
 	judgment["reason"] = "expected_answer_mismatch"
 	result.Status = "failed"
@@ -351,6 +359,14 @@ func validateQualityConfig(config *PelicanTestConfig) error {
 	if config.Quality == nil {
 		return nil
 	}
+	if config.Quality.Action == QualityActionOpenAITwoFAAdmission {
+		p := config.Quality.Admission
+		if p == nil || !p.Enabled || p.Validate() != nil || config.QuestionKind != "candy" || config.ParallelCount != 1 || config.ModelID != p.ModelID || config.ReasoningEffort != p.ReasoningEffort || config.TestChannel == "bps" || config.Prompt != openAITwoFAAdmissionPrompt || config.Quality.ExpectedAnswer != "21" || config.Quality.AutoRestore || config.Quality.RetestRestMinutes != 0 {
+			return infraerrors.BadRequest("QUALITY_ADMISSION_INVALID", "invalid OpenAI 2FA admission plan")
+		}
+		return nil
+	}
+	config.Quality.Admission = nil
 	if config.Quality.OAuth401MaxRounds < 0 || config.Quality.OAuth401MaxRounds > 100 {
 		return infraerrors.BadRequest("QUALITY_OAUTH401_ROUNDS_INVALID", "OAuth 401 cleanup must be 0-100 rounds")
 	}
@@ -363,7 +379,7 @@ func validateQualityConfig(config *PelicanTestConfig) error {
 	if err := validateQualityProbeTargets(config); err != nil {
 		return err
 	}
-	if config.Quality.Action != "observe_only" && config.Quality.Action != "disable_scheduling" && config.Quality.Action != QualityActionIsolateModels {
+	if config.Quality.Action != "observe_only" && config.Quality.Action != "disable_scheduling" && config.Quality.Action != QualityActionIsolateModels && config.Quality.Action != QualityActionOpenAITwoFAAdmission {
 		return infraerrors.BadRequest("QUALITY_ACTION_INVALID", "unsupported quality action")
 	}
 	if config.Quality.Action == QualityActionIsolateModels {
@@ -382,6 +398,14 @@ func validateQualityConfig(config *PelicanTestConfig) error {
 				return infraerrors.BadRequest("QUALITY_MODEL_INVALID", "model isolation requires explicit model identifiers")
 			}
 		}
+	}
+	if config.QuestionKind == QualityCialloQuestionKind {
+		if config.Quality.Action != QualityActionObserveOnly || config.Quality.AutoRestore || config.Quality.OAuth401MaxRounds != 0 || config.Quality.TriggerOnUpstream5xx {
+			return infraerrors.BadRequest("QUALITY_CIALLO_ACTION_INVALID", "Ciallo supports observe-only quality rules")
+		}
+		config.Prompt, config.Quality.ExpectedAnswer = "ciallo", ""
+		config.Quality.Judge = &QualityJudgeConfig{Kind: "ciallo"}
+		return nil
 	}
 	if config.QuestionKind != QualityRandomQuestionKind && (strings.TrimSpace(config.Prompt) == "" || len(strings.TrimSpace(config.Quality.ExpectedAnswer)) == 0) {
 		return infraerrors.BadRequest("QUALITY_ANSWER_REQUIRED", "quality probes require a prompt and expected answer")

@@ -22,6 +22,7 @@ import (
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, forwardErr error) {
+	ctx = withAPIKeyGroupConstraintFromGin(ctx, c)
 	requesttiming.Mark(ctx, "forward_start")
 	defer func() {
 		outcome := "success"
@@ -129,7 +130,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if normalized {
 		body = normalizedBody
 	}
-	legacyIngressBody, legacyIngressChanged, legacyIngressErr := normalizeOpenAIResponsesLegacyIngress(body)
+	legacyIngressBody, legacyIngressChanged, legacyIngressErr := normalizeOpenAIResponsesLegacyIngressWithConfig(s.cfg, body)
 	if legacyIngressErr != nil {
 		return nil, legacyIngressErr
 	}
@@ -226,13 +227,14 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	requestView := newOpenAIRequestView(body)
 	reqModel, reqStream, promptCacheKey := requestView.Model, requestView.Stream, requestView.PromptCacheKey
 	originalModel := reqModel
+	ctx = s.withOAuth429Routing(ctx, originalModel, isOpenAIResponsesCompactPath(c))
 
 	if account.Platform == PlatformGrok {
 		return s.forwardGrokResponses(ctx, c, account, body, originalModel, reqStream, startTime)
 	}
 
 	if account.IsOpenCodeGo() || account.IsCommandCode() {
-		mapped := resolveOpenCodeGoMappedModel(account, body, "")
+		mapped := resolveMappedUpstreamModel(account, body, "")
 		switch s.modelRoutedUpstreamProtocol(ctx, account, APIProtocolResponses, mapped) {
 		case APIProtocolAnthropic:
 			return s.forwardResponsesViaNativeAnthropic(ctx, c, account, body, "")
@@ -852,6 +854,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 
 	// 命中 WS 时仅走 WebSocket Mode；不再自动回退 HTTP。
 	if wsDecision.Transport == OpenAIUpstreamTransportResponsesWebsocketV2 {
+		meterCtx, finishMeter, meterErr := s.beginRegionalMeter(ctx, c, account, canonicalImageIntentBody)
+		if meterErr != nil {
+			return nil, meterErr
+		}
+		ctx = meterCtx
+		defer func() { forwardErr = regionalMeterFinishForward(ctx, result, forwardErr, finishMeter) }()
 		credentialsDone := requesttiming.Observe(ctx, "upstream_credentials")
 		token, _, err := s.GetAccessToken(ctx, account)
 		credentialsDone()
@@ -980,6 +988,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				break
 			}
 			if c != nil && c.Writer != nil && c.Writer.Written() {
+				break
+			}
+			if regionalMeterAttemptFrom(ctx) != nil || codexWSAnchorFromContext(ctx) != nil {
 				break
 			}
 			var taskRecoveredErr *agentIdentityTaskRecoveredError
@@ -1622,7 +1633,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 		ctx = requestledger.WithoutSubscriptionAdmission(ctx)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "POST", targetURL, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(withOAuth429WireBody(ctx, body), "POST", targetURL, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

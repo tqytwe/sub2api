@@ -157,6 +157,11 @@ func TestOpenAIConnectionHistoricalAPIKeyRuntime(t *testing.T) {
 					r.rows = []*OpenAIAuthConnection{c}
 					a, err := s.accounts.GetAccount(context.Background(), 42)
 					require.NoError(t, err)
+					a.Extra = map[string]any{
+						"codex_turn_ticket:test-model": map[string]any{"state": "sample-parent-state"},
+						"codex_harvest_proxy_url":      "sample-private-proxy",
+						"openai_compact_mode":          "auto",
+					}
 					gateway := &OpenAIGatewayService{excelOAuthReauth: s, cfg: &config.Config{}}
 					for _, endpoint := range []string{"responses", "chat/completions", "embeddings"} {
 						ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -164,6 +169,10 @@ func TestOpenAIConnectionHistoricalAPIKeyRuntime(t *testing.T) {
 						projected, err := gateway.prepareAuthConnection(context.Background(), ctx, a, nil, "synthetic-model")
 						require.NoError(t, err, "persisted managed API key route must remain usable")
 						require.Equal(t, c.ID, projected.AuthConnectionID)
+						require.NotContains(t, projected.Extra, "codex_turn_ticket:test-model")
+						require.NotContains(t, projected.Extra, "codex_harvest_proxy_url")
+						require.Equal(t, "auto", projected.Extra["openai_compact_mode"])
+						require.Contains(t, a.Extra, "codex_turn_ticket:test-model")
 						require.Equal(t, AccountTypeAPIKey, projected.Type)
 						require.Equal(t, "synthetic-persisted", projected.GetCredential("api_key"))
 						require.Empty(t, projected.GetCredential("access_token"))

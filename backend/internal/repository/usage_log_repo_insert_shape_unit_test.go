@@ -129,7 +129,7 @@ func TestPrepareUsageLogInsert_UpstreamRequestIDArgWiring(t *testing.T) {
 	})
 	require.Len(t, prepared.args, len(usageLogInsertArgTypes))
 
-	idx := len(prepared.args) - 15
+	idx := usageLogTestInsertColumnIndex(t, "upstream_request_id")
 	arg, ok := prepared.args[idx].(sql.NullString)
 	require.True(t, ok, "upstream_request_id arg should be sql.NullString, got %T", prepared.args[idx])
 	require.True(t, arg.Valid)
@@ -150,7 +150,7 @@ func TestPrepareUsageLogInsert_PlatformArgWiring(t *testing.T) {
 		Platform: service.PlatformOpenAI, CreatedAt: time.Now().UTC(),
 	})
 	require.Len(t, prepared.args, len(usageLogInsertArgTypes))
-	idx := len(prepared.args) - 1
+	idx := usageLogTestInsertColumnIndex(t, "platform")
 	arg, ok := prepared.args[idx].(sql.NullString)
 	require.True(t, ok, "platform arg should be sql.NullString, got %T", prepared.args[idx])
 	require.True(t, arg.Valid)

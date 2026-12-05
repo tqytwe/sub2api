@@ -9,6 +9,7 @@ import (
 
 const (
 	AutoConfigEventFallback       = "apikey_fallback_opened"
+	AutoConfigEventOAuth429       = "oauth429_review_completed"
 	AutoConfigEventManualRecovery = "manual_recovery"
 	AutoConfigEventDegradation    = "degradation_applied"
 	AutoConfigEventSaved          = "config_saved"
@@ -21,6 +22,7 @@ const (
 type AutoConfigEventDetails struct {
 	RecoveredControls   []string               `json:"recovered_controls,omitempty"`
 	FallbackReason      string                 `json:"fallback_reason,omitempty"`
+	OAuth429            *OAuth429Task          `json:"oauth429,omitempty"`
 	Degradation         *OAuthDegradationState `json:"degradation,omitempty"`
 	ModelMapping        map[string]string      `json:"model_mapping,omitempty"`
 	Config              *OAuthAutoConfig       `json:"config,omitempty"`
@@ -48,7 +50,7 @@ type autoConfigInitialRecorder interface {
 }
 
 func ValidAutoConfigEventKind(kind string) bool {
-	return kind == AutoConfigEventFallback || kind == AutoConfigEventManualRecovery || kind == "" || kind == AutoConfigEventDegradation || kind == AutoConfigEventSaved || kind == AutoConfigEventInitial || kind == AutoConfigEventUpgrade || kind == AutoConfigEventCooldown
+	return kind == AutoConfigEventFallback || kind == AutoConfigEventManualRecovery || kind == "" || kind == AutoConfigEventOAuth429 || kind == AutoConfigEventDegradation || kind == AutoConfigEventSaved || kind == AutoConfigEventInitial || kind == AutoConfigEventUpgrade || kind == AutoConfigEventCooldown
 }
 func (s *OAuthAutomationService) ListAutoConfigEvents(ctx context.Context, before int64, kind string, limit int) ([]AutoConfigEvent, error) {
 	repo, ok := s.accounts.(AutoConfigEventRepository)

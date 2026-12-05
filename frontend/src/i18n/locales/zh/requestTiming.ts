@@ -1,4 +1,6 @@
 export default {
+  legacyFirst: '服务端首字（旧口径）',
+  legacyTotal: '服务端总耗时（旧口径）',
   "title": "请求耗时详情",
   "contentTitle": "流式首事件与内容时序",
   "eventShort": "首事件",
@@ -24,8 +26,6 @@ export default {
   "missing": "未采集",
   "yes": "是",
   "no": "否",
-  "legacyFirst": "服务端首字（旧口径）",
-  "legacyTotal": "服务端总耗时（旧口径）",
   "serverFirst": "服务端首字",
   "serverTotal": "服务端总耗时",
   "requestTotal": "应用内完整请求耗时",

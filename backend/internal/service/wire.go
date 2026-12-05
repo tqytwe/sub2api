@@ -367,6 +367,26 @@ func ProvideCNProviderBalanceService(
 	return NewCNProviderBalanceService(accountRepo, proxyRepo, httpUpstream, cfg)
 }
 
+// ProvideUpstreamBillingProbeService starts the process-wide periodic runner.
+func ProvideUpstreamBillingProbeService(
+	accountRepo AccountRepository,
+	accountTestService *AccountTestService,
+	settingService *SettingService,
+	lockCache LeaderLockCache,
+	db *sql.DB,
+	cfg *config.Config,
+	newAPIRepo NewAPIAuthorizationRepository,
+	encryptor SecretEncryptor,
+	cnBalance *CNProviderBalanceService,
+) *UpstreamBillingProbeService {
+	svc := NewUpstreamBillingProbeService(accountRepo, accountTestService, settingService)
+	svc.SetLeaderLock(lockCache, db)
+	svc.SetNewAPIAuthorization(newAPIRepo, encryptor, cfg != nil && cfg.Totp.EncryptionKeyConfigured)
+	svc.SetCNBalanceService(cnBalance)
+	svc.Start()
+	return svc
+}
+
 // ProvideCNProviderBalanceCheckService 构造并启动周期余额/额度检测任务。
 // payg 账号探余额（低余额停调）；coding plan 账号探 5h/weekly 滚动窗口
 // （落 extra 快照供调度阈值评估自动停调）。
@@ -744,10 +764,15 @@ func ProvideScheduledTestRunnerService(
 	monitorV2Repo ChannelMonitorV2Repository,
 	settingService *SettingService,
 	pelicanGroupTests *PelicanGroupTestService,
+	concurrency *ConcurrencyService,
 ) *ScheduledTestRunnerService {
 	svc := NewScheduledTestRunnerService(planRepo, scheduledSvc, accountTestSvc, rateLimitSvc, cfg, qualityJudge)
 	svc.SetChannelMonitorV2CandyService(NewChannelMonitorV2CandyService(monitorV2Repo, accountTestSvc, settingService))
 	svc.SetPelicanGroupTestService(pelicanGroupTests)
+	if accountTestSvc != nil {
+		repo, _ := accountTestSvc.accountRepo.(OAuth429Repository)
+		svc.BindOAuth429Worker(repo, concurrency)
+	}
 	svc.Start()
 	return svc
 }
@@ -923,11 +948,24 @@ func ProvideOpsService(
 	svc.authCacheInvalidationWorker = authCacheInvalidationWorker
 	svc.apiKeyService = apiKeyService
 	svc.StartRuntimeSettingsRefresh(context.Background())
+	svc.StartAIOpsController(context.Background())
 	return svc
 }
 
-func ProvideOAuthAutomationService(settings SettingRepository, accounts AccountRepository, groups GroupRepository, ops *OpsService, settingSvc *SettingService, admin AdminService, crs *CRSSyncService) *OAuthAutomationService {
+func ProvideOAuthAutomationService(settings SettingRepository, accounts AccountRepository, groups GroupRepository, ops *OpsService, settingSvc *SettingService, admin AdminService, crs *CRSSyncService, cfg *config.Config) *OAuthAutomationService {
 	svc := NewOAuthAutomationService(settings, accounts, groups)
+	if repo, ok := accounts.(OAuth429Repository); ok {
+		if routing, ok := accounts.(OAuth429RoutingConfigurator); ok {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			policy, err := routing.ConfigureOAuth429Routing(ctx, oauth429ConfiguredCompactModel(cfg))
+			cancel()
+			if err == nil {
+				svc.oauth429Repo, svc.oauth429Routing = repo, policy
+			} else {
+				logger.LegacyPrintf("service.oauth_automation", "OAuth429 routing initialization failed: %v", err)
+			}
+		}
+	}
 	svc.AttachOps(ops, settingSvc)
 	if creator, ok := admin.(interface {
 		ApplyOAuthAutoConfig(context.Context, *CreateAccountInput) error
@@ -1109,6 +1147,7 @@ func ProvideAuthService(
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
 	balanceLedger *BalanceLedgerService,
 	ipRiskService *IPRiskService,
+	mcpOAuthService *MCPOAuthService,
 ) *AuthService {
 	svc := NewAuthService(
 		entClient,
@@ -1129,6 +1168,9 @@ func ProvideAuthService(
 	svc.SetTencentCaptchaService(tencentCaptchaService)
 	svc.SetAliyunCaptchaService(aliyunCaptchaService)
 	svc.SetIPRiskRecorder(ipRiskService)
+	if mcpOAuthService != nil {
+		svc.SetMCPGrantRevoker(mcpOAuthService)
+	}
 	return svc
 }
 
@@ -1213,11 +1255,31 @@ func ProvideAPIKeyServiceWithGroupProtection(
 	concurrencyService *ConcurrencyService,
 	protection *GroupAntiDistillationService,
 	autoCredit AutoCreditRepository,
-) *APIKeyService {
+	settings SettingRepository,
+	authority RegionalAuthAuthority,
+) (*APIKeyService, error) {
 	svc := ProvideAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, userGroupRateRepo, cache, cfg, billingCacheService, concurrencyService)
 	svc.SetGroupAntiDistillationService(protection)
-	svc.SetAutoCredit(autoCredit, billingCacheService)
-	return svc
+	svc.SetGroupPolicy(NewSettingService(settings, cfg))
+	if cfg != nil && cfg.Runtime.RegionalAuthFile != "" {
+		runtime, err := startRegionalAuthRuntime(cfg, authority)
+		if err != nil {
+			return nil, err
+		}
+		if runtime.replica != nil {
+			reader, err := NewRegionalAuthReader(runtime.replica, runtime.cfg.AuthLookupKey)
+			if err != nil {
+				runtime.stop()
+				return nil, err
+			}
+			svc.localAuth = reader
+		}
+		svc.regionalAuthRuntime = runtime
+	}
+	if svc.localAuth == nil {
+		svc.SetAutoCredit(autoCredit, billingCacheService)
+	}
+	return svc, nil
 }
 
 func ProvideOpenAIGatewayServiceWithGroupProtection(
@@ -1293,9 +1355,11 @@ var ProviderSet = wire.NewSet(
 	ProvideMobileAttributionService,
 	ProvideMobilePushWorker,
 	ProvideAuthService,
+	NewMCPOAuthService,
 	NewPasskeyService,
 	NewUserService,
 	ProvideAPIKeyServiceWithGroupProtection,
+	NewSecurityPenaltyService,
 	NewGroupAntiDistillationService,
 	ProvideAPIKeyAuthCacheInvalidator,
 	ProvideAuthCacheInvalidationWorker,
@@ -1386,7 +1450,7 @@ var ProviderSet = wire.NewSet(
 	ProvideOpsScheduledReportService,
 	ProvideAccountTokenGuardV2Service,
 	ProvideAccountPerformanceService,
-	NewEmailService,
+	ProvideEmailService,
 	NewNotificationEmailService,
 	ProvideAutoCreditEmailWorker,
 	NewIPRiskAlertEmailNotifier,
@@ -1400,7 +1464,7 @@ var ProviderSet = wire.NewSet(
 	wire.Bind(new(DefaultSubscriptionAssigner), new(*SubscriptionService)),
 	ProvideConcurrencyService,
 	ProvideUserMessageQueueService,
-	NewUsageRecordWorkerPool,
+	ProvideUsageRecordWorkerPool,
 	ProvideSchedulerSnapshotService,
 	NewIdentityService,
 	NewCRSSyncService,

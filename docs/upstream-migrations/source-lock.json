@@ -2,102 +2,33 @@
   "schema_version": 1,
   "source_repository": "ranxi2001/sub2api",
   "source_remote": "https://github.com/ranxi2001/sub2api.git",
-  "release_tag": "v2.23.1",
-  "tag_object": "3297a4f4547076ed5c5b21e0471a12490985fb80",
-  "release_commit": "00e00796080c632188cf9df7912050b144a1a44f",
-  "version_file": "2.23.1",
-  "resolved_version": "2.23.1",
+  "release_tag": "v2.27.0",
+  "tag_object": "0778e4e38815c6936eb574df38df7f1f8ea7f3da",
+  "release_commit": "e51db71ff7dceea1b343ad39bf48e84c0fb1ce95",
+  "version_file": "2.27.0",
+  "resolved_version": "2.27.0",
   "production_repository": "tqytwe/sub2api",
   "production_branch": "play/main",
-  "analysis_base": "9c24cd75d2369de5e65be46fbab1945c2f43f696",
+  "analysis_base": "6706682ea1c908466c35dc705495ca5f12fa0337",
   "fully_migrated": false,
-  "status_snapshot": "docs/upstream-migrations/v2.23.1/README.md",
+  "status_snapshot": "docs/upstream-migrations/v2.27.0/README.md",
   "current_target": {
-    "release_tag": "v2.23.1",
-    "release_commit": "00e00796080c632188cf9df7912050b144a1a44f",
-    "checked_at": "2026-11-27",
-    "state": "deployed_partial",
-    "sync_branch": "sync/v2231-usage-platform-port-20261126",
+    "release_tag": "v2.27.0",
+    "release_commit": "e51db71ff7dceea1b343ad39bf48e84c0fb1ce95",
+    "checked_at": "2026-12-04",
+    "state": "in_progress",
+    "sync_branch": "sync/upstream-v2270-clean",
     "fully_migrated": false,
-    "delivery": {
-      "pr": 460,
-      "merged_at": "2026-11-26T21:23:20Z",
-      "merge_commit": "4ba7e6a64c44a2f676fd3ff5fff56322f4a8fd24",
-      "github_deployment_id": 8096214204,
-      "zeabur_deployment_id": "6b08a34b9a6efec056d2e9a8",
-      "zeabur_state": "success",
-      "zeabur_sha": "4ba7e6a64c44a2f676fd3ff5fff56322f4a8fd24",
-      "checked_at": "2026-11-27",
-      "health": "passed_http_200",
-      "anonymous_admin_version_api": "expected_401",
-      "data_reconciliation": "pending",
-      "guest_acceptance": "passed_2026-11-27",
-      "user_acceptance": "pending",
-      "admin_acceptance": "pending"
-    },
-    "first_batch_pr": 452,
-    "first_batch_merge_commit": "99db0e5f7b4db87d02c581be8bef39bfc6ad9388",
-    "first_batch_deployment_id": 7943807040,
+    "delivery": {},
     "inventories": {
       "release": {
-        "file": "v2.23.0-first-parent.tsv",
-        "sha256": "0682c92c3ee5497a1fab15c6a62e4da98491142ae2a458ed0b661c4644bc319e"
+        "file": "v2.26.1-first-parent.tsv",
+        "sha256": "8c33582e78d388b0977896ea772fe5a5218825a60e00c8c9f792d45dedfc6098"
       },
       "cumulative": {
         "file": "v2.21.2-first-parent.tsv",
-        "sha256": "02aa33cb36735509861ee790ddac23322d13426de1f31de5dad46f131094db00"
+        "sha256": "5db5819655a6294b81ab89380798f30c840fabc2fd1168313620b34b1d87a93b"
       }
-    }
-  },
-  "pending_sync": {
-    "release_tag": "v2.21.2",
-    "tag_object": "45b9d194e9e26062717aa7d9590383801f1a9e7e",
-    "release_commit": "dbed7697aa56e76c6eb48c4914fa441496b67bdd",
-    "latest_upstream_ref": "production",
-    "latest_upstream_commit": "0bde0ea69024018c0060db34f807aa5291ee5d64",
-    "latest_upstream_checked_at": "2026-11-14",
-    "post_tag_merge_count": 10,
-    "version_file": "2.21.1",
-    "resolved_version": "2.21.2",
-    "analysis_base": "79a778b6de38660468fb3daa8f7ba313bf5000f1",
-    "branch": "sync/ranxi-v2.21.2-20261114",
-    "minimum_new_migration": 354,
-    "state": "deployed_partial_accepted",
-    "fully_migrated": false,
-    "delivery_pr": "https://github.com/tqytwe/sub2api/pull/429",
-    "candidate_commit": "ae7c027a801c46cee5e060c99d54d0c171c01ef5",
-    "deployed_commit": "2a457bedf0e4bfb867342a18d1c41645bb834a46",
-    "deployment_id": "6af8564d03a5d91147663cc2",
-    "applied_migration_maximum": 358,
-    "ci_state": "platform_disabled_dispatch_422",
-    "local_browser_acceptance": "passed_guest_user_admin_user_confirmation_2026-11-14",
-    "ci_recovery": {
-      "state": "enabled_and_pr_workflows_executed",
-      "verified_at": "2026-11-15",
-      "pr": "https://github.com/tqytwe/sub2api/pull/430",
-      "note": "PR430 first CI exposed a route integration fixture defect; fix and final PR gates pending."
-    },
-    "followup_batch": {
-      "branch": "sync/ranxi-v2.21.2-batch2-20261114",
-      "delivery_pr": "https://github.com/tqytwe/sub2api/pull/430",
-      "state": "ci_pending",
-      "validation": "backend_default_unit_integration_lint_embed_build_fork_integrity_documentation_passed_2026-11-15",
-      "migrations": [
-        "359_pelican_showcase_question.sql",
-        "360_key_risk_system.sql"
-      ],
-      "fully_migrated": false,
-      "local_browser_acceptance": "pending_after_exact_sha_deployment"
-    },
-    "current_delivery_baseline": {
-      "pr": "https://github.com/tqytwe/sub2api/pull/432",
-      "merge_commit": "6385c821143b2b8141bdf08106f4390b7fbace4d",
-      "remote_branch_verified_at": "2026-11-18",
-      "local_browser_acceptance": "passed_guest_user_admin_user_confirmation",
-      "production_runtime_recheck": "required_before_next_release",
-      "candidate_branch": "sync/v2212-delivery-integration-20261117",
-      "candidate_state": "local_verification_no_new_deployment",
-      "fully_migrated": false
     }
   }
 }

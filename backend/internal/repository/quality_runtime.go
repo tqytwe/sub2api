@@ -50,6 +50,7 @@ func (r *scheduledTestPlanRepository) ClaimQualityRun(ctx context.Context, plan 
 		)
 		UPDATE scheduled_test_plans
 		SET running_until=$3,
+            quality_round_seq=quality_round_seq+1,
 		    updated_at=clock_timestamp(),
 		    pelican_config=pelican_config-'_manual_quality_run'-'_manual_quality_run_id'
 		FROM candidate
@@ -171,6 +172,38 @@ func commitQualityRoundTx(ctx context.Context, tx *sql.Tx, plan *service.Schedul
 	}
 	if lockedAccountID != accountID || !valid {
 		return "stale_run", nil
+	}
+	if plan.PelicanConfig.Quality.Action == service.QualityActionOpenAITwoFAAdmission {
+		action, err := applyOpenAITwoFAAdmissionOutcome(ctx, tx, plan, *plan.RunningUntil, outcome)
+		if err != nil {
+			return "", err
+		}
+		if action == "stale_run" || action == "account_deleted" {
+			return action, nil
+		}
+		if _, err := commitQualityResults(ctx, tx, results, maxResults, action); err != nil {
+			return "", err
+		}
+		if !plan.QualityBatchEvaluated {
+			deleted, err := completeQualityOAuth401RoundTx(ctx, tx, plan, *plan.RunningUntil, plan.QualityOAuth401Round)
+			if err != nil {
+				return "", err
+			}
+			if deleted {
+				return "oauth401_rule_deleted", nil
+			}
+		}
+		return action, nil
+	}
+	if len(service.Quality429Models(plan, results)) > 0 {
+		marked, duplicate, err := markQuality429Tx(ctx, tx, plan, *plan.RunningUntil, results, outcome)
+		if err != nil {
+			return "", err
+		}
+		if duplicate {
+			return "stale_run", nil
+		}
+		outcome = marked
 	}
 	var stateBytes []byte
 	err = tx.QueryRowContext(ctx, `SELECT state FROM account_quality_states WHERE plan_id=$1 FOR UPDATE`, plan.ID).Scan(&stateBytes)

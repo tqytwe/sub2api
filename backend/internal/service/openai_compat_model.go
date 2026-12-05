@@ -7,6 +7,10 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 )
 
+// deepSeekDefaultReasoningEffort is the default level of DeepSeek's
+// low/high/max reasoning scale.
+const deepSeekDefaultReasoningEffort = "high"
+
 func NormalizeOpenAICompatRequestedModel(model string) string {
 	if openai.IsGPT61SolModelSpelling(model) {
 		return "gpt-6.1-sol"
@@ -128,7 +132,15 @@ func openAICompatAnthropicReasoningEffort(req *apicompat.AnthropicRequest, upstr
 	if convertedEffort == "none" {
 		return convertedEffort
 	}
-	if req == nil || req.OutputConfig == nil || !strings.EqualFold(strings.TrimSpace(req.OutputConfig.Effort), "max") {
+	if req == nil || req.OutputConfig == nil || strings.TrimSpace(req.OutputConfig.Effort) == "" {
+		// Without a client preference the bridge sends medium. DeepSeek's scale
+		// is low/high/max and has no medium, so send DeepSeek's default instead.
+		if convertedEffort == "medium" && isDeepSeekCodexModel(upstreamModel) {
+			return deepSeekDefaultReasoningEffort
+		}
+		return convertedEffort
+	}
+	if !strings.EqualFold(strings.TrimSpace(req.OutputConfig.Effort), "max") {
 		return convertedEffort
 	}
 	if normalized := normalizeOpenAIReasoningEffortForModel(req.OutputConfig.Effort, upstreamModel); normalized != "" {

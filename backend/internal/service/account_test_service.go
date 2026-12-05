@@ -104,6 +104,8 @@ type TestEvent struct {
 type AccountTestOptions struct {
 	ImageDataURL string
 	AudioDataURL string
+	GroupID      int64
+	Platform     string
 }
 
 func firstAccountTestOptions(opts []AccountTestOptions) AccountTestOptions {
@@ -172,6 +174,7 @@ func normalizeGrokAccountTestMode(mode string) string {
 
 // AccountTestService handles account testing operations
 type AccountTestService struct {
+	cialloAccounts            sync.Map
 	accountRepo               AccountRepository
 	geminiTokenProvider       *GeminiTokenProvider
 	claudeTokenProvider       *ClaudeTokenProvider
@@ -400,6 +403,26 @@ func createTestPayload(modelID string, prompts ...string) (map[string]any, error
 	}, nil
 }
 
+// buildBedrockTestPayload creates the minimal request used by Bedrock connection probes.
+func buildBedrockTestPayload(modelID string) map[string]any {
+	payload := map[string]any{
+		"anthropic_version": "bedrock-2023-05-31",
+		"messages": []map[string]any{
+			{
+				"role": "user",
+				"content": []map[string]any{
+					{"type": "text", "text": "hi"},
+				},
+			},
+		},
+		"max_tokens": 256,
+	}
+	if !claude.RejectsTemperature(modelID) {
+		payload["temperature"] = 1
+	}
+	return payload
+}
+
 // TestAccountConnection tests an account's connection by sending a test request
 // All account types use full Claude Code client characteristics, only auth header differs
 // modelID is optional - if empty, defaults to claude.DefaultTestModel
@@ -429,6 +452,9 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Account not found")
 	}
+	if !ObserverCanManageAccount(ctx, account) {
+		return s.sendErrorAndEnd(c, ErrObserverScope.Error())
+	}
 	if expected, ok := ctx.Value(modelTraceContextKey{}).(modelTraceEnvironment); ok {
 		actual, err := modelTraceEnvironmentForAccount(account, modelID)
 		if err != nil || actual != expected {
@@ -449,6 +475,10 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 		s.sendEvent(c, TestEvent{Type: "content", Text: "Synthetic Anthropic OAuth account is healthy and interactive."})
 		s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
 		return nil
+	}
+
+	if account.IsGateway() {
+		return s.testGatewayAccountConnection(c, account, modelID, prompt, mode, testOpts)
 	}
 
 	// Route to platform-specific test method
@@ -911,6 +941,9 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Authorization connection state could not be verified")
 	}
+	if managed && isReadOnlyDiagnostic(ctx) {
+		return s.sendErrorAndEnd(c, "Native Responses account required")
+	}
 	if managed {
 		return s.testManagedOpenAIConnection(c, account, modelID, prompt, mode)
 	}
@@ -1013,6 +1046,12 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 		payload = createPelicanOpenAIPayload(upstreamTestModelID, isOAuth, qualityProbePrompt(ctx), qualityProbeEffort(ctx))
 	}
 	applyModelTracePayload(ctx, payload)
+	aiRecoveryProbe, _ := ctx.Value(aiOpsRecoveryProbeKey{}).(bool)
+	if aiRecoveryProbe {
+		payload["max_output_tokens"] = 128
+		payload["instructions"] = "Answer the fixed health probe with exactly OK."
+		payload["tools"] = []any{}
+	}
 	payloadBytes, _ := json.Marshal(payload)
 
 	// Send test_start event once. A task-invalid Agent Identity response may
@@ -1079,7 +1118,7 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if isOAuth && s.accountRepo != nil {
+	if isOAuth && s.accountRepo != nil && !isReadOnlyDiagnostic(ctx) {
 		if updates, err := extractOpenAICodexProbeUpdates(resp); err == nil && len(updates) > 0 {
 			_ = s.accountRepo.UpdateExtra(ctx, account.ID, updates)
 			mergeAccountExtra(account, updates)
@@ -1087,6 +1126,9 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		if isReadOnlyDiagnostic(ctx) {
+			return s.sendHTTPErrorAndEnd(c, resp.StatusCode, fmt.Sprintf("API returned %d:", resp.StatusCode))
+		}
 		body, _ := io.ReadAll(resp.Body)
 		body = redactAgentIdentitySensitiveBodyForAccount(ctx, s.accountRepo, credentialAccount, body)
 		if !agentIdentityTaskRecoveryWasTried(ctx) && credentialAccount.IsOpenAIAgentIdentity() && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, body) {
@@ -1097,11 +1139,11 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 			c.Request = c.Request.WithContext(markAgentIdentityTaskRecoveryTried(ctx))
 			return s.testOpenAIAccountConnection(c, account, modelID, prompt, mode)
 		}
-		if resp.StatusCode == http.StatusTooManyRequests {
+		if resp.StatusCode == http.StatusTooManyRequests && !aiRecoveryProbe {
 			s.reconcileOpenAI429State(ctx, account, resp.Header, body)
 		}
-		// 401 Unauthorized: 标记账号为永久错误
-		if resp.StatusCode == http.StatusUnauthorized && s.accountRepo != nil {
+		// 401 Unauthorized: 标记账号为永久错误。AI Ops 只记录探测结果。
+		if resp.StatusCode == http.StatusUnauthorized && s.accountRepo != nil && !aiRecoveryProbe {
 			if evidence, _ := ctx.Value(qualityProbeEvidenceKey{}).(*qualityProbeEvidence); evidence != nil && evidence.NativeOAuth && credentialAccount.ID == account.ID && !account.IsCredentialShadow() && !account.IsOpenAIAgentIdentity() && isOAuth {
 				evidence.Direct401 = true
 				evidence.Revoked401 = qualityOAuth401RevokedCode(body)
@@ -1109,7 +1151,7 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 			errMsg := fmt.Sprintf("Authentication failed (401): %s", string(body))
 			_ = s.accountRepo.SetError(ctx, account.ID, errMsg)
 		}
-		return s.sendErrorAndEnd(c, fmt.Sprintf("API returned %d: %s", resp.StatusCode, string(body)))
+		return s.sendHTTPErrorAndEnd(c, resp.StatusCode, fmt.Sprintf("API returned %d: %s", resp.StatusCode, string(body)))
 	}
 
 	// Process SSE stream
@@ -3125,6 +3167,7 @@ func (s *AccountTestService) processOpenAIStream(c *gin.Context, body io.Reader)
 	reader := bufio.NewReader(body)
 	usage := startAccountTestUsageStream(c.Request.Context(), "responses")
 	seenCompleted := false
+	refused := false
 
 	for {
 		line, err := reader.ReadString('\n')
@@ -3168,7 +3211,26 @@ func (s *AccountTestService) processOpenAIStream(c *gin.Context, body io.Reader)
 				accountTestContent(c, delta)
 				s.sendEvent(c, TestEvent{Type: "content", Text: delta})
 			}
+		case "response.refusal.delta", "response.refusal.done", "response.incomplete":
+			refused = true
 		case "response.completed", "response.done":
+			terminal := gjson.Get(jsonStr, "response")
+			status := terminal.Get("status").String()
+			normal := (status == "completed" || (status == "" && eventType == "response.completed")) && !refused &&
+				terminal.Get("incomplete_details").Type == gjson.Null && terminal.Get("error").Type == gjson.Null
+			terminal.Get("output").ForEach(func(_, item gjson.Result) bool {
+				item.Get("content").ForEach(func(_, part gjson.Result) bool {
+					if part.Get("type").String() == "refusal" {
+						normal = false
+					}
+					return normal
+				})
+				return normal
+			})
+			confirmOAuth429Answer(c.Request.Context(), normal)
+			if isReadOnlyDiagnostic(c.Request.Context()) && !normal {
+				return s.sendErrorAndEnd(c, "Generation stream ended before normal completion")
+			}
 			if modelTraceRequested(c.Request.Context()) {
 				if responseData, ok := data["response"].(map[string]any); ok {
 					if status, _ := responseData["status"].(string); status != "" && status != "completed" {
@@ -3537,6 +3599,7 @@ func (s *AccountTestService) RunQualityProbeBackground(ctx context.Context, acco
 
 func (s *AccountTestService) RunQualityProbeWithEffortBackground(ctx context.Context, accountID int64, modelID, prompt, effort string) (*ScheduledTestResult, error) {
 	startedAt := time.Now()
+	ctx = context.WithValue(ctx, qualityProbeContextKey{}, true)
 	ctx = context.WithValue(ctx, qualityIsolationProbeKey{}, true)
 	usage := &accountTestUsageCollector{model: modelID}
 	ctx = context.WithValue(ctx, accountTestUsageKey{}, usage)
@@ -3560,8 +3623,11 @@ func (s *AccountTestService) RunQualityProbeWithEffortBackground(ctx context.Con
 		if errMsg == "" {
 			errMsg = testErr.Error()
 		}
+		status, _ := ginCtx.Get("quality_terminal_http_status")
+		httpStatus, _ := status.(int)
 		return &ScheduledTestResult{
-			Status: "failed", ResponseText: responseText, ErrorMessage: errMsg,
+			qualityHTTPStatus: httpStatus,
+			Status:            "failed", ResponseText: responseText, ErrorMessage: errMsg,
 			LatencyMs: finishedAt.Sub(startedAt).Milliseconds(), StartedAt: startedAt, FinishedAt: finishedAt,
 			CostUSD: cost, CostIncomplete: costIncomplete || accountErr != nil,
 			DirectOAuth401: qualityEvidenceDirect401(ctx), DirectOAuthRevoked401: qualityEvidenceRevoked401(ctx),

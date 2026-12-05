@@ -38,7 +38,7 @@ func TestGroupCopyAccountsPreservesAndInheritsPolicies(t *testing.T) {
 		_, err := tx.ExecContext(ctx, `INSERT INTO account_groups(account_id,group_id,priority,allowed_models) VALUES($1,$2,37,NULLIF($3::jsonb,'null'::jsonb))`, row.account, row.group, row.models)
 		require.NoError(t, err)
 	}
-	svc := service.NewAdminService(nil, nil, groups, accounts, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	svc := service.NewAdminService(nil, nil, groups, accounts, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	_, err := svc.UpdateGroup(ctx, target.ID, &service.UpdateGroupInput{CopyAccountsFromGroupIDs: []int64{source.ID, second.ID}})
 	require.NoError(t, err)
 	for _, check := range []struct {
@@ -159,7 +159,7 @@ func TestGroupCopyAccountsOversizeUnionRollsBack(t *testing.T) {
 
 	// Exercise service ordering too: a failed copy cannot leave an orphan group
 	// or persist unrelated group fields while the UI reports failure.
-	svc := service.NewAdminService(nil, nil, groups, accounts, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	svc := service.NewAdminService(nil, nil, groups, accounts, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	name := fmt.Sprintf("copy-rejected-%d", added.ID)
 	_, err = svc.CreateGroup(ctx, &service.CreateGroupInput{Name: name, Platform: service.PlatformAnthropic, RateMultiplier: 1, CopyAccountsFromGroupIDs: []int64{first.ID, second.ID}})
 	require.Error(t, err)

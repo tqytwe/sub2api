@@ -649,6 +649,10 @@ type channelMonitorV3ProbeTarget struct {
 	ReasoningEffort string
 }
 
+func (t channelMonitorV3ProbeTarget) matchesModel(model string) bool {
+	return t.Filter == "" || model == t.Filter
+}
+
 // channelMonitorV3ProbeTargets lists what the enabled components of the
 // checked, usable groups would probe. A component covering every model asks
 // the group's probe model and is skipped without one.
@@ -677,7 +681,7 @@ func channelMonitorV3DueProbes(targets []channelMonitorV3ProbeTarget, counts []C
 	for _, t := range targets {
 		var successes int64
 		for _, c := range counts {
-			if c.GroupID == t.GroupID && (t.Filter == "" || c.Model == t.Filter) {
+			if c.GroupID == t.GroupID && t.matchesModel(c.Model) {
 				successes += c.Success
 			}
 		}

@@ -77,3 +77,38 @@ exceptions:
     mitigation: "Source maps only generated during build; monitor for upstream fix"
     expires_on: "2027-01-06"
     owner: "security@your-domain"
+  - package: dompurify
+    advisory: "GHSA-hrxw-jjj6-2g2j"
+    severity: high
+    reason: "The application sanitizes trusted presentation content and does not enable SAFE_FOR_TEMPLATES or reparse sanitized HTML as a template."
+    mitigation: "Do not enable SAFE_FOR_TEMPLATES; keep sanitized output in the existing text/content sinks and upgrade DOMPurify with the next compatible release."
+    expires_on: "2027-01-06"
+    owner: "security@your-domain"
+  - package: vue-i18n
+    advisory: "GHSA-mp7h-j8pr-w35w"
+    severity: high
+    reason: "The application uses Vue I18n for plain UI messages and does not merge locale, date or number formats from user controlled input."
+    mitigation: "Keep locale resources bundled and trusted; review the complete Vue I18n runtime family before upgrading."
+    expires_on: "2027-01-06"
+    owner: "security@your-domain"
+  - package: "@intlify/shared"
+    advisory: "GHSA-9qc3-h48f-7h96"
+    severity: high
+    reason: "The application does not pass user controlled locale messages into the Vue I18n sanitization helpers."
+    mitigation: "Keep locale resources bundled and trusted; review the complete Vue I18n runtime family before upgrading."
+    expires_on: "2027-01-06"
+    owner: "security@your-domain"
+  - package: "@intlify/core-base"
+    advisory: "GHSA-9qc3-h48f-7h96"
+    severity: high
+    reason: "The application does not pass user controlled locale messages into the Vue I18n sanitization helpers."
+    mitigation: "Keep locale resources bundled and trusted; review the complete Vue I18n runtime family before upgrading."
+    expires_on: "2027-01-06"
+    owner: "security@your-domain"
+  - package: vue-i18n
+    advisory: "GHSA-9qc3-h48f-7h96"
+    severity: high
+    reason: "The application does not pass user controlled locale messages into the Vue I18n sanitization helpers."
+    mitigation: "Keep locale resources bundled and trusted; review the complete Vue I18n runtime family before upgrading."
+    expires_on: "2027-01-06"
+    owner: "security@your-domain"

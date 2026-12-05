@@ -177,6 +177,7 @@ function mountView() {
         DataTable: DataTableStub,
         Pagination: true,
         BaseDialog: BaseDialogStub,
+        NewFeatureBadge: true,
         ConfirmDialog: true,
         EmptyState: true,
         Select: true,

@@ -107,7 +107,11 @@ func TestExportDataIncludesSecrets(t *testing.T) {
 			Platform:    service.PlatformOpenAI,
 			Type:        service.AccountTypeOAuth,
 			Credentials: map[string]any{"token": "secret"},
-			Extra:       map[string]any{"note": "x"},
+			Extra: map[string]any{
+				"note":                         "x",
+				"codex_turn_ticket:test-model": map[string]any{"state": "sample-private-state", "harvest_cookies": []string{"sample-private-cookie"}},
+				"codex_harvest_proxy_url":      "sample-private-proxy",
+			},
 			ProxyID:     &proxyID,
 			Concurrency: 3,
 			Priority:    50,
@@ -129,6 +133,8 @@ func TestExportDataIncludesSecrets(t *testing.T) {
 	require.Equal(t, "pass", resp.Data.Proxies[0].Password)
 	require.Len(t, resp.Data.Accounts, 1)
 	require.Equal(t, "secret", resp.Data.Accounts[0].Credentials["token"])
+	require.Equal(t, map[string]any{"note": "x"}, resp.Data.Accounts[0].Extra)
+	require.Contains(t, adminSvc.accounts[0].Extra, "codex_turn_ticket:test-model")
 }
 
 func TestExportDataWithoutProxies(t *testing.T) {
@@ -297,6 +303,11 @@ func TestImportDataReusesProxyAndSkipsDefaultGroup(t *testing.T) {
 					"platform":    service.PlatformOpenAI,
 					"type":        service.AccountTypeOAuth,
 					"credentials": map[string]any{"token": "x"},
+					"extra": map[string]any{
+						"openai_excel_bps":             true,
+						"codex_turn_ticket:test-model": map[string]any{"state": "sample-foreign-state"},
+						"codex_harvest_proxy_url":      "sample-private-proxy",
+					},
 					"proxy_key":   "socks5|1.2.3.4|1080|u|p",
 					"concurrency": 3,
 					"priority":    50,
@@ -316,4 +327,5 @@ func TestImportDataReusesProxyAndSkipsDefaultGroup(t *testing.T) {
 	require.Len(t, adminSvc.createdProxies, 0)
 	require.Len(t, adminSvc.createdAccounts, 1)
 	require.True(t, adminSvc.createdAccounts[0].SkipDefaultGroupBind)
+	require.Equal(t, map[string]any{"openai_excel_bps": true}, adminSvc.createdAccounts[0].Extra)
 }

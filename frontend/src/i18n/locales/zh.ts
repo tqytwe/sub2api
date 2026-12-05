@@ -20,6 +20,7 @@ import { jisudengPagesZh } from './jisudeng-pages.zh'
 import splitAdminZh from './zh/admin'
 import splitBatchImageZh from './zh/batchImage'
 import splitCommonZh from './zh/common'
+import securityRecordsZh from './zh/securityRecords'
 import splitChannelMonitorV2Zh from './zh/channelMonitorV2'
 import splitChannelMonitorV3Zh from './zh/channelMonitorV3'
 import splitDashboardZh from './zh/dashboard'
@@ -34,10 +35,22 @@ import tokenGuardV2Zh from './zh/tokenGuardV2'
 import siwcZh from './zh/siwc'
 import accountOpsZh from './zh/accountOps'
 import supportTickets from './zh/supportTickets'
+import aiOps from './zh/aiOps'
+import aiOpsFoundation from './zh/aiOpsFoundation'
+import errorInsights from './zh/errorInsights'
+import mcp from './zh/mcp'
+import qualityOps from './zh/qualityOps'
+import usageApi from './zh/usageApi'
 import { mergeLocaleMessages } from './merge'
 
 const messages = {
   ...supportTickets,
+  aiOps,
+  aiOpsFoundation,
+  errorInsights,
+  mcp,
+  qualityOps,
+  usageApi,
   autoCredit,
   profitOps,
   matureProviders,
@@ -55,6 +68,7 @@ const messages = {
   couponCampaign,
   affiliateOperations,
   channelConfig: {
+    memberDetails: '{count} 个成员',
     costMode: '成本模式',
     estimate: '估算',
     wallet: '服务商钱包',
@@ -9821,6 +9835,7 @@ const messages = {
 }
 
 export default mergeLocaleMessages(messages, mergeLocaleMessages({
+  securityRecords: securityRecordsZh,
   ...splitCommonZh,
   ...splitChannelMonitorV2Zh,
   ...splitChannelMonitorV3Zh,

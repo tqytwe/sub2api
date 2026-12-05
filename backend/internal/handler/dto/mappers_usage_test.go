@@ -22,6 +22,23 @@ func TestUsageContentTimingRemainsAdminOnly(t *testing.T) {
 	require.Contains(t, string(admin), "\"queue_timing\"")
 }
 
+func TestUsageProcurementSnapshotRemainsAdminOnly(t *testing.T) {
+	factor := 0.0
+	log := &service.UsageLog{ActualCost: 3, ProcurementCostSnapshot: &service.ProcurementCostSnapshot{
+		Version: 1, TargetPlatform: service.PlatformOpenAI, CostMultiplier: &factor,
+	}}
+	user, err := json.Marshal(UsageLogFromService(log))
+	require.NoError(t, err)
+	require.NotContains(t, string(user), "procurement_cost_snapshot")
+	require.Equal(t, 3.0, UsageLogFromService(log).ActualCost)
+	admin := UsageLogFromServiceAdmin(log)
+	require.Equal(t, log.ProcurementCostSnapshot, admin.ProcurementCostSnapshot)
+	raw, err := json.Marshal(admin)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"procurement_cost_snapshot":{`)
+	require.Contains(t, string(raw), `"cost_multiplier":0`)
+}
+
 func TestUsageLogFromService_IncludesOpenAIWSMode(t *testing.T) {
 	t.Parallel()
 
@@ -370,4 +387,87 @@ func TestUsageLogFromService_PreservesHistoricalMissingImageSize(t *testing.T) {
 
 func f64Ptr(value float64) *float64 {
 	return &value
+}
+
+func TestUsageLogFromServiceForUser_ResponseModelVisibility(t *testing.T) {
+	t.Parallel()
+
+	declared := "  final-model  "
+	mapped := "internal-mapped-model"
+	log := &service.UsageLog{Model: "requested", UpstreamResponseModel: &declared, UpstreamModel: &mapped}
+	require.Nil(t, UsageLogFromServiceForUser(log, false).UpstreamResponseModel)
+	enabled := UsageLogFromServiceForUser(log, true)
+	require.NotNil(t, enabled.UpstreamResponseModel)
+	require.Equal(t, "final-model", *enabled.UpstreamResponseModel)
+	require.Nil(t, enabled.ResponseModel)
+
+	raw, err := json.Marshal(enabled)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), mapped)
+}
+
+func TestUsageLogApplyResponseModel(t *testing.T) {
+	t.Parallel()
+
+	strPtr := func(s string) *string { return &s }
+
+	cases := []struct {
+		name string
+		log  service.UsageLog
+		want *string
+	}{
+		{
+			name: "prefers upstream response model and hides mapping chain",
+			log: service.UsageLog{
+				Model:                 "claude-sonnet-4-5",
+				RequestedModel:        "claude-sonnet-4-5",
+				UpstreamModel:         strPtr("mid-model"),
+				UpstreamResponseModel: strPtr("final-model-20260101"),
+				ModelMappingChain:     strPtr("claude-sonnet-4-5→mid-model→final-model"),
+			},
+			want: strPtr("final-model-20260101"),
+		},
+		{
+			name: "falls back to upstream model",
+			log: service.UsageLog{
+				Model:          "gpt-5",
+				RequestedModel: "gpt-5",
+				UpstreamModel:  strPtr("gpt-5-mini"),
+			},
+			want: strPtr("gpt-5-mini"),
+		},
+		{
+			name: "falls back to billing model when requested differs",
+			log: service.UsageLog{
+				Model:          "gpt-5-mini",
+				RequestedModel: "gpt-5",
+			},
+			want: strPtr("gpt-5-mini"),
+		},
+		{
+			name: "omitted when final equals requested",
+			log: service.UsageLog{
+				Model:                 "gpt-5",
+				RequestedModel:        "gpt-5",
+				UpstreamResponseModel: strPtr(" gpt-5 "),
+			},
+			want: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out := UsageLogFromService(&tc.log)
+			require.Nil(t, out.ResponseModel, "response_model must be opt-in")
+
+			out.ApplyResponseModel(&tc.log)
+			require.Equal(t, tc.want, out.ResponseModel)
+
+			raw, err := json.Marshal(out)
+			require.NoError(t, err)
+			require.NotContains(t, string(raw), "model_mapping_chain")
+			require.NotContains(t, string(raw), "upstream_model")
+		})
+	}
 }

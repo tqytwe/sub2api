@@ -99,13 +99,25 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 
 	contentType := c.GetHeader("Content-Type")
 	var requestInfo service.GrokMediaRequestInfo
-	var miniMaxH3BaseCost *float64
+	var miniMaxH3BaseCost, wanUnitPrice *float64
+	isWan := endpoint.IsOpenAIVideo() && apiKey.Group != nil && apiKey.Group.Platform == service.PlatformQwen
 	switch endpoint {
 	case service.OpenAIVideoEndpointCreate:
-		requestInfo, err = service.ParseOpenAIVideoRequest(contentType, body)
+		if isWan {
+			requestInfo, err = service.ParseWanVideoRequest(contentType, body)
+		} else {
+			requestInfo, err = service.ParseOpenAIVideoRequest(contentType, body)
+		}
 		if err != nil {
 			h.errorResponse(c, openAIImagesValidationErrorStatus(err), "invalid_request_error", err.Error())
 			return
+		}
+		if isWan {
+			wanUnitPrice = h.gatewayService.WanVideoUnitPrice(c.Request.Context(), apiKey, requestInfo.Model, requestInfo.Resolution)
+			if wanUnitPrice == nil {
+				h.errorResponse(c, http.StatusBadRequest, "video_price_missing", "Configure a Wan price for this resolution")
+				return
+			}
 		}
 	case service.MiniMaxH3EndpointCreate:
 		requestInfo, err = service.ParseMiniMaxH3Request(body)
@@ -256,6 +268,13 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 				h.errorResponse(c, http.StatusNotFound, "not_found_error", "Video request not found")
 				return
 			}
+			if isWan {
+				if task.WanUnitPrice == nil || *task.WanUnitPrice <= 0 {
+					h.errorResponse(c, http.StatusBadGateway, "video_price_missing", "Missing Wan task quote")
+					return
+				}
+				requestInfo.Resolution, requestInfo.DurationSeconds = task.VideoResolution, task.VideoDurationSeconds
+			}
 			upstreamVideoTaskID = task.UpstreamTaskID
 		}
 	}
@@ -282,7 +301,10 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 	requiredCapability := grokMediaRequiredCapability(endpoint)
 	routingPlatform := grokMediaRoutingPlatform(endpoint)
 	noAccountCode, noAccountMessage := "grok_media_no_eligible_account", "No eligible Grok media accounts"
-	if endpoint.IsMiniMaxH3() {
+	if isWan {
+		routingPlatform = service.PlatformQwen
+		noAccountCode, noAccountMessage = "qwen_video_unavailable", "No eligible Qwen video account"
+	} else if endpoint.IsMiniMaxH3() {
 		noAccountCode, noAccountMessage = "minimax_h3_no_eligible_account", "No eligible MiniMax-H3 accounts"
 	} else if endpoint.IsOpenAIVideo() {
 		noAccountCode, noAccountMessage = "openai_video_no_eligible_account", "No eligible OpenAI Videos accounts"
@@ -589,6 +611,7 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 			// model/duration/resolution so status can still price if upstream omits them.
 			// Retry once: missing pending causes silent underpricing (status omits resolution).
 			pending := service.GrokVideoPendingBilling{
+				WanUnitPrice:         wanUnitPrice,
 				MiniMaxH3BaseCost:    result.MiniMaxH3BaseCost,
 				Model:                requestModel,
 				BillingModel:         firstNonEmptyString(result.BillingModel, requestModel),
@@ -777,6 +800,16 @@ func prepareGrokVideoCompletionBilling(
 			zap.String("note", "resolution falls back to default 480p; investigate pending store failures"),
 		)
 	}
+	var wanBaseCost *float64
+	if statusResult.WanBilledSeconds > 0 {
+		if pending == nil || pending.WanUnitPrice == nil || *pending.WanUnitPrice <= 0 {
+			return nil
+		}
+		cost := statusResult.WanBilledSeconds * *pending.WanUnitPrice
+		wanBaseCost = &cost
+	} else if pending != nil && pending.WanUnitPrice != nil {
+		return nil
+	}
 	claimed, err := h.gatewayService.ClaimGrokVideoBilling(ctx, taskRequestID, subject.UserID, apiKey.ID)
 	if err != nil {
 		reqLog.Warn("grok_media.video_billing_claim_failed", zap.String("request_id", taskRequestID), zap.Error(err))
@@ -788,6 +821,7 @@ func prepareGrokVideoCompletionBilling(
 	}
 	// Re-merge with pending: resolution is request-only; model/duration fill gaps.
 	merged := *statusResult
+	merged.WanBaseCost = wanBaseCost
 	if pending != nil {
 		if strings.TrimSpace(merged.Model) == "" {
 			merged.Model = firstNonEmptyString(pending.BillingModel, pending.Model, pending.OriginalModel)

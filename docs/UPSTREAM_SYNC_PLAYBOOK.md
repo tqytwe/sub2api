@@ -19,15 +19,12 @@ Go module/import、LICENSE、作者归属和历史 issue 链接不是更新来�
 Fork 审查、测试和 CI 的 tqytwe 自研构建。不得把 UpdateService/VersionBadge
 中的原版二进制下载地址直接换为 ranxi 发布包。
 
-版本锁定信息：`docs/upstream-migrations/source-lock.json`。当前分析目标为已核实的
-`v2.23.1`；`release_commit` 表示分析目标，不能据此声称整版已迁移。后台
-分别显示 Fork 构建号、ranxi 最新正式版、上游源码目标和同步状态。仅在完整差异审查与验收通过后将 `fully_migrated` 设为 `true`。
-实际批次证据写入版本目录账本。旧
-`v2.10.3` 迁移账本仅保留历史比较点，当前工作包及其先后关系以
-[项目推进基线](./PROJECT_REBASELINE_2026-10-28.md) 为准。
+从 [来源锁](./upstream-migrations/source-lock.json) 读取目标和源码 SHA，从 `status_snapshot`
+定位版本账本。后台分别显示 Fork 构建号、ranxi 最新正式版、上游源码目标和同步状态。完整差异审查与验收
+通过后才设置 `fully_migrated=true`。
 
-旧版本交接快照保留历史批次证据；本次同步状态以当前项目推进基线和新的版本账本为准。
-字段及弃用规则见 [工程交接入口](./PROJECT_HYGIENE.md)。旧差异清单保留固定比较基线，不作为实时状态。
+批次工作包、依赖和验收证据记在对应账本。暂停点及交接步骤见 [工程接手](./ENGINEERING_HANDOFF.md)。
+历史交接快照和差异清单用于追溯各自的固定比较基线。
 
 ## 同步前
 

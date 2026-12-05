@@ -50,6 +50,7 @@ type UsageHandler struct {
 	apiKeyService  *service.APIKeyService
 	opsService     *service.OpsService
 	settingService *service.SettingService
+	channelService *service.ChannelService
 }
 
 // NewUsageHandler creates a new UsageHandler
@@ -58,12 +59,14 @@ func NewUsageHandler(
 	apiKeyService *service.APIKeyService,
 	opsService *service.OpsService,
 	settingService *service.SettingService,
+	channelService *service.ChannelService,
 ) *UsageHandler {
 	return &UsageHandler{
 		usageService:   usageService,
 		apiKeyService:  apiKeyService,
 		opsService:     opsService,
 		settingService: settingService,
+		channelService: channelService,
 	}
 }
 
@@ -252,11 +255,35 @@ func (h *UsageHandler) List(c *gin.Context) {
 		return
 	}
 
+	response.Paginated(c, h.userUsageLogs(c, records), result.Total, page, pageSize)
+}
+
+func (h *UsageHandler) userUsageLogs(c *gin.Context, records []service.UsageLog) []dto.UsageLog {
+	var ids []int64
+	if h.channelService != nil {
+		seen := make(map[int64]bool)
+		for i := range records {
+			if id := records[i].ChannelID; id != nil && !seen[*id] {
+				seen[*id] = true
+				ids = append(ids, *id)
+			}
+		}
+	}
+	var exposed map[int64]bool
+	if h.channelService != nil {
+		exposed = h.channelService.ResponseModelExposedChannels(c.Request.Context(), ids)
+	}
+	showUpstream := len(records) != 0 && h.userMaySeeUpstreamResponseModel(c)
 	out := make([]dto.UsageLog, 0, len(records))
 	for i := range records {
-		out = append(out, *dto.UsageLogFromService(&records[i]).Localized(c.GetHeader("Accept-Language")))
+		record := &records[i]
+		item := h.userUsageLogDTO(c, record, showUpstream)
+		if record.ChannelID != nil && exposed[*record.ChannelID] {
+			item.ApplyResponseModel(record)
+		}
+		out = append(out, *item)
 	}
-	response.Paginated(c, out, result.Total, page, pageSize)
+	return out
 }
 
 // ListErrors handles listing the current user's failed requests (redacted).
@@ -400,7 +427,15 @@ func (h *UsageHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, dto.UsageLogFromService(record).Localized(c.GetHeader("Accept-Language")))
+	response.Success(c, h.userUsageLogs(c, []service.UsageLog{*record})[0])
+}
+
+func (h *UsageHandler) userMaySeeUpstreamResponseModel(c *gin.Context) bool {
+	return h.settingService != nil && h.settingService.IsUserUpstreamResponseModelVisible(c.Request.Context())
+}
+
+func (h *UsageHandler) userUsageLogDTO(c *gin.Context, record *service.UsageLog, showResponseModel bool) *dto.UsageLog {
+	return dto.UsageLogFromServiceForUser(record, showResponseModel).Localized(c.GetHeader("Accept-Language"))
 }
 
 // Stats handles getting usage statistics

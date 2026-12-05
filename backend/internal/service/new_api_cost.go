@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/shopspring/decimal"
 )
 
@@ -26,13 +27,43 @@ func NewAPIApplyUSDRate(a *Account) bool {
 func NewAPICostScale(a *Account) float64 { return newAPICostScaleFor(a, NewAPIApplyUSDRate(a)) }
 
 func newAPICostScaleFor(a *Account, applyUSDRate bool) float64 {
-	if a == nil || !IsAllowedQuotaPlatform(a.Platform) {
+	if a == nil || a.IsGateway() || !IsAllowedQuotaPlatform(a.Platform) {
 		return 0
 	}
 	if a.IsCNProvider() || !applyUSDRate {
 		return 1
 	}
 	return 7
+}
+
+// NewAPICostScaleForRequest uses the concrete target only for gateway accounts.
+// Legacy single-platform accounts retain their existing account-based formula.
+func NewAPICostScaleForRequest(a *Account, targetPlatform string) float64 {
+	if !a.IsGateway() {
+		return NewAPICostScale(a)
+	}
+	return newAPICostScaleForPlatform(targetPlatform, NewAPIApplyUSDRate(a))
+}
+
+func newAPICostScaleForPlatform(platform string, applyUSDRate bool) float64 {
+	spec, ok := domain.LookupPlatform(platform)
+	if !ok {
+		return 0
+	}
+	if spec.CNProvider || !applyUSDRate {
+		return 1
+	}
+	return 7
+}
+
+// NewAPIGatewayCostForRequest converts a successful fixed group ratio without
+// mutating the shared account, raw ratio or wallet. No fixed ratio means no
+// converted cost. Persistence in usage/profit snapshots is a separate step.
+func NewAPIGatewayCostForRequest(a *Account, targetPlatform string) (float64, bool) {
+	if !a.IsGateway() || a.Extra[UpstreamBillingProviderExtraKey] != "new_api" || !a.CostMultiplierAutoSyncEnabled() {
+		return 0, false
+	}
+	return NewAPICostToSync(decodeUpstreamBillingProbeSnapshot(a.Extra), NewAPICostScaleForRequest(a, targetPlatform))
 }
 
 func NewAPICostSyncEnabled(a *Account) bool {

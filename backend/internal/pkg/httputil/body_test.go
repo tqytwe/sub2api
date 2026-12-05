@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"compress/zlib"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -163,5 +165,47 @@ func TestReadRequestBodyWithPrealloc_RespectsIdentityEncoding(t *testing.T) {
 	}
 	if string(got) != samplePayload {
 		t.Fatalf("body mismatch: got %q", got)
+	}
+}
+
+func TestReadRequestBodyWithPrealloc_DecodedLimit(t *testing.T) {
+	for _, encoding := range []string{"gzip", "x-gzip", "deflate", "zstd"} {
+		t.Run(encoding, func(t *testing.T) {
+			var compressed bytes.Buffer
+			var w io.WriteCloser
+			switch encoding {
+			case "gzip", "x-gzip":
+				w = gzip.NewWriter(&compressed)
+			case "deflate":
+				w = zlib.NewWriter(&compressed)
+			case "zstd":
+				encoder, err := zstd.NewWriter(&compressed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				w = encoder
+			}
+			payload := bytes.Repeat([]byte("sample data\n"), 100)
+			if _, err := w.Write(payload); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			limit := int64(len(payload))
+			req := newRequestWithBody(t, compressed.Bytes(), encoding)
+			got, err := ReadRequestBodyWithPrealloc(req.WithContext(WithDecodedBodyLimit(req.Context(), limit)))
+			if err != nil || !bytes.Equal(got, payload) {
+				t.Fatalf("payload at decoded limit: len = %d, err = %v", len(got), err)
+			}
+
+			req = newRequestWithBody(t, compressed.Bytes(), encoding)
+			got, err = ReadRequestBodyWithPrealloc(req.WithContext(WithDecodedBodyLimit(req.Context(), limit-1)))
+			var maxErr *http.MaxBytesError
+			if got != nil || !errors.As(err, &maxErr) || maxErr.Limit != limit-1 {
+				t.Fatalf("payload over decoded limit: len = %d, err = %v", len(got), err)
+			}
+		})
 	}
 }

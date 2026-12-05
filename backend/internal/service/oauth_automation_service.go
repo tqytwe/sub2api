@@ -10,6 +10,8 @@ import (
 // OAuthAutomationService owns only account policy automation. Notification
 // delivery and provider credential operations remain in their own services.
 type OAuthAutomationService struct {
+	oauth429Repo       OAuth429Repository
+	oauth429Routing    OAuth429RoutingPolicy
 	settings           SettingRepository
 	accounts           AccountRepository
 	autoGroups         GroupRepository
@@ -43,6 +45,9 @@ func (s *OAuthAutomationService) Start() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
+	if s.oauth429Repo != nil {
+		s.startOAuth429Observations(ctx, s.oauth429Repo, s.oauth429Routing)
+	}
 	s.fallbackSharedJobs.Store(true)
 	s.wg.Add(1)
 	go s.runAutoConfig(ctx)

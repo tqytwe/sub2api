@@ -93,6 +93,20 @@ func (s *APIKeyService) validateAPIKeyGroups(ctx context.Context, user *User, id
 // PinAPIKeyGroup keeps an existing call's billing identity while rechecking its
 // current binding and permission. It never probes or ranks another group.
 func (s *APIKeyService) PinAPIKeyGroup(ctx context.Context, key *APIKey, id int64) (*APIKey, error) {
+	if s.UsesRegionalAuth() {
+		return nil, ErrRegionalAuthUnavailable
+	}
+	enabled, err := s.multiGroupEnabled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		var err error
+		key, err = primaryGroupOnly(key)
+		if err != nil {
+			return nil, err
+		}
+	}
 	bound := false
 	for _, candidate := range key.ConfiguredGroupIDs() {
 		if candidate == id {
@@ -110,7 +124,14 @@ func (s *APIKeyService) PinAPIKeyGroup(ctx context.Context, key *APIKey, id int6
 	if key.User == nil || !group.IsActive() || !s.canUserBindGroup(ctx, key.User, group) {
 		return nil, ErrGroupNotAllowed
 	}
-	return s.apiKeyWithGroup(ctx, key, group)
+	selected, err := s.apiKeyWithGroup(ctx, key, group)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		return primaryGroupOnly(selected)
+	}
+	return selected, nil
 }
 
 func (s *APIKeyService) apiKeyWithGroup(ctx context.Context, key *APIKey, group *Group) (*APIKey, error) {
@@ -138,6 +159,15 @@ func (s *APIKeyService) apiKeyWithGroup(ctx context.Context, key *APIKey, group 
 // BillingGroups exposes only groups bound to this key and still permitted for
 // its owner. Inactive groups remain visible with their status in the declaration.
 func (s *APIKeyService) BillingGroups(ctx context.Context, key *APIKey) ([]*APIKey, error) {
+	if s.UsesRegionalAuth() {
+		return nil, ErrRegionalAuthUnavailable
+	}
+	policyKey, policyErr := s.applyGroupPolicy(ctx, key)
+	if policyErr != nil {
+		return nil, policyErr
+	}
+	key = policyKey
+
 	if key == nil || key.User == nil {
 		return nil, ErrGroupNotAllowed
 	}
@@ -171,6 +201,15 @@ type apiKeyGroupCandidate struct {
 // effective token multiplier (including user overrides and peak hours). Equal
 // rates prefer lower load, with randomized ties to avoid a permanent hot group.
 func (s *APIKeyService) SelectRequestGroup(ctx context.Context, key *APIKey, models []string, kind string, subscriptions *SubscriptionService, accepts func(*APIKey) bool, checkBilling bool) (*APIKey, error) {
+	if s.UsesRegionalAuth() {
+		return nil, ErrRegionalAuthUnavailable
+	}
+	policyKey, policyErr := s.applyGroupPolicy(ctx, key)
+	if policyErr != nil {
+		return nil, policyErr
+	}
+	key = policyKey
+
 	if key == nil || len(key.ConfiguredGroupIDs()) < 2 {
 		return key, nil
 	}
