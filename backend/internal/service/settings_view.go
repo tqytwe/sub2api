@@ -12,13 +12,18 @@ func firstNonEmpty(values ...string) string {
 }
 
 type SystemSettings struct {
+	OpenAICodexTicketHarvestScope       CodexTicketHarvestScope
+	OpenAICodexTicketStrictResponse     bool
+	OpenAICodexTicketCandyObservation   bool
+	OpenAICodexTicketFailClosed         bool
+	OpenAICodexTicketStrategy           string
 	RegistrationEnabled                 bool
+	LoginRateLimitEnabled               bool // 登录频率限制与失败 IP 封禁（默认开启）
+	RegistrationIPLimitEnabled          bool // 同一 IP 最多注册两个账号（默认开启）
 	EmailVerifyEnabled                  bool
 	RegistrationEmailSuffixWhitelist    []string
-	RegistrationEmailDomainQuotaEnabled bool
-	RegistrationIPLimitEnabled          bool
-	RegistrationEmailAliasBlockEnabled  bool
-	LoginRateLimitEnabled               bool
+	RegistrationEmailAliasBlockEnabled  bool // 屏蔽 Gmail 点号、+标签及域名尾点注册（默认开启）
+	RegistrationEmailDomainQuotaEnabled bool // 白名单非空时放行非白名单域名限量注册（默认关闭）
 	PromoCodeEnabled                    bool
 	PasswordResetEnabled                bool
 	FrontendURL                         string
@@ -38,12 +43,12 @@ type SystemSettings struct {
 	SMTPUsername           string
 	SMTPPassword           string
 	SMTPPasswordConfigured bool
-	EmailProvider          string
-	ResendAPIKeyConfigured bool
-	ResendAPIKeyEncrypted  string `json:"-"`
 	SMTPFrom               string
 	SMTPFromName           string
 	SMTPUseTLS             bool
+	EmailProvider          string
+	ResendAPIKeyConfigured bool
+	ResendAPIKeyEncrypted  string
 
 	TurnstileEnabled                       bool
 	TurnstileSiteKey                       string
@@ -161,46 +166,31 @@ type SystemSettings struct {
 	APIBaseURL                  string
 	ContactInfo                 string
 	DocURL                      string
-	SupportContact              SupportContactConfig
-	SupportContactProvided      bool
 	HomeContent                 string
 	CompactHomeEnabled          bool
 	HideCcsImportButton         bool
 	PurchaseSubscriptionEnabled bool
-	SubscriptionEnabled         bool
-	APIKeyMultiGroupEnabled     bool
 	PurchaseSubscriptionURL     string
 	TableDefaultPageSize        int
 	TablePageSizeOptions        []int
 	CustomMenuItems             string // JSON array of custom menu items
 	CustomEndpoints             string // JSON array of custom endpoints
 
-	DefaultConcurrency           int
-	DefaultBalance               float64
-	RiskControlEnabled           bool
-	CyberSessionBlockEnabled     bool
-	CyberPolicyUserAllowlist     string
-	CyberSessionBlockTTLSeconds  int
-	AffiliateEnabled             bool
-	AffiliateRebateRate          float64
-	AffiliateRebateFreezeHours   int
-	AffiliateRebateDurationDays  int
-	AffiliateRebatePerInviteeCap float64
-	AdminRechargeRebateEnabled   bool
-
-	// User sidebar — Play growth features (opt-in via public settings)
-	PublicModelsEnabled  bool `json:"public_models_enabled"`
-	ImageStudioEnabled   bool `json:"image_studio_enabled"`
-	NextChatEnabled      bool `json:"nextchat_enabled"`
-	SoraClientEnabled    bool `json:"sora_client_enabled"`
-	PlayCheckinEnabled   bool `json:"play_checkin_enabled"`
-	PlayArenaEnabled     bool `json:"play_arena_enabled"`
-	PlayBlindboxEnabled  bool `json:"play_blindbox_enabled"`
-	PlayQuizEnabled      bool `json:"play_quiz_enabled"`
-	PlayAgentTeamEnabled bool `json:"play_agent_team_enabled"`
-
-	DefaultUserRPMLimit  int
-	DefaultSubscriptions []DefaultSubscriptionSetting
+	DefaultConcurrency                int
+	DefaultBalance                    float64
+	RiskControlEnabled                bool
+	CyberSessionBlockEnabled          bool
+	CyberSessionBlockTTLSeconds       int
+	CyberSessionIdentityStrictEnabled bool
+	AffiliateEnabled                  bool
+	AffiliateRebateRate               float64
+	AffiliateRebateFreezeHours        int
+	AffiliateRebateDurationDays       int
+	AffiliateRebatePerInviteeCap      float64
+	AdminRechargeRebateEnabled        bool
+	DefaultUserRPMLimit               int
+	DefaultSubscriptions              []DefaultSubscriptionSetting
+	CyberPolicyUserAllowlist          string
 
 	// Model fallback configuration
 	EnableModelFallback      bool   `json:"enable_model_fallback"`
@@ -219,6 +209,8 @@ type SystemSettings struct {
 	OpsQueryModeDefault          string
 	OpsMetricsIntervalSeconds    int
 
+	ExcelBPSEnabled bool `json:"excel_bps_enabled"`
+
 	// Channel Monitor feature
 	ChannelMonitorEnabled                bool   `json:"channel_monitor_enabled"`
 	ChannelMonitorMode                   string `json:"channel_monitor_mode"`
@@ -226,33 +218,32 @@ type SystemSettings struct {
 	ChannelMonitorHideThroughput         bool   `json:"channel_monitor_hide_throughput"`
 	ChannelMonitorShowQuota              bool   `json:"channel_monitor_show_quota"`
 	ChannelMonitorHideUserRanking        bool   `json:"channel_monitor_hide_user_ranking"`
+	PrismBrowserEnabled                  bool   `json:"prism_browser_enabled"`
+	PrismBrowserBaseURL                  string `json:"prism_browser_base_url"`
+	PrismBrowserAPIKeyConfigured         bool   `json:"prism_browser_api_key_configured"`
+	PrismBrowserAPIKey                   string `json:"-"`
 
 	// Grok model mapping policy (admin settings; empty mapping falls back to these).
-	GrokDefaultTextModel                 string         `json:"grok_default_text_model"`
-	GrokCrossClientModelMapEnabled       bool           `json:"grok_cross_client_model_map_enabled"`
-	GrokDefaultBaseURLMode               string         `json:"grok_default_base_url_mode"`
-	AccountSchedulingThresholds          map[string]int `json:"account_scheduling_thresholds"`
-	GrokVideoSourceURLEnabled            bool           `json:"grok_video_source_url_enabled"`
-	ExcelBPSImageMode                    string         `json:"excel_bps_image_mode"`
-	ExcelBPSImageRelayEnabled            bool           `json:"excel_bps_image_relay_enabled"`
-	ExcelBPSImageBaseURL                 string         `json:"excel_bps_image_base_url"`
-	ExcelBPSImageBodyLimitMiB            int            `json:"excel_bps_image_body_limit_mib"`
-	ExcelBPSImageBudgetMiB               int            `json:"excel_bps_image_budget_mib"`
-	ExcelBPSImageMaxRequests             int            `json:"excel_bps_image_max_requests"`
-	ExcelBPSImageMaxImageMiB             int            `json:"excel_bps_image_max_image_mib"`
-	ExcelBPSImageMaxImages               int            `json:"excel_bps_image_max_images"`
-	ExcelBPSImageLimitPolicy             string         `json:"excel_bps_image_limit_policy"`
-	ExcelBPSImageWarningRemaining        int            `json:"excel_bps_image_warning_remaining"`
-	ExcelBPSImageCompactReserve          int            `json:"excel_bps_image_compact_reserve"`
-	ExcelBPSImageMaxTotalMiB             int            `json:"excel_bps_image_max_total_mib"`
-	ExcelBPSImageStorageMiB              int            `json:"excel_bps_image_storage_mib"`
-	ExcelBPSImageStorageEntries          int            `json:"excel_bps_image_storage_entries"`
-	ExcelBPSImageTTLMinutes              int            `json:"excel_bps_image_ttl_minutes"`
-	OpenAI409OmitEncryptedHistoryEnabled bool           `json:"openai_409_omit_encrypted_history_enabled"`
-	OpenAI400OmitEncryptedHistoryEnabled bool           `json:"openai_400_omit_encrypted_history_enabled"`
+	GrokDefaultTextModel                 string `json:"grok_default_text_model"`
+	GrokCrossClientModelMapEnabled       bool   `json:"grok_cross_client_model_map_enabled"`
+	GrokDefaultBaseURLMode               string `json:"grok_default_base_url_mode"`
+	GrokVideoSourceURLEnabled            bool   `json:"grok_video_source_url_enabled"`
+	OpenAI409OmitEncryptedHistoryEnabled bool   `json:"openai_409_omit_encrypted_history_enabled"`
+	OpenAI400OmitEncryptedHistoryEnabled bool   `json:"openai_400_omit_encrypted_history_enabled"`
 
 	// Available Channels feature (user-facing aggregate view)
 	AvailableChannelsEnabled bool `json:"available_channels_enabled"`
+
+	// Pelican showcase (user-facing gallery of scheduled Pelican HTML results)
+	PelicanShowcaseEnabled bool                  `json:"pelican_showcase_enabled"`
+	PelicanShowcase        PelicanShowcaseConfig `json:"pelican_showcase_config"`
+
+	// Subscription feature switch: gates the whole user-facing subscription surface
+	// (sidebar entries, purchase-page subscription tab, header progress badge,
+	// usage billing-type filter, /subscriptions route). Pairs with PaymentBalanceDisabled
+	// to form the admin-facing "site billing mode" selector.
+	SubscriptionEnabled     bool `json:"subscription_enabled"`
+	APIKeyMultiGroupEnabled bool `json:"api_key_multi_group_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
 	ModelPlazaEnabled       bool                       `json:"model_plaza_enabled"`
@@ -288,20 +279,25 @@ type SystemSettings struct {
 	EnableClientDatelineNormalization      bool   // 是否对 Anthropic OAuth/SetupToken 请求体做客户端 dateline 归一化（默认 true）
 	RewriteMessageCacheControl             bool   // 是否改写 messages[*].content[*].cache_control（默认 false）
 	AntigravityUserAgentVersion            string // Antigravity 上游 User-Agent 版本号；空值使用配置/默认值
-	OpenAICodexUserAgent                   string // OpenAI Codex 上游完整 User-Agent；空值由 Codex 客户端版本号拼出标准 TUI UA
+	OpenAICodexUserAgent                   string // OpenAI Codex 上游完整 User-Agent；空值由 Codex 客户端版本号拼出标准 CLI UA
 	OpenAICodexClientVersion               string // 出站声明的 Codex 客户端版本号（管理员覆写）；空值跟随自动同步值
 	OpenAICodexClientVersionSynced         string // 自动同步到的官方最新稳定版版本号（只读展示）
 	OpenAICodexVersionAutoSyncEnabled      bool   // 是否启用 Codex 客户端版本号自动同步（默认 true）
-	OpenAIRequestTimezoneEnabled           bool   // OpenAI 请求时区改写总开关（默认关闭）
-	ClaudeCodeClientVersion                string // 出站声明的 Claude Code CLI 客户端版本号（管理员覆写）；空值跟随自动同步值
-	ClaudeCodeClientVersionSynced          string // 自动同步到的官方最新版本号（只读展示）
-	ClaudeCodeVersionAutoSyncEnabled       bool   // 是否启用 Claude Code 客户端版本号自动同步（默认 true）
-	MinCodexVersion                        string // codex_cli_only 最低 Codex 引擎版本；空=不检查
-	MaxCodexVersion                        string // codex_cli_only 最高 Codex 引擎版本；空=不检查
-	CodexCLIOnlyBlacklist                  string // codex_cli_only 全局黑名单 JSON（[]AllowedClientEntry，OR deny）
-	CodexCLIOnlyWhitelist                  string // codex_cli_only 全局白名单 JSON（[]AllowedClientEntry，AND allow）
-	CodexCLIOnlyAllowAppServerClients      bool   // codex_cli_only App Server 开关：对未列名客户端开闸（默认 false）
-	CodexCLIOnlyEngineFingerprintSignals   string // codex_cli_only 引擎指纹门信号列表 JSON（[]EngineFingerprintSignal）
+	OpenAIRequestTimezoneEnabled           bool   // Rewrite request timezones; enabled by default.
+	OpenAIRequestTimezoneAuto              bool   // Resolve timezone through actual egress by default; false retains manual mode.
+	OpenAICodexTicketEnabled               bool   // Codex 292 打票总开关；关闭则不打票不注入
+	OpenAICodexTicketHarvestProxyURL       string // Codex 292 打票代理 URL；空则回退 yaml/env
+	OpenAICodexTicketStaticProxyURL        string
+	OpenAICodexTicketModels                []string // Codex 292 打票模型列表；缺失时回退 yaml/env
+	MinCodexVersion                        string   // codex_cli_only 最低 Codex 引擎版本；空=不检查
+	MaxCodexVersion                        string   // codex_cli_only 最高 Codex 引擎版本；空=不检查
+	CodexCLIOnlyBlacklist                  string   // codex_cli_only 全局黑名单 JSON（[]AllowedClientEntry，OR deny）
+	CodexCLIOnlyWhitelist                  string   // codex_cli_only 全局白名单 JSON（[]AllowedClientEntry，AND allow）
+	CodexCLIOnlyAllowAppServerClients      bool     // codex_cli_only App Server 开关：对未列名客户端开闸（默认 false）
+	CodexCLIOnlyEngineFingerprintSignals   string   // codex_cli_only 引擎指纹门信号列表 JSON（[]EngineFingerprintSignal）
+	ClaudeCodeClientVersion                string   // 出站声明的 Claude Code CLI 客户端版本号（管理员覆写）；空值跟随自动同步值
+	ClaudeCodeClientVersionSynced          string   // 自动同步到的官方最新版本号（只读展示）
+	ClaudeCodeVersionAutoSyncEnabled       bool     // 是否启用 Claude Code 客户端版本号自动同步（默认 true）
 
 	// Web Search Emulation
 	WebSearchEmulationEnabled bool // 是否启用 web search 模拟
@@ -341,17 +337,10 @@ type SystemSettings struct {
 	OpenAIAdvancedSchedulerEffectiveWeightPreviousResponse string
 	OpenAIAdvancedSchedulerEffectiveWeightSessionSticky    string
 
-	BillingSurchargeEnabled bool
-	BillingSurchargeMode    string
-	BillingSurchargeValue   float64
-
 	// 余额不足提醒
-	BalanceForecastEnabled          bool
-	BalanceForecastThresholdHours   float64
-	BalanceForecastMaxNotifications int
-	BalanceLowNotifyEnabled         bool
-	BalanceLowNotifyThreshold       float64
-	BalanceLowNotifyRechargeURL     string
+	BalanceLowNotifyEnabled     bool
+	BalanceLowNotifyThreshold   float64
+	BalanceLowNotifyRechargeURL string
 
 	// 订阅到期提醒
 	SubscriptionExpiryNotifyEnabled bool
@@ -363,12 +352,36 @@ type SystemSettings struct {
 	// 系统全局默认平台配额（key = platform，nil/缺省 = 不限制）
 	DefaultPlatformQuotas map[string]*DefaultPlatformQuotaSetting `json:"default_platform_quotas"`
 
+	// 系统全局账号自动停调阈值（key = platform，100 = disabled）
+	AccountSchedulingThresholds map[string]int `json:"account_scheduling_thresholds"`
+
 	// 允许终端用户在用量页查看自己的失败请求
-	AllowUserViewErrorRequests bool
-	ErrorRequestsBalanceMode   string
-	UsageShowCacheRate         bool
-	UsageShowCacheRateToUsers  bool
-	UsageShowLongContextBadge  bool
+	ErrorRequestsBalanceMode    string
+	AllowUserViewErrorRequests  bool
+	SmartOpsHiddenMenuItems     []string // Sidebar presentation only; does not disable jobs or routes.
+	RequestCaptureEnabled       bool
+	RequestCaptureQuotaMiB      int64
+	RequestCaptureRetentionDays int
+	// 使用详情中长上下文计费 x2 徽标的展示开关（默认开启）
+	ExcelBPSImageMode                     string
+	UsageShowLongContextBadge             bool
+	UsageShowCacheRate                    bool
+	UsageShowCacheRateToUsers             bool
+	UsageShowUpstreamResponseModelToUsers bool
+	ExcelBPSImageRelayEnabled             bool
+	ExcelBPSImageBaseURL                  string
+	ExcelBPSImageBodyLimitMiB             int
+	ExcelBPSImageBudgetMiB                int
+	ExcelBPSImageMaxRequests              int
+	ExcelBPSImageMaxImageMiB              int
+	ExcelBPSImageMaxImages                int
+	ExcelBPSImageLimitPolicy              string
+	ExcelBPSImageWarningRemaining         int
+	ExcelBPSImageCompactReserve           int
+	ExcelBPSImageMaxTotalMiB              int
+	ExcelBPSImageStorageMiB               int
+	ExcelBPSImageStorageEntries           int
+	ExcelBPSImageTTLMinutes               int
 }
 
 type DefaultSubscriptionSetting struct {
@@ -407,8 +420,6 @@ type PublicSettings struct {
 	APIBaseURL                          string
 	ContactInfo                         string
 	DocURL                              string
-	SupportContact                      SupportContactConfig
-	APIOnboarding                       APIOnboardingConfig
 	HomeContent                         string
 	CompactHomeEnabled                  bool
 	HideCcsImportButton                 bool
@@ -427,11 +438,9 @@ type PublicSettings struct {
 	WeChatOAuthMPEnabled     bool
 	WeChatOAuthMobileEnabled bool
 	BackendModeEnabled       bool
-	MCPEnabled               bool
+	MCPEnabled               bool // 由部署配置 MCP_PUBLIC_URL 决定，不可在后台修改
 	PaymentEnabled           bool
 	PaymentBalanceDisabled   bool
-	SubscriptionEnabled      bool
-	APIKeyMultiGroupEnabled  bool
 	OIDCOAuthEnabled         bool
 	OIDCOAuthProviderName    string
 	GitHubOAuthEnabled       bool
@@ -443,6 +452,10 @@ type PublicSettings struct {
 	BalanceLowNotifyThreshold   float64
 	BalanceLowNotifyRechargeURL string
 
+	// Protocol feature switches, exposed so account editors follow global controls.
+	ExcelBPSEnabled     bool `json:"excel_bps_enabled"`
+	PrismBrowserEnabled bool `json:"prism_browser_enabled"`
+
 	// Channel Monitor feature
 	ChannelMonitorEnabled                bool   `json:"channel_monitor_enabled"`
 	ChannelMonitorMode                   string `json:"channel_monitor_mode"`
@@ -451,29 +464,29 @@ type PublicSettings struct {
 	ChannelMonitorShowQuota              bool   `json:"channel_monitor_show_quota"`
 	ChannelMonitorHideUserRanking        bool   `json:"channel_monitor_hide_user_ranking"`
 
+	// Grok model mapping policy (admin settings).
+	GrokDefaultTextModel           string `json:"grok_default_text_model"`
+	GrokCrossClientModelMapEnabled bool   `json:"grok_cross_client_model_map_enabled"`
+	GrokDefaultBaseURLMode         string `json:"grok_default_base_url_mode"`
+
 	// Available Channels feature (user-facing aggregate view)
 	AvailableChannelsEnabled bool `json:"available_channels_enabled"`
 
-	// AI model marketplace foundation (opt-in, read-only in CP1A)
-	MarketplaceEnabled bool `json:"marketplace_enabled"`
+	// Pelican showcase feature (user-facing gallery; limits stay admin-only)
+	PelicanShowcaseEnabled bool `json:"pelican_showcase_enabled"`
+
+	// Subscription feature switch (see SystemSettings.SubscriptionEnabled)
+	SubscriptionEnabled     bool `json:"subscription_enabled"`
+	APIKeyMultiGroupEnabled bool `json:"api_key_multi_group_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
 	ModelPlazaEnabled       bool `json:"model_plaza_enabled"`
 	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
 
-	// Public models + Play growth features (opt-in via public settings)
-	PublicModelsEnabled  bool `json:"public_models_enabled"`
-	PlayCheckinEnabled   bool `json:"play_checkin_enabled"`
-	PlayArenaEnabled     bool `json:"play_arena_enabled"`
-	PlayBlindboxEnabled  bool `json:"play_blindbox_enabled"`
-	PlayQuizEnabled      bool `json:"play_quiz_enabled"`
-	PlayAgentTeamEnabled bool `json:"play_agent_team_enabled"`
-	ImageStudioEnabled   bool `json:"image_studio_enabled"`
-	NextChatEnabled      bool `json:"nextchat_enabled"`
-	SoraClientEnabled    bool `json:"sora_client_enabled"`
 	// Support tickets ("网站工单") feature switch
 	SupportTicketEnabled bool `json:"support_ticket_enabled"`
+	LotteryEnabled       bool `json:"lottery_enabled"`
 
 	// Affiliate (邀请返利) feature toggle
 	AffiliateEnabled bool `json:"affiliate_enabled"`
@@ -483,9 +496,16 @@ type PublicSettings struct {
 
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
-	UsageShowCacheRate         bool `json:"usage_show_cache_rate"`
-	UsageShowCacheRateToUsers  bool `json:"usage_show_cache_rate_to_users"`
-	UsageShowLongContextBadge  bool `json:"usage_show_long_context_badge"`
+
+	// 使用详情中长上下文计费 x2 徽标的展示开关（默认开启）
+	UsageShowLongContextBadge bool `json:"usage_show_long_context_badge"`
+
+	// 使用记录单条缓存率。功能默认开启；向用户展示默认关闭。
+	UsageShowCacheRate        bool `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers bool `json:"usage_show_cache_rate_to_users"`
+
+	// 是否向终端用户展示上游响应里声明的实际模型。默认关闭。
+	UsageShowUpstreamResponseModelToUsers bool `json:"usage_show_upstream_response_model_to_users"`
 }
 
 type LoginAgreementDocument struct {
@@ -601,6 +621,7 @@ func DefaultRectifierSettings() *RectifierSettings {
 		Enabled:                  true,
 		ThinkingSignatureEnabled: true,
 		ThinkingBudgetEnabled:    true,
+		APIKeySignatureEnabled:   true,
 	}
 }
 
@@ -753,7 +774,7 @@ func DefaultBetaPolicySettings() *BetaPolicySettings {
 //   - "priority"（客户端可传 "fast"，归一化为 "priority"）：fast 模式
 //   - "ultrafast"：Codex/API 的 Ultrafast 档位
 //   - "flex"：低优先级模式
-//   - 省略：normal 默认
+//   - 省略：normal 默认；策略中可用专用 "missing" 条件显式匹配
 //
 // 本策略复用 BetaPolicyAction*/BetaPolicyScope* 常量语义，只是匹配键从
 // anthropic-beta header 换成 body 的 service_tier 字段。
@@ -771,7 +792,7 @@ const (
 
 // OpenAIFastPolicyRule 单条 OpenAI fast/flex 策略规则
 type OpenAIFastPolicyRule struct {
-	ServiceTier          string   `json:"service_tier"`                     // "priority" | "ultrafast" | "flex" | "auto" | "default" | "scale" | "all"
+	ServiceTier          string   `json:"service_tier"`                     // "priority" | "ultrafast" | "flex" | "missing" | "all"
 	Action               string   `json:"action"`                           // "pass" | "filter" | "block" | "force_priority"
 	Scope                string   `json:"scope"`                            // "all" | "oauth" | "apikey" | "bedrock"
 	UserIDs              []int64  `json:"user_ids,omitempty"`               // 空=所有 Sub2API 用户；非空=仅指定 API Key 所属用户

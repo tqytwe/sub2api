@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -8,7 +9,6 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
-	"sync"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
 	"github.com/Wei-Shaw/sub2api/internal/keyrisk"
@@ -53,12 +53,12 @@ func firstNonEmpty(values ...string) string {
 
 // SettingHandler 系统设置处理器
 type SettingHandler struct {
-	keyRiskMu                sync.Mutex
 	keyRisk                  *keyrisk.Service
-	keyRiskStop              func()
 	keyRiskKeys              keyRiskAPIKeys
+	ipAuditPenaltyRelease    func(context.Context, int64, int64, string) (service.SecurityPenaltySummary, error)
+	ipAuditLogs              *service.AuditLogService
+	ipAuditPenaltySummary    func(context.Context, int64) (service.SecurityPenaltySummary, error)
 	settingService           *service.SettingService
-	openAIGatewayService     *service.OpenAIGatewayService
 	emailService             *service.EmailService
 	turnstileService         *service.TurnstileService
 	aliyunCaptchaService     *service.AliyunCaptchaService
@@ -105,113 +105,6 @@ func (h *SettingHandler) SetStepUpDeps(totpService *service.TotpService, userSer
 	h.userService = userService
 }
 
-// SetOpenAIGatewayService attaches the live scheduler source used by the
-// admin-only priority scheduling snapshot endpoint.
-func (h *SettingHandler) SetOpenAIGatewayService(gateway *service.OpenAIGatewayService) {
-	h.openAIGatewayService = gateway
-}
-
-// GetModelBillingConfig exposes the dedicated, admin-only policy contract.
-// The storage revision is returned separately so callers must use CAS when
-// saving; no billing behavior is applied by this endpoint.
-func (h *SettingHandler) GetModelBillingConfig(c *gin.Context) {
-	snapshot, err := h.settingService.GetModelBillingConfig(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, snapshot)
-}
-
-type modelBillingConfigUpdateRequest struct {
-	Config   *json.RawMessage `json:"config"`
-	Revision *string          `json:"revision"`
-}
-
-// SaveModelBillingConfig validates model/group scope and performs a revisioned
-// write. It intentionally does not run request billing or mutate usage data.
-func (h *SettingHandler) SaveModelBillingConfig(c *gin.Context) {
-	var req modelBillingConfigUpdateRequest
-	if err := c.ShouldBindJSON(&req); err != nil || req.Config == nil || req.Revision == nil {
-		response.BadRequest(c, "config and revision are required")
-		return
-	}
-	snapshot, err := h.settingService.SaveModelBillingConfigJSON(c.Request.Context(), *req.Config, *req.Revision)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, snapshot)
-}
-
-func (h *SettingHandler) GetPriorityScheduling(c *gin.Context) {
-	cfg, err := h.settingService.GetPrioritySchedulingConfig(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, cfg)
-}
-
-func (h *SettingHandler) SavePriorityScheduling(c *gin.Context) {
-	payload, err := c.GetRawData()
-	if err != nil {
-		response.BadRequest(c, "invalid priority scheduling configuration")
-		return
-	}
-	cfg, err := h.settingService.GetPrioritySchedulingConfig(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	if err := json.Unmarshal(payload, &cfg); err != nil {
-		response.BadRequest(c, "invalid priority scheduling configuration")
-		return
-	}
-	if err := service.ValidatePrioritySchedulingConfig(cfg); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	if err := h.settingService.SavePrioritySchedulingConfig(c.Request.Context(), cfg); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, cfg)
-}
-
-func (h *SettingHandler) PrioritySchedulingSnapshot(c *gin.Context) {
-	cfg, err := h.settingService.GetPrioritySchedulingConfig(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	metrics := service.OpenAIAccountSchedulerMetricsSnapshot{}
-	if h.openAIGatewayService != nil {
-		metrics = h.openAIGatewayService.SnapshotOpenAIAccountSchedulerMetrics()
-	}
-	var history any
-	historyStatus := "unavailable"
-	historyReady := false
-	var candidates any
-	if h.openAIGatewayService != nil {
-		if observed := h.openAIGatewayService.PrioritySchedulingSnapshot(); observed != nil {
-			history = observed
-			historyStatus = observed.HistoryStatus
-			historyReady = observed.HistoryReady
-			candidates = observed.Candidates
-		}
-	}
-	snapshot := gin.H{
-		"config":         cfg,
-		"metrics":        metrics,
-		"history_status": historyStatus,
-		"history_ready":  historyReady,
-		"history":        history,
-		"candidates":     candidates,
-	}
-	response.Success(c, gin.H{"snapshot": snapshot})
-}
-
 // GetSettings 获取所有系统设置
 // GET /api/v1/admin/settings
 func (h *SettingHandler) GetSettings(c *gin.Context) {
@@ -248,12 +141,12 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 
 	payload := dto.SystemSettings{
 		RegistrationEnabled:                                    settings.RegistrationEnabled,
+		LoginRateLimitEnabled:                                  settings.LoginRateLimitEnabled,
+		RegistrationIPLimitEnabled:                             settings.RegistrationIPLimitEnabled,
 		EmailVerifyEnabled:                                     settings.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:                       settings.RegistrationEmailSuffixWhitelist,
-		RegistrationEmailDomainQuotaEnabled:                    settings.RegistrationEmailDomainQuotaEnabled,
-		RegistrationIPLimitEnabled:                             settings.RegistrationIPLimitEnabled,
 		RegistrationEmailAliasBlockEnabled:                     settings.RegistrationEmailAliasBlockEnabled,
-		LoginRateLimitEnabled:                                  settings.LoginRateLimitEnabled,
+		RegistrationEmailDomainQuotaEnabled:                    settings.RegistrationEmailDomainQuotaEnabled,
 		PromoCodeEnabled:                                       settings.PromoCodeEnabled,
 		PasswordResetEnabled:                                   settings.PasswordResetEnabled,
 		FrontendURL:                                            settings.FrontendURL,
@@ -275,11 +168,11 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		SMTPPort:                                               settings.SMTPPort,
 		SMTPUsername:                                           settings.SMTPUsername,
 		SMTPPasswordConfigured:                                 settings.SMTPPasswordConfigured,
-		EmailProvider:                                          settings.EmailProvider,
-		ResendAPIKeyConfigured:                                 settings.ResendAPIKeyConfigured,
 		SMTPFrom:                                               settings.SMTPFrom,
 		SMTPFromName:                                           settings.SMTPFromName,
 		SMTPUseTLS:                                             settings.SMTPUseTLS,
+		EmailProvider:                                          settings.EmailProvider,
+		ResendAPIKeyConfigured:                                 settings.ResendAPIKeyConfigured,
 		TurnstileEnabled:                                       settings.TurnstileEnabled,
 		TurnstileSiteKey:                                       settings.TurnstileSiteKey,
 		TurnstileSecretKeyConfigured:                           settings.TurnstileSecretKeyConfigured,
@@ -371,7 +264,6 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		APIBaseURL:                                             settings.APIBaseURL,
 		ContactInfo:                                            settings.ContactInfo,
 		DocURL:                                                 settings.DocURL,
-		SupportContact:                                         settings.SupportContact,
 		HomeContent:                                            settings.HomeContent,
 		CompactHomeEnabled:                                     settings.CompactHomeEnabled,
 		HideCcsImportButton:                                    settings.HideCcsImportButton,
@@ -387,6 +279,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		CyberSessionBlockEnabled:                               settings.CyberSessionBlockEnabled,
 		CyberPolicyUserAllowlist:                               settings.CyberPolicyUserAllowlist,
 		CyberSessionBlockTTLSeconds:                            settings.CyberSessionBlockTTLSeconds,
+		CyberSessionIdentityStrictEnabled:                      settings.CyberSessionIdentityStrictEnabled,
 		AffiliateRebateRate:                                    settings.AffiliateRebateRate,
 		AffiliateRebateFreezeHours:                             settings.AffiliateRebateFreezeHours,
 		AffiliateRebateDurationDays:                            settings.AffiliateRebateDurationDays,
@@ -425,6 +318,17 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		OpenAICodexClientVersionSynced:                         settings.OpenAICodexClientVersionSynced,
 		OpenAICodexVersionAutoSyncEnabled:                      settings.OpenAICodexVersionAutoSyncEnabled,
 		OpenAIRequestTimezoneEnabled:                           settings.OpenAIRequestTimezoneEnabled,
+		OpenAIRequestTimezoneAuto:                              settings.OpenAIRequestTimezoneAuto,
+		OpenAICodexTicketEnabled:                               settings.OpenAICodexTicketEnabled,
+		OpenAICodexTicketHarvestProxyURL:                       service.MaskProxyURL(settings.OpenAICodexTicketHarvestProxyURL),
+		OpenAICodexTicketStaticProxyURL:                        service.MaskProxyURL(settings.OpenAICodexTicketStaticProxyURL),
+		OpenAICodexTicketHarvestScope:                          settings.OpenAICodexTicketHarvestScope,
+		OpenAICodexTicketStrategy:                              settings.OpenAICodexTicketStrategy,
+		OpenAICodexTicketStrictResponse:                        settings.OpenAICodexTicketStrictResponse,
+		OpenAICodexTicketCandyObservation:                      settings.OpenAICodexTicketCandyObservation,
+		OpenAICodexTicketFailClosed:                            settings.OpenAICodexTicketFailClosed,
+		OpenAICodexTicketHarvestProxyConfigured:                strings.TrimSpace(settings.OpenAICodexTicketHarvestProxyURL) != "",
+		OpenAICodexTicketModels:                                settings.OpenAICodexTicketModels,
 		ClaudeCodeClientVersion:                                settings.ClaudeCodeClientVersion,
 		ClaudeCodeClientVersionSynced:                          settings.ClaudeCodeClientVersionSynced,
 		ClaudeCodeVersionAutoSyncEnabled:                       settings.ClaudeCodeVersionAutoSyncEnabled,
@@ -466,12 +370,6 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		OpenAIAdvancedSchedulerEffectiveWeightUpstreamCost:     settings.OpenAIAdvancedSchedulerEffectiveWeightUpstreamCost,
 		OpenAIAdvancedSchedulerEffectiveWeightPreviousResponse: settings.OpenAIAdvancedSchedulerEffectiveWeightPreviousResponse,
 		OpenAIAdvancedSchedulerEffectiveWeightSessionSticky:    settings.OpenAIAdvancedSchedulerEffectiveWeightSessionSticky,
-		BillingSurchargeEnabled:                                settings.BillingSurchargeEnabled,
-		BillingSurchargeMode:                                   settings.BillingSurchargeMode,
-		BillingSurchargeValue:                                  settings.BillingSurchargeValue,
-		BalanceForecastEnabled:                                 settings.BalanceForecastEnabled,
-		BalanceForecastThresholdHours:                          settings.BalanceForecastThresholdHours,
-		BalanceForecastMaxNotifications:                        settings.BalanceForecastMaxNotifications,
 		BalanceLowNotifyEnabled:                                settings.BalanceLowNotifyEnabled,
 		BalanceLowNotifyThreshold:                              settings.BalanceLowNotifyThreshold,
 		BalanceLowNotifyRechargeURL:                            settings.BalanceLowNotifyRechargeURL,
@@ -506,36 +404,26 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		PaymentAlipayMobilePrecreateDeepLink:                   paymentCfg.AlipayMobilePrecreateDeepLink,
 
 		ChannelMonitorEnabled:                settings.ChannelMonitorEnabled,
+		ExcelBPSEnabled:                      settings.ExcelBPSEnabled,
 		ChannelMonitorMode:                   settings.ChannelMonitorMode,
 		ChannelMonitorDefaultIntervalSeconds: settings.ChannelMonitorDefaultIntervalSeconds,
 		ChannelMonitorHideThroughput:         settings.ChannelMonitorHideThroughput,
 		ChannelMonitorShowQuota:              settings.ChannelMonitorShowQuota,
 		ChannelMonitorHideUserRanking:        settings.ChannelMonitorHideUserRanking,
+		PrismBrowserEnabled:                  settings.PrismBrowserEnabled,
+		PrismBrowserBaseURL:                  settings.PrismBrowserBaseURL,
+		PrismBrowserAPIKeyConfigured:         settings.PrismBrowserAPIKeyConfigured,
 
 		GrokDefaultTextModel:                 settings.GrokDefaultTextModel,
 		GrokCrossClientModelMapEnabled:       settings.GrokCrossClientModelMapEnabled,
 		GrokDefaultBaseURLMode:               settings.GrokDefaultBaseURLMode,
-		AccountSchedulingThresholds:          settings.AccountSchedulingThresholds,
 		GrokVideoSourceURLEnabled:            settings.GrokVideoSourceURLEnabled,
-		ExcelBPSImageMode:                    settings.ExcelBPSImageMode,
-		ExcelBPSImageRelayEnabled:            settings.ExcelBPSImageRelayEnabled,
-		ExcelBPSImageBaseURL:                 settings.ExcelBPSImageBaseURL,
-		ExcelBPSImageBodyLimitMiB:            settings.ExcelBPSImageBodyLimitMiB,
-		ExcelBPSImageBudgetMiB:               settings.ExcelBPSImageBudgetMiB,
-		ExcelBPSImageMaxRequests:             settings.ExcelBPSImageMaxRequests,
-		ExcelBPSImageMaxImageMiB:             settings.ExcelBPSImageMaxImageMiB,
-		ExcelBPSImageMaxImages:               settings.ExcelBPSImageMaxImages,
-		ExcelBPSImageLimitPolicy:             settings.ExcelBPSImageLimitPolicy,
-		ExcelBPSImageWarningRemaining:        settings.ExcelBPSImageWarningRemaining,
-		ExcelBPSImageCompactReserve:          settings.ExcelBPSImageCompactReserve,
-		ExcelBPSImageMaxTotalMiB:             settings.ExcelBPSImageMaxTotalMiB,
-		ExcelBPSImageStorageMiB:              settings.ExcelBPSImageStorageMiB,
-		ExcelBPSImageStorageEntries:          settings.ExcelBPSImageStorageEntries,
-		ExcelBPSImageTTLMinutes:              settings.ExcelBPSImageTTLMinutes,
 		OpenAI409OmitEncryptedHistoryEnabled: settings.OpenAI409OmitEncryptedHistoryEnabled,
 		OpenAI400OmitEncryptedHistoryEnabled: settings.OpenAI400OmitEncryptedHistoryEnabled,
 
 		AvailableChannelsEnabled: settings.AvailableChannelsEnabled,
+		PelicanShowcaseEnabled:   settings.PelicanShowcaseEnabled,
+		PelicanShowcase:          settings.PelicanShowcase,
 		SubscriptionEnabled:      settings.SubscriptionEnabled,
 		APIKeyMultiGroupEnabled:  settings.APIKeyMultiGroupEnabled,
 
@@ -546,25 +434,37 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		ModelPlazaUSDToCNYRate:  settings.ModelPlazaUSDToCNYRate,
 		ModelPlazaCurrency:      settings.ModelPlazaCurrency,
 
-		PublicModelsEnabled:  settings.PublicModelsEnabled,
 		SupportTicketEnabled: settings.SupportTicketEnabled,
 		SupportTicket:        settings.SupportTicket,
 
 		AffiliateEnabled: settings.AffiliateEnabled,
 
-		ImageStudioEnabled:   settings.ImageStudioEnabled,
-		NextChatEnabled:      settings.NextChatEnabled,
-		PlayCheckinEnabled:   settings.PlayCheckinEnabled,
-		PlayArenaEnabled:     settings.PlayArenaEnabled,
-		PlayBlindboxEnabled:  settings.PlayBlindboxEnabled,
-		PlayQuizEnabled:      settings.PlayQuizEnabled,
-		PlayAgentTeamEnabled: settings.PlayAgentTeamEnabled,
-
-		AllowUserViewErrorRequests: settings.AllowUserViewErrorRequests,
-		ErrorRequestsBalanceMode:   settings.ErrorRequestsBalanceMode,
-		UsageShowCacheRate:         settings.UsageShowCacheRate,
-		UsageShowCacheRateToUsers:  settings.UsageShowCacheRateToUsers,
-		UsageShowLongContextBadge:  settings.UsageShowLongContextBadge,
+		AccountSchedulingThresholds:           settings.AccountSchedulingThresholds,
+		ErrorRequestsBalanceMode:              settings.ErrorRequestsBalanceMode,
+		AllowUserViewErrorRequests:            settings.AllowUserViewErrorRequests,
+		UsageShowLongContextBadge:             settings.UsageShowLongContextBadge,
+		UsageShowCacheRate:                    settings.UsageShowCacheRate,
+		UsageShowCacheRateToUsers:             settings.UsageShowCacheRateToUsers,
+		UsageShowUpstreamResponseModelToUsers: settings.UsageShowUpstreamResponseModelToUsers,
+		SmartOpsHiddenMenuItems:               settings.SmartOpsHiddenMenuItems,
+		RequestCaptureEnabled:                 settings.RequestCaptureEnabled,
+		RequestCaptureQuotaMiB:                settings.RequestCaptureQuotaMiB,
+		RequestCaptureRetentionDays:           settings.RequestCaptureRetentionDays,
+		ExcelBPSImageMode:                     settings.ExcelBPSImageMode,
+		ExcelBPSImageRelayEnabled:             settings.ExcelBPSImageRelayEnabled,
+		ExcelBPSImageBaseURL:                  settings.ExcelBPSImageBaseURL,
+		ExcelBPSImageBodyLimitMiB:             settings.ExcelBPSImageBodyLimitMiB,
+		ExcelBPSImageBudgetMiB:                settings.ExcelBPSImageBudgetMiB,
+		ExcelBPSImageMaxRequests:              settings.ExcelBPSImageMaxRequests,
+		ExcelBPSImageMaxImageMiB:              settings.ExcelBPSImageMaxImageMiB,
+		ExcelBPSImageLimitPolicy:              settings.ExcelBPSImageLimitPolicy,
+		ExcelBPSImageWarningRemaining:         settings.ExcelBPSImageWarningRemaining,
+		ExcelBPSImageCompactReserve:           settings.ExcelBPSImageCompactReserve,
+		ExcelBPSImageMaxImages:                settings.ExcelBPSImageMaxImages,
+		ExcelBPSImageMaxTotalMiB:              settings.ExcelBPSImageMaxTotalMiB,
+		ExcelBPSImageStorageMiB:               settings.ExcelBPSImageStorageMiB,
+		ExcelBPSImageStorageEntries:           settings.ExcelBPSImageStorageEntries,
+		ExcelBPSImageTTLMinutes:               settings.ExcelBPSImageTTLMinutes,
 	}
 
 	// OpenAI fast policy (stored under a dedicated setting key)

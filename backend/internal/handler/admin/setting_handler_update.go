@@ -4,17 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/Wei-Shaw/sub2api/internal/service/basispoints"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -22,14 +25,23 @@ import (
 
 // UpdateSettingsRequest 更新设置请求
 type UpdateSettingsRequest struct {
+	ExcelBPSEnabled                   *bool                            `json:"excel_bps_enabled"`
+	OpenAICodexTicketHarvestScope     *service.CodexTicketHarvestScope `json:"openai_codex_ticket_harvest_scope"`
+	OpenAICodexTicketStrictResponse   *bool                            `json:"openai_codex_ticket_strict_response"`
+	OpenAICodexTicketCandyObservation *bool                            `json:"openai_codex_ticket_candy_observation"`
+	OpenAICodexTicketFailClosed       *bool                            `json:"openai_codex_ticket_fail_closed"`
+	OpenAICodexTicketStrategy         *string                          `json:"openai_codex_ticket_strategy"`
+	PrismBrowserEnabled               bool                             `json:"prism_browser_enabled"`
+	PrismBrowserBaseURL               string                           `json:"prism_browser_base_url"`
+	PrismBrowserAPIKey                string                           `json:"prism_browser_api_key"`
 	// 注册设置
 	RegistrationEnabled                 bool                         `json:"registration_enabled"`
+	LoginRateLimitEnabled               *bool                        `json:"login_rate_limit_enabled"`      // 省略=保持现值
+	RegistrationIPLimitEnabled          *bool                        `json:"registration_ip_limit_enabled"` // 省略=保持现值
 	EmailVerifyEnabled                  bool                         `json:"email_verify_enabled"`
 	RegistrationEmailSuffixWhitelist    []string                     `json:"registration_email_suffix_whitelist"`
+	RegistrationEmailAliasBlockEnabled  *bool                        `json:"registration_email_alias_block_enabled"`  // 省略时保留现值
 	RegistrationEmailDomainQuotaEnabled *bool                        `json:"registration_email_domain_quota_enabled"` // 非白名单域名限量注册开关（省略=保持现值）
-	RegistrationIPLimitEnabled          *bool                        `json:"registration_ip_limit_enabled"`
-	RegistrationEmailAliasBlockEnabled  *bool                        `json:"registration_email_alias_block_enabled"`
-	LoginRateLimitEnabled               *bool                        `json:"login_rate_limit_enabled"`
 	PromoCodeEnabled                    bool                         `json:"promo_code_enabled"`
 	PasswordResetEnabled                bool                         `json:"password_reset_enabled"`
 	FrontendURL                         string                       `json:"frontend_url"`
@@ -45,16 +57,16 @@ type UpdateSettingsRequest struct {
 	LoginAgreementDocuments             []dto.LoginAgreementDocument `json:"login_agreement_documents"`
 
 	// 邮件服务设置
-	SMTPHost         string  `json:"smtp_host"`
-	SMTPPort         int     `json:"smtp_port"`
-	SMTPUsername     string  `json:"smtp_username"`
-	SMTPPassword     string  `json:"smtp_password"`
-	SMTPFrom         string  `json:"smtp_from_email"`
-	SMTPFromName     string  `json:"smtp_from_name"`
-	SMTPUseTLS       bool    `json:"smtp_use_tls"`
-	EmailProvider    *string `json:"email_provider" binding:"omitempty,oneof=smtp resend"`
-	ResendAPIKey     string  `json:"resend_api_key"`
-	resendKeyChanged bool
+	SMTPHost            string `json:"smtp_host"`
+	SMTPPort            int    `json:"smtp_port"`
+	SMTPUsername        string `json:"smtp_username"`
+	SMTPPassword        string `json:"smtp_password"`
+	SMTPFrom            string `json:"smtp_from_email"`
+	SMTPFromName        string `json:"smtp_from_name"`
+	SMTPUseTLS          bool   `json:"smtp_use_tls"`
+	EmailProvider       string `json:"email_provider"`
+	ResendAPIKey        string `json:"resend_api_key"`
+	ResendAPIKeyChanged bool   `json:"-"`
 
 	// Cloudflare Turnstile 设置
 	TurnstileEnabled   bool   `json:"turnstile_enabled"`
@@ -159,22 +171,21 @@ type UpdateSettingsRequest struct {
 	GoogleOAuthFrontendRedirectURL string `json:"google_oauth_frontend_redirect_url"`
 
 	// OEM设置
-	SiteName                    string                        `json:"site_name"`
-	SiteLogo                    string                        `json:"site_logo"`
-	SiteSubtitle                string                        `json:"site_subtitle"`
-	APIBaseURL                  string                        `json:"api_base_url"`
-	ContactInfo                 string                        `json:"contact_info"`
-	DocURL                      string                        `json:"doc_url"`
-	SupportContact              *service.SupportContactConfig `json:"support_contact"`
-	HomeContent                 string                        `json:"home_content"`
-	CompactHomeEnabled          bool                          `json:"compact_home_enabled"`
-	HideCcsImportButton         bool                          `json:"hide_ccs_import_button"`
-	PurchaseSubscriptionEnabled *bool                         `json:"purchase_subscription_enabled"`
-	PurchaseSubscriptionURL     *string                       `json:"purchase_subscription_url"`
-	TableDefaultPageSize        int                           `json:"table_default_page_size"`
-	TablePageSizeOptions        []int                         `json:"table_page_size_options"`
-	CustomMenuItems             *[]dto.CustomMenuItem         `json:"custom_menu_items"`
-	CustomEndpoints             *[]dto.CustomEndpoint         `json:"custom_endpoints"`
+	SiteName                    string                `json:"site_name"`
+	SiteLogo                    string                `json:"site_logo"`
+	SiteSubtitle                string                `json:"site_subtitle"`
+	APIBaseURL                  string                `json:"api_base_url"`
+	ContactInfo                 string                `json:"contact_info"`
+	DocURL                      string                `json:"doc_url"`
+	HomeContent                 string                `json:"home_content"`
+	CompactHomeEnabled          bool                  `json:"compact_home_enabled"`
+	HideCcsImportButton         bool                  `json:"hide_ccs_import_button"`
+	PurchaseSubscriptionEnabled *bool                 `json:"purchase_subscription_enabled"`
+	PurchaseSubscriptionURL     *string               `json:"purchase_subscription_url"`
+	TableDefaultPageSize        int                   `json:"table_default_page_size"`
+	TablePageSizeOptions        []int                 `json:"table_page_size_options"`
+	CustomMenuItems             *[]dto.CustomMenuItem `json:"custom_menu_items"`
+	CustomEndpoints             *[]dto.CustomEndpoint `json:"custom_endpoints"`
 
 	// 默认配置
 	DefaultConcurrency                        int                               `json:"default_concurrency"`
@@ -250,23 +261,28 @@ type UpdateSettingsRequest struct {
 	BackendModeEnabled bool `json:"backend_mode_enabled"`
 
 	// Gateway forwarding behavior
-	OpenAITTFTMode                         *string `json:"openai_ttft_mode"`
-	EnableFingerprintUnification           *bool   `json:"enable_fingerprint_unification"`
-	EnableMetadataPassthrough              *bool   `json:"enable_metadata_passthrough"`
-	EnableCCHSigning                       *bool   `json:"enable_cch_signing"`
-	EnableClaudeOAuthSystemPromptInjection *bool   `json:"enable_claude_oauth_system_prompt_injection"`
-	ClaudeOAuthSystemPrompt                *string `json:"claude_oauth_system_prompt"`
-	ClaudeOAuthSystemPromptBlocks          *string `json:"claude_oauth_system_prompt_blocks"`
-	EnableAnthropicCacheTTL1hInjection     *bool   `json:"enable_anthropic_cache_ttl_1h_injection"`
-	RewriteMessageCacheControl             *bool   `json:"rewrite_message_cache_control"`
-	EnableClientDatelineNormalization      *bool   `json:"enable_client_dateline_normalization"`
-	AntigravityUserAgentVersion            *string `json:"antigravity_user_agent_version"`
-	OpenAICodexUserAgent                   *string `json:"openai_codex_user_agent"`
-	OpenAICodexClientVersion               *string `json:"openai_codex_client_version"`
-	OpenAICodexVersionAutoSyncEnabled      *bool   `json:"openai_codex_version_auto_sync_enabled"`
-	OpenAIRequestTimezoneEnabled           *bool   `json:"openai_request_timezone_enabled"`
-	ClaudeCodeClientVersion                *string `json:"claude_code_client_version"`
-	ClaudeCodeVersionAutoSyncEnabled       *bool   `json:"claude_code_version_auto_sync_enabled"`
+	OpenAITTFTMode                         *string   `json:"openai_ttft_mode"`
+	EnableFingerprintUnification           *bool     `json:"enable_fingerprint_unification"`
+	EnableMetadataPassthrough              *bool     `json:"enable_metadata_passthrough"`
+	EnableCCHSigning                       *bool     `json:"enable_cch_signing"`
+	EnableClaudeOAuthSystemPromptInjection *bool     `json:"enable_claude_oauth_system_prompt_injection"`
+	ClaudeOAuthSystemPrompt                *string   `json:"claude_oauth_system_prompt"`
+	ClaudeOAuthSystemPromptBlocks          *string   `json:"claude_oauth_system_prompt_blocks"`
+	EnableAnthropicCacheTTL1hInjection     *bool     `json:"enable_anthropic_cache_ttl_1h_injection"`
+	RewriteMessageCacheControl             *bool     `json:"rewrite_message_cache_control"`
+	EnableClientDatelineNormalization      *bool     `json:"enable_client_dateline_normalization"`
+	AntigravityUserAgentVersion            *string   `json:"antigravity_user_agent_version"`
+	OpenAICodexUserAgent                   *string   `json:"openai_codex_user_agent"`
+	OpenAICodexClientVersion               *string   `json:"openai_codex_client_version"`
+	OpenAICodexVersionAutoSyncEnabled      *bool     `json:"openai_codex_version_auto_sync_enabled"`
+	OpenAIRequestTimezoneEnabled           *bool     `json:"openai_request_timezone_enabled"`
+	OpenAIRequestTimezoneAuto              *bool     `json:"openai_request_timezone_auto"`
+	OpenAICodexTicketEnabled               *bool     `json:"openai_codex_ticket_enabled"`
+	OpenAICodexTicketHarvestProxyURL       string    `json:"openai_codex_ticket_harvest_proxy_url"`
+	OpenAICodexTicketUseSavedStaticProxy   bool      `json:"openai_codex_ticket_use_saved_static_proxy"`
+	OpenAICodexTicketModels                *[]string `json:"openai_codex_ticket_models"`
+	ClaudeCodeClientVersion                *string   `json:"claude_code_client_version"`
+	ClaudeCodeVersionAutoSyncEnabled       *bool     `json:"claude_code_version_auto_sync_enabled"`
 
 	// codex_cli_only 加固（global-only）
 	MinCodexVersion                      string `json:"min_codex_version"`
@@ -299,14 +315,8 @@ type UpdateSettingsRequest struct {
 	OpenAIAdvancedSchedulerWeightUpstreamCost          *string  `json:"openai_advanced_scheduler_weight_upstream_cost"`
 	OpenAIAdvancedSchedulerWeightPreviousResponse      *string  `json:"openai_advanced_scheduler_weight_previous_response"`
 	OpenAIAdvancedSchedulerWeightSessionSticky         *string  `json:"openai_advanced_scheduler_weight_session_sticky"`
-	BillingSurchargeEnabled                            *bool    `json:"billing_surcharge_enabled"`
-	BillingSurchargeMode                               *string  `json:"billing_surcharge_mode"`
-	BillingSurchargeValue                              *float64 `json:"billing_surcharge_value"`
 
 	// 余额不足提醒
-	BalanceForecastEnabled          *bool                   `json:"balance_forecast_enabled"`
-	BalanceForecastThresholdHours   *float64                `json:"balance_forecast_threshold_hours" binding:"omitempty,gt=0"`
-	BalanceForecastMaxNotifications *int                    `json:"balance_forecast_max_notifications" binding:"omitempty,gt=0"`
 	BalanceLowNotifyEnabled         *bool                   `json:"balance_low_notify_enabled"`
 	BalanceLowNotifyThreshold       *float64                `json:"balance_low_notify_threshold"`
 	BalanceLowNotifyRechargeURL     *string                 `json:"balance_low_notify_recharge_url"`
@@ -361,27 +371,15 @@ type UpdateSettingsRequest struct {
 	GrokCrossClientModelMapEnabled       *bool   `json:"grok_cross_client_model_map_enabled"`
 	GrokDefaultBaseURLMode               *string `json:"grok_default_base_url_mode"`
 	GrokVideoSourceURLEnabled            *bool   `json:"grok_video_source_url_enabled"`
-	ExcelBPSImageMode                    *string `json:"excel_bps_image_mode"`
-	ExcelBPSImageRelayEnabled            *bool   `json:"excel_bps_image_relay_enabled"`
-	ExcelBPSImageBaseURL                 *string `json:"excel_bps_image_base_url"`
-	ExcelBPSImageBodyLimitMiB            *int    `json:"excel_bps_image_body_limit_mib"`
-	ExcelBPSImageBudgetMiB               *int    `json:"excel_bps_image_budget_mib"`
-	ExcelBPSImageMaxRequests             *int    `json:"excel_bps_image_max_requests"`
-	ExcelBPSImageMaxImageMiB             *int    `json:"excel_bps_image_max_image_mib"`
-	ExcelBPSImageMaxImages               *int    `json:"excel_bps_image_max_images"`
-	ExcelBPSImageLimitPolicy             *string `json:"excel_bps_image_limit_policy"`
-	ExcelBPSImageWarningRemaining        *int    `json:"excel_bps_image_warning_remaining"`
-	ExcelBPSImageCompactReserve          *int    `json:"excel_bps_image_compact_reserve"`
-	ExcelBPSImageMaxTotalMiB             *int    `json:"excel_bps_image_max_total_mib"`
-	ExcelBPSImageStorageMiB              *int    `json:"excel_bps_image_storage_mib"`
-	ExcelBPSImageStorageEntries          *int    `json:"excel_bps_image_storage_entries"`
-	ExcelBPSImageTTLMinutes              *int    `json:"excel_bps_image_ttl_minutes"`
 	OpenAI409OmitEncryptedHistoryEnabled *bool   `json:"openai_409_omit_encrypted_history_enabled"`
 	OpenAI400OmitEncryptedHistoryEnabled *bool   `json:"openai_400_omit_encrypted_history_enabled"`
 
 	// Available Channels feature switch (user-facing)
 	AvailableChannelsEnabled *bool `json:"available_channels_enabled"`
-	PublicModelsEnabled      *bool `json:"public_models_enabled"`
+
+	// Pelican showcase switch + gallery limits (user-facing)
+	PelicanShowcaseEnabled *bool                          `json:"pelican_showcase_enabled"`
+	PelicanShowcase        *service.PelicanShowcaseConfig `json:"pelican_showcase_config"`
 
 	// Subscription feature switch (user-facing subscription surface; see SettingKeySubscriptionEnabled)
 	SubscriptionEnabled     *bool `json:"subscription_enabled"`
@@ -404,22 +402,14 @@ type UpdateSettingsRequest struct {
 	// Affiliate (邀请返利) feature switch
 	AffiliateEnabled *bool `json:"affiliate_enabled"`
 
-	// User sidebar — Play growth features
-	ImageStudioEnabled   *bool `json:"image_studio_enabled"`
-	NextChatEnabled      *bool `json:"nextchat_enabled"`
-	PlayCheckinEnabled   *bool `json:"play_checkin_enabled"`
-	PlayArenaEnabled     *bool `json:"play_arena_enabled"`
-	PlayBlindboxEnabled  *bool `json:"play_blindbox_enabled"`
-	PlayQuizEnabled      *bool `json:"play_quiz_enabled"`
-	PlayAgentTeamEnabled *bool `json:"play_agent_team_enabled"`
-
 	// 风控中心功能开关
 	RiskControlEnabled *bool `json:"risk_control_enabled"`
 
 	// cyber 会话屏蔽开关 + TTL
-	CyberSessionBlockEnabled    *bool   `json:"cyber_session_block_enabled"`
-	CyberPolicyUserAllowlist    *string `json:"cyber_policy_user_allowlist"`
-	CyberSessionBlockTTLSeconds *int    `json:"cyber_session_block_ttl_seconds"`
+	CyberSessionBlockEnabled          *bool   `json:"cyber_session_block_enabled"`
+	CyberSessionBlockTTLSeconds       *int    `json:"cyber_session_block_ttl_seconds"`
+	CyberSessionIdentityStrictEnabled *bool   `json:"cyber_session_identity_strict_enabled"`
+	CyberPolicyUserAllowlist          *string `json:"cyber_policy_user_allowlist"`
 
 	// OpenAI fast/flex policy (optional, only updated when provided)
 	OpenAIFastPolicySettings *dto.OpenAIFastPolicySettings `json:"openai_fast_policy_settings,omitempty"`
@@ -439,23 +429,44 @@ type UpdateSettingsRequest struct {
 	AuthSourceGooglePlatformQuotas   map[string]*service.DefaultPlatformQuotaSetting `json:"auth_source_default_google_platform_quotas"`
 	AuthSourceDingTalkPlatformQuotas map[string]*service.DefaultPlatformQuotaSetting `json:"auth_source_default_dingtalk_platform_quotas"`
 
-	AllowUserViewErrorRequests *bool   `json:"allow_user_view_error_requests"`
-	ErrorRequestsBalanceMode   *string `json:"error_requests_balance_mode" binding:"omitempty,oneof=hide collapse"`
-	UsageShowCacheRate         *bool   `json:"usage_show_cache_rate"`
-	UsageShowCacheRateToUsers  *bool   `json:"usage_show_cache_rate_to_users"`
-	UsageShowLongContextBadge  *bool   `json:"usage_show_long_context_badge"`
+	ErrorRequestsBalanceMode              *string `json:"error_requests_balance_mode"`
+	AllowUserViewErrorRequests            *bool   `json:"allow_user_view_error_requests"`
+	UsageShowLongContextBadge             *bool   `json:"usage_show_long_context_badge"`
+	UsageShowCacheRate                    *bool   `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers             *bool   `json:"usage_show_cache_rate_to_users"`
+	UsageShowUpstreamResponseModelToUsers *bool   `json:"usage_show_upstream_response_model_to_users"`
+	RequestCaptureEnabled                 *bool   `json:"request_capture_enabled"`
+	RequestCaptureQuotaMiB                *int64  `json:"request_capture_quota_mib"`
+	RequestCaptureRetentionDays           *int    `json:"request_capture_retention_days"`
+	ExcelBPSImageMode                     *string `json:"excel_bps_image_mode"`
+	ExcelBPSImageRelayEnabled             *bool   `json:"excel_bps_image_relay_enabled"`
+	ExcelBPSImageBaseURL                  *string `json:"excel_bps_image_base_url"`
+	ExcelBPSImageBodyLimitMiB             *int    `json:"excel_bps_image_body_limit_mib"`
+	ExcelBPSImageBudgetMiB                *int    `json:"excel_bps_image_budget_mib"`
+	ExcelBPSImageMaxRequests              *int    `json:"excel_bps_image_max_requests"`
+	ExcelBPSImageMaxImageMiB              *int    `json:"excel_bps_image_max_image_mib"`
+	ExcelBPSImageMaxImages                *int    `json:"excel_bps_image_max_images"`
+	ExcelBPSImageLimitPolicy              *string `json:"excel_bps_image_limit_policy"`
+	ExcelBPSImageWarningRemaining         *int    `json:"excel_bps_image_warning_remaining"`
+	ExcelBPSImageCompactReserve           *int    `json:"excel_bps_image_compact_reserve"`
+	ExcelBPSImageMaxTotalMiB              *int    `json:"excel_bps_image_max_total_mib"`
+	ExcelBPSImageStorageMiB               *int    `json:"excel_bps_image_storage_mib"`
+	ExcelBPSImageStorageEntries           *int    `json:"excel_bps_image_storage_entries"`
+	ExcelBPSImageTTLMinutes               *int    `json:"excel_bps_image_ttl_minutes"`
+
+	SmartOpsHiddenMenuItems []string `json:"smart_ops_hidden_menu_items" binding:"max=100,dive,max=128"`
 }
 
 // UpdateSettings 更新系统设置
 // PUT /api/v1/admin/settings
 // ensureActorTotpForStepUp 校验当前操作者具备开启 step-up 门控的条件：
-// 必须是真人管理员会话（admin API key 无法完成 TOTP step-up，拒绝）且本人已启用 TOTP。
+// 必须是真人管理员会话（admin API key、MCP OAuth 等机器凭证无法完成 TOTP step-up，拒绝）且本人已启用 TOTP。
 // 校验失败时写入错误响应并返回 false。
 func (h *SettingHandler) ensureActorTotpForStepUp(c *gin.Context) bool {
-	if c.GetString("auth_method") == service.AuditAuthMethodAdminAPIKey {
+	if reason, machine := middleware.MachineCredentialReason(c); machine {
 		response.ErrorWithDetails(c, http.StatusForbidden,
-			"Admin API key cannot enable step-up verification; use an admin session with TOTP enabled",
-			"STEP_UP_ADMIN_API_KEY_FORBIDDEN", nil)
+			"Machine credentials cannot enable step-up verification; use an admin session with TOTP enabled",
+			reason, nil)
 		return false
 	}
 	subject, ok := middleware.GetAuthSubjectFromContext(c)
@@ -488,6 +499,7 @@ func (h *SettingHandler) ensureActorTotpForStepUp(c *gin.Context) bool {
 // is named after its setting key.
 var settingKeyJSONAliases = map[string]string{
 	"smtp_from_email": service.SettingKeySMTPFrom,
+	"resend_api_key":  service.SettingKeyResendAPIKey,
 }
 
 // settingKeyByJSONName maps the value-typed top-level JSON fields of
@@ -536,7 +548,7 @@ func omittedSettingKeys(sentFields map[string]json.RawMessage) service.OmittedSe
 }
 
 func settingsAuditRequest(req UpdateSettingsRequest) UpdateSettingsRequest {
-	req.resendKeyChanged = strings.TrimSpace(req.ResendAPIKey) != ""
+	req.ResendAPIKeyChanged = strings.TrimSpace(req.ResendAPIKey) != ""
 	req.ResendAPIKey = ""
 	req.TencentCaptchaAppSecretKey = strings.TrimSpace(req.TencentCaptchaAppSecretKey)
 	req.TencentCaptchaCloudSecretID = strings.TrimSpace(req.TencentCaptchaCloudSecretID)
@@ -556,6 +568,81 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
+	if req.ErrorRequestsBalanceMode != nil && *req.ErrorRequestsBalanceMode != "hide" && *req.ErrorRequestsBalanceMode != "collapse" {
+		response.BadRequest(c, "error_requests_balance_mode must be hide or collapse")
+		return
+	}
+	if req.OpenAICodexTicketHarvestScope != nil && req.OpenAICodexTicketHarvestScope.Mode == "" {
+		response.BadRequest(c, "harvest scope mode is required")
+		return
+	}
+	if req.PrismBrowserEnabled {
+		if strings.TrimSpace(req.PrismBrowserBaseURL) == "" {
+			response.BadRequest(c, "prism browser base URL is required when enabled")
+			return
+		}
+		if strings.TrimSpace(req.PrismBrowserAPIKey) != "" && len(strings.TrimSpace(req.PrismBrowserAPIKey)) < 32 {
+			response.BadRequest(c, "prism browser API key must contain at least 32 characters")
+			return
+		}
+		current, err := h.settingService.GetAllSettings(c.Request.Context())
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		if len(strings.TrimSpace(req.PrismBrowserAPIKey)) < 32 && len(strings.TrimSpace(current.PrismBrowserAPIKey)) < 32 {
+			response.BadRequest(c, "configure a Prism browser API key with at least 32 characters before enabling")
+			return
+		}
+	}
+	if req.RequestCaptureQuotaMiB != nil && (*req.RequestCaptureQuotaMiB < 1 || *req.RequestCaptureQuotaMiB > (1<<63-1)/(1<<20)) {
+		response.BadRequest(c, "Capture quota must be positive MiB within int64 range")
+		return
+	}
+	if req.RequestCaptureRetentionDays != nil && (*req.RequestCaptureRetentionDays < 1 || *req.RequestCaptureRetentionDays > 30) {
+		response.BadRequest(c, "Capture retention must be 1-30 days")
+		return
+	}
+	if req.ExcelBPSImageMaxImageMiB != nil && (*req.ExcelBPSImageMaxImageMiB < 1 || *req.ExcelBPSImageMaxImageMiB > basispoints.MaxRelayImageMiB) {
+		response.BadRequest(c, fmt.Sprintf("Image relay max_image_mib must be 1-%d", basispoints.MaxRelayImageMiB))
+		return
+	}
+	if (req.ExcelBPSImageWarningRemaining != nil && (*req.ExcelBPSImageWarningRemaining < 1 || *req.ExcelBPSImageWarningRemaining > basispoints.MaxRelayImages)) || (req.ExcelBPSImageCompactReserve != nil && (*req.ExcelBPSImageCompactReserve < 1 || *req.ExcelBPSImageCompactReserve > basispoints.MaxRelayImages)) {
+		response.BadRequest(c, fmt.Sprintf("Image policy margins must be 1-%d", basispoints.MaxRelayImages))
+		return
+	}
+	if req.ExcelBPSImageMaxImages != nil && (*req.ExcelBPSImageMaxImages < 1 || *req.ExcelBPSImageMaxImages > basispoints.MaxRelayImages) {
+		response.BadRequest(c, fmt.Sprintf("Image relay max_images must be 1-%d", basispoints.MaxRelayImages))
+		return
+	}
+	if req.ExcelBPSImageMaxTotalMiB != nil && (*req.ExcelBPSImageMaxTotalMiB < 1 || *req.ExcelBPSImageMaxTotalMiB > basispoints.MaxRelayRequestMiB) {
+		response.BadRequest(c, fmt.Sprintf("Image relay max_total_mib must be 1-%d", basispoints.MaxRelayRequestMiB))
+		return
+	}
+	if req.ExcelBPSImageStorageMiB != nil && (*req.ExcelBPSImageStorageMiB < 1 || *req.ExcelBPSImageStorageMiB > basispoints.MaxRelayStorageMiB) {
+		response.BadRequest(c, fmt.Sprintf("Image relay storage_mib must be 1-%d", basispoints.MaxRelayStorageMiB))
+		return
+	}
+	if req.ExcelBPSImageStorageEntries != nil && (*req.ExcelBPSImageStorageEntries < 1 || *req.ExcelBPSImageStorageEntries > basispoints.MaxRelayStorageEntries) {
+		response.BadRequest(c, fmt.Sprintf("Image relay storage_entries must be 1-%d", basispoints.MaxRelayStorageEntries))
+		return
+	}
+	if req.ExcelBPSImageTTLMinutes != nil && (*req.ExcelBPSImageTTLMinutes < 1 || *req.ExcelBPSImageTTLMinutes > basispoints.MaxRelayTTLMinutes) {
+		response.BadRequest(c, fmt.Sprintf("Image relay ttl_minutes must be 1-%d", basispoints.MaxRelayTTLMinutes))
+		return
+	}
+	if req.ExcelBPSImageBodyLimitMiB != nil && (*req.ExcelBPSImageBodyLimitMiB < 1 || *req.ExcelBPSImageBodyLimitMiB > basispoints.MaxImageBodyMiB) {
+		response.BadRequest(c, fmt.Sprintf("Image request body limit must be 1-%d MiB", basispoints.MaxImageBodyMiB))
+		return
+	}
+	if req.ExcelBPSImageBudgetMiB != nil && (*req.ExcelBPSImageBudgetMiB < basispoints.MinImageBudgetMiB || *req.ExcelBPSImageBudgetMiB > basispoints.MaxImageBudgetMiB) {
+		response.BadRequest(c, fmt.Sprintf("Image request budget must be %d-%d MiB", basispoints.MinImageBudgetMiB, basispoints.MaxImageBudgetMiB))
+		return
+	}
+	if req.ExcelBPSImageMaxRequests != nil && (*req.ExcelBPSImageMaxRequests < 1 || *req.ExcelBPSImageMaxRequests > basispoints.MaxImageRequests) {
+		response.BadRequest(c, fmt.Sprintf("Image concurrent requests must be 1-%d", basispoints.MaxImageRequests))
+		return
+	}
 	auditReq := settingsAuditRequest(req)
 	omitted := omittedSettingKeys(sentFields)
 
@@ -570,7 +657,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 
-	// 两个安全开关的请求字段为指针：省略字段=保持现值，避免旧客户端/脚本
+	// 安全开关的请求字段为指针：省略字段=保持现值，避免旧客户端/脚本
 	// 用不含新字段的全量 payload 保存设置时把安全开关静默重置。
 	sessionBindingEnabled := previousSettings.SessionBindingEnabled
 	if req.SessionBindingEnabled != nil {
@@ -580,23 +667,23 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	if req.StepUpEnabled != nil {
 		stepUpEnabled = *req.StepUpEnabled
 	}
-	passkeyEnabled := previousSettings.PasskeyEnabled
-	if req.PasskeyEnabled != nil {
-		passkeyEnabled = *req.PasskeyEnabled
+	loginRateLimitEnabled := previousSettings.LoginRateLimitEnabled
+	if req.LoginRateLimitEnabled != nil {
+		loginRateLimitEnabled = *req.LoginRateLimitEnabled
 	}
-	registrationEmailDomainQuotaEnabled := previousSettings.RegistrationEmailDomainQuotaEnabled
 	registrationIPLimitEnabled := previousSettings.RegistrationIPLimitEnabled
 	if req.RegistrationIPLimitEnabled != nil {
 		registrationIPLimitEnabled = *req.RegistrationIPLimitEnabled
+	}
+	passkeyEnabled := previousSettings.PasskeyEnabled
+	if req.PasskeyEnabled != nil {
+		passkeyEnabled = *req.PasskeyEnabled
 	}
 	registrationEmailAliasBlockEnabled := previousSettings.RegistrationEmailAliasBlockEnabled
 	if req.RegistrationEmailAliasBlockEnabled != nil {
 		registrationEmailAliasBlockEnabled = *req.RegistrationEmailAliasBlockEnabled
 	}
-	loginRateLimitEnabled := previousSettings.LoginRateLimitEnabled
-	if req.LoginRateLimitEnabled != nil {
-		loginRateLimitEnabled = *req.LoginRateLimitEnabled
-	}
+	registrationEmailDomainQuotaEnabled := previousSettings.RegistrationEmailDomainQuotaEnabled
 	if req.RegistrationEmailDomainQuotaEnabled != nil {
 		registrationEmailDomainQuotaEnabled = *req.RegistrationEmailDomainQuotaEnabled
 	}
@@ -689,6 +776,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	req.SMTPPassword = strings.TrimSpace(req.SMTPPassword)
 	req.SMTPFrom = strings.TrimSpace(req.SMTPFrom)
 	req.SMTPFromName = strings.TrimSpace(req.SMTPFromName)
+	req.EmailProvider = strings.TrimSpace(req.EmailProvider)
+	req.ResendAPIKey = strings.TrimSpace(req.ResendAPIKey)
 	req.TencentCaptchaAppID = strings.TrimSpace(req.TencentCaptchaAppID)
 	req.TencentCaptchaAppSecretKey = strings.TrimSpace(req.TencentCaptchaAppSecretKey)
 	req.TencentCaptchaCloudSecretID = strings.TrimSpace(req.TencentCaptchaCloudSecretID)
@@ -713,24 +802,30 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		req.SMTPFromName = previousSettings.SMTPFromName
 		req.SMTPUseTLS = previousSettings.SMTPUseTLS
 	}
-	provider := previousSettings.EmailProvider
-	if req.EmailProvider != nil {
-		provider = *req.EmailProvider
+	if _, sent := sentFields["email_provider"]; !sent {
+		req.EmailProvider = previousSettings.EmailProvider
+	}
+	if req.EmailProvider == "" {
+		req.EmailProvider = service.EmailProviderSMTP
+	}
+	if req.EmailProvider != service.EmailProviderSMTP && req.EmailProvider != service.EmailProviderResend {
+		response.BadRequest(c, "email_provider must be smtp or resend")
+		return
 	}
 	resendAPIKeyEncrypted := previousSettings.ResendAPIKeyEncrypted
-	if key := strings.TrimSpace(req.ResendAPIKey); key != "" {
+	if req.ResendAPIKey != "" {
 		if h.emailService == nil {
 			response.InternalError(c, "email credential encryption is unavailable")
 			return
 		}
 		var encryptErr error
-		resendAPIKeyEncrypted, encryptErr = h.emailService.EncryptResendAPIKey(key)
+		resendAPIKeyEncrypted, encryptErr = h.emailService.EncryptResendAPIKey(req.ResendAPIKey)
 		if encryptErr != nil {
 			response.InternalError(c, "email credential encryption is unavailable")
 			return
 		}
 	}
-	if provider == service.EmailProviderResend && resendAPIKeyEncrypted == "" {
+	if req.EmailProvider == service.EmailProviderResend && resendAPIKeyEncrypted == "" {
 		response.BadRequest(c, "Resend API key is required when Resend is selected")
 		return
 	}
@@ -1370,13 +1465,24 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			return
 		}
 		for i, item := range items {
-			if strings.TrimSpace(item.Label) == "" {
+			items[i].Label = strings.TrimSpace(item.Label)
+			items[i].LabelZh = strings.TrimSpace(item.LabelZh)
+			items[i].LabelEn = strings.TrimSpace(item.LabelEn)
+			if items[i].Label == "" && items[i].LabelZh == "" && items[i].LabelEn == "" {
 				response.BadRequest(c, "Custom menu item label is required")
 				return
 			}
-			if len(item.Label) > maxMenuItemLabelLen {
+			if utf8.RuneCountInString(items[i].Label) > maxMenuItemLabelLen ||
+				utf8.RuneCountInString(items[i].LabelZh) > maxMenuItemLabelLen ||
+				utf8.RuneCountInString(items[i].LabelEn) > maxMenuItemLabelLen {
 				response.BadRequest(c, "Custom menu item label is too long (max 50 characters)")
 				return
+			}
+			if items[i].Label == "" {
+				items[i].Label = items[i].LabelZh
+				if items[i].Label == "" {
+					items[i].Label = items[i].LabelEn
+				}
 			}
 			urlTrimmed := strings.TrimSpace(item.URL)
 			if strings.HasPrefix(urlTrimmed, "md:") {
@@ -1609,23 +1715,21 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 
-	supportContact := service.SupportContactConfig{}
-	if req.SupportContact != nil {
-		supportContact = *req.SupportContact
-	}
-
 	settings := &service.SystemSettings{
 		// 系统全局 platform quota 默认值（整体替换语义）
 		DefaultPlatformQuotas:       req.DefaultPlatformQuotas,
 		AccountSchedulingThresholds: req.AccountSchedulingThresholds,
 
 		RegistrationEnabled:                 req.RegistrationEnabled,
+		LoginRateLimitEnabled:               loginRateLimitEnabled,
+		RegistrationIPLimitEnabled:          registrationIPLimitEnabled,
+		PrismBrowserEnabled:                 req.PrismBrowserEnabled,
+		PrismBrowserBaseURL:                 req.PrismBrowserBaseURL,
+		PrismBrowserAPIKey:                  req.PrismBrowserAPIKey,
 		EmailVerifyEnabled:                  req.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:    req.RegistrationEmailSuffixWhitelist,
-		RegistrationEmailDomainQuotaEnabled: registrationEmailDomainQuotaEnabled,
-		RegistrationIPLimitEnabled:          registrationIPLimitEnabled,
 		RegistrationEmailAliasBlockEnabled:  registrationEmailAliasBlockEnabled,
-		LoginRateLimitEnabled:               loginRateLimitEnabled,
+		RegistrationEmailDomainQuotaEnabled: registrationEmailDomainQuotaEnabled,
 		PromoCodeEnabled:                    req.PromoCodeEnabled,
 		PasswordResetEnabled:                req.PasswordResetEnabled,
 		FrontendURL:                         req.FrontendURL,
@@ -1643,11 +1747,11 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SMTPPort:                            req.SMTPPort,
 		SMTPUsername:                        req.SMTPUsername,
 		SMTPPassword:                        req.SMTPPassword,
+		EmailProvider:                       req.EmailProvider,
+		ResendAPIKeyEncrypted:               resendAPIKeyEncrypted,
 		SMTPFrom:                            req.SMTPFrom,
 		SMTPFromName:                        req.SMTPFromName,
 		SMTPUseTLS:                          req.SMTPUseTLS,
-		EmailProvider:                       provider,
-		ResendAPIKeyEncrypted:               resendAPIKeyEncrypted,
 		TurnstileEnabled:                    req.TurnstileEnabled,
 		TurnstileSiteKey:                    req.TurnstileSiteKey,
 		TurnstileSecretKey:                  req.TurnstileSecretKey,
@@ -1744,8 +1848,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		APIBaseURL:                             req.APIBaseURL,
 		ContactInfo:                            req.ContactInfo,
 		DocURL:                                 req.DocURL,
-		SupportContact:                         supportContact,
-		SupportContactProvided:                 req.SupportContact != nil,
 		HomeContent:                            req.HomeContent,
 		CompactHomeEnabled:                     req.CompactHomeEnabled,
 		HideCcsImportButton:                    req.HideCcsImportButton,
@@ -1775,11 +1877,119 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		MaxClaudeCodeVersion:                   req.MaxClaudeCodeVersion,
 		AllowUngroupedKeyScheduling:            req.AllowUngroupedKeyScheduling,
 		BackendModeEnabled:                     req.BackendModeEnabled,
-		AllowUserViewErrorRequests: func() bool {
-			if req.AllowUserViewErrorRequests != nil {
-				return *req.AllowUserViewErrorRequests
+		SmartOpsHiddenMenuItems: func() []string {
+			if _, sent := sentFields["smart_ops_hidden_menu_items"]; sent {
+				return req.SmartOpsHiddenMenuItems
 			}
-			return previousSettings.AllowUserViewErrorRequests
+			return previousSettings.SmartOpsHiddenMenuItems
+		}(),
+		RequestCaptureEnabled: func() bool {
+			if req.RequestCaptureEnabled != nil {
+				return *req.RequestCaptureEnabled
+			}
+			return previousSettings.RequestCaptureEnabled
+		}(),
+		RequestCaptureQuotaMiB: func() int64 {
+			if req.RequestCaptureQuotaMiB != nil {
+				return *req.RequestCaptureQuotaMiB
+			}
+			return previousSettings.RequestCaptureQuotaMiB
+		}(),
+		RequestCaptureRetentionDays: func() int {
+			if req.RequestCaptureRetentionDays != nil {
+				return *req.RequestCaptureRetentionDays
+			}
+			return previousSettings.RequestCaptureRetentionDays
+		}(),
+		ExcelBPSImageMode: func() string {
+			if req.ExcelBPSImageMode != nil {
+				return *req.ExcelBPSImageMode
+			}
+			return previousSettings.ExcelBPSImageMode
+		}(),
+		ExcelBPSImageRelayEnabled: func() bool {
+			if req.ExcelBPSImageRelayEnabled != nil {
+				return *req.ExcelBPSImageRelayEnabled
+			}
+			return previousSettings.ExcelBPSImageRelayEnabled
+		}(),
+		ExcelBPSImageBaseURL: func() string {
+			if req.ExcelBPSImageBaseURL != nil {
+				return *req.ExcelBPSImageBaseURL
+			}
+			return previousSettings.ExcelBPSImageBaseURL
+		}(),
+		ExcelBPSImageBodyLimitMiB: func() int {
+			if req.ExcelBPSImageBodyLimitMiB != nil {
+				return *req.ExcelBPSImageBodyLimitMiB
+			}
+			return previousSettings.ExcelBPSImageBodyLimitMiB
+		}(),
+		ExcelBPSImageBudgetMiB: func() int {
+			if req.ExcelBPSImageBudgetMiB != nil {
+				return *req.ExcelBPSImageBudgetMiB
+			}
+			return previousSettings.ExcelBPSImageBudgetMiB
+		}(),
+		ExcelBPSImageMaxImageMiB: func() int {
+			if req.ExcelBPSImageMaxImageMiB != nil {
+				return *req.ExcelBPSImageMaxImageMiB
+			}
+			return previousSettings.ExcelBPSImageMaxImageMiB
+		}(),
+		ExcelBPSImageLimitPolicy: func() string {
+			if req.ExcelBPSImageLimitPolicy != nil {
+				return *req.ExcelBPSImageLimitPolicy
+			}
+			return previousSettings.ExcelBPSImageLimitPolicy
+		}(),
+		ExcelBPSImageWarningRemaining: func() int {
+			if req.ExcelBPSImageWarningRemaining != nil {
+				return *req.ExcelBPSImageWarningRemaining
+			}
+			return previousSettings.ExcelBPSImageWarningRemaining
+		}(),
+		ExcelBPSImageCompactReserve: func() int {
+			if req.ExcelBPSImageCompactReserve != nil {
+				return *req.ExcelBPSImageCompactReserve
+			}
+			return previousSettings.ExcelBPSImageCompactReserve
+		}(),
+		ExcelBPSImageMaxImages: func() int {
+			if req.ExcelBPSImageMaxImages != nil {
+				return *req.ExcelBPSImageMaxImages
+			}
+			return previousSettings.ExcelBPSImageMaxImages
+		}(),
+		ExcelBPSImageMaxTotalMiB: func() int {
+			if req.ExcelBPSImageMaxTotalMiB != nil {
+				return *req.ExcelBPSImageMaxTotalMiB
+			}
+			return previousSettings.ExcelBPSImageMaxTotalMiB
+		}(),
+		ExcelBPSImageStorageMiB: func() int {
+			if req.ExcelBPSImageStorageMiB != nil {
+				return *req.ExcelBPSImageStorageMiB
+			}
+			return previousSettings.ExcelBPSImageStorageMiB
+		}(),
+		ExcelBPSImageStorageEntries: func() int {
+			if req.ExcelBPSImageStorageEntries != nil {
+				return *req.ExcelBPSImageStorageEntries
+			}
+			return previousSettings.ExcelBPSImageStorageEntries
+		}(),
+		ExcelBPSImageTTLMinutes: func() int {
+			if req.ExcelBPSImageTTLMinutes != nil {
+				return *req.ExcelBPSImageTTLMinutes
+			}
+			return previousSettings.ExcelBPSImageTTLMinutes
+		}(),
+		ExcelBPSImageMaxRequests: func() int {
+			if req.ExcelBPSImageMaxRequests != nil {
+				return *req.ExcelBPSImageMaxRequests
+			}
+			return previousSettings.ExcelBPSImageMaxRequests
 		}(),
 		ErrorRequestsBalanceMode: func() string {
 			if req.ErrorRequestsBalanceMode != nil {
@@ -1787,11 +1997,11 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.ErrorRequestsBalanceMode
 		}(),
-		UsageShowCacheRate: func() bool {
-			if req.UsageShowCacheRate != nil {
-				return *req.UsageShowCacheRate
+		AllowUserViewErrorRequests: func() bool {
+			if req.AllowUserViewErrorRequests != nil {
+				return *req.AllowUserViewErrorRequests
 			}
-			return previousSettings.UsageShowCacheRate
+			return previousSettings.AllowUserViewErrorRequests
 		}(),
 		UsageShowLongContextBadge: func() bool {
 			if req.UsageShowLongContextBadge != nil {
@@ -1799,11 +2009,23 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.UsageShowLongContextBadge
 		}(),
+		UsageShowCacheRate: func() bool {
+			if req.UsageShowCacheRate != nil {
+				return *req.UsageShowCacheRate
+			}
+			return previousSettings.UsageShowCacheRate
+		}(),
 		UsageShowCacheRateToUsers: func() bool {
 			if req.UsageShowCacheRateToUsers != nil {
 				return *req.UsageShowCacheRateToUsers
 			}
 			return previousSettings.UsageShowCacheRateToUsers
+		}(),
+		UsageShowUpstreamResponseModelToUsers: func() bool {
+			if req.UsageShowUpstreamResponseModelToUsers != nil {
+				return *req.UsageShowUpstreamResponseModelToUsers
+			}
+			return previousSettings.UsageShowUpstreamResponseModelToUsers
 		}(),
 		OpsMonitoringEnabled: func() bool {
 			if req.OpsMonitoringEnabled != nil {
@@ -1921,6 +2143,70 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.OpenAIRequestTimezoneEnabled
 		}(),
+		OpenAIRequestTimezoneAuto: func() bool {
+			if req.OpenAIRequestTimezoneAuto != nil {
+				return *req.OpenAIRequestTimezoneAuto
+			}
+			return previousSettings.OpenAIRequestTimezoneAuto
+		}(),
+		OpenAICodexTicketEnabled: func() bool {
+			if req.OpenAICodexTicketEnabled != nil {
+				return *req.OpenAICodexTicketEnabled
+			}
+			return previousSettings.OpenAICodexTicketEnabled
+		}(),
+		OpenAICodexTicketHarvestProxyURL: func() string {
+			next := strings.TrimSpace(req.OpenAICodexTicketHarvestProxyURL)
+			if req.OpenAICodexTicketUseSavedStaticProxy && service.IsMaskedProxyURL(next) && previousSettings.OpenAICodexTicketStaticProxyURL != "" {
+				return previousSettings.OpenAICodexTicketStaticProxyURL
+			}
+			if service.IsMaskedProxyURL(next) {
+				return previousSettings.OpenAICodexTicketHarvestProxyURL
+			}
+			return next
+		}(),
+		OpenAICodexTicketStaticProxyURL: func() string {
+			if old := previousSettings.OpenAICodexTicketHarvestProxyURL; old != "" && old != "http://127.0.0.1:3101" && old != service.OpenAICodexTicketHarvestIPPoolURL {
+				return old
+			}
+			return previousSettings.OpenAICodexTicketStaticProxyURL
+		}(),
+		OpenAICodexTicketStrictResponse: func() bool {
+			if req.OpenAICodexTicketStrictResponse != nil {
+				return *req.OpenAICodexTicketStrictResponse
+			}
+			return previousSettings.OpenAICodexTicketStrictResponse
+		}(),
+		OpenAICodexTicketCandyObservation: func() bool {
+			if req.OpenAICodexTicketCandyObservation != nil {
+				return *req.OpenAICodexTicketCandyObservation
+			}
+			return previousSettings.OpenAICodexTicketCandyObservation
+		}(),
+		OpenAICodexTicketFailClosed: func() bool {
+			if req.OpenAICodexTicketFailClosed != nil {
+				return *req.OpenAICodexTicketFailClosed
+			}
+			return previousSettings.OpenAICodexTicketFailClosed
+		}(),
+		OpenAICodexTicketHarvestScope: func() service.CodexTicketHarvestScope {
+			if req.OpenAICodexTicketHarvestScope != nil {
+				return *req.OpenAICodexTicketHarvestScope
+			}
+			return previousSettings.OpenAICodexTicketHarvestScope
+		}(),
+		OpenAICodexTicketStrategy: func() string {
+			if req.OpenAICodexTicketStrategy != nil {
+				return *req.OpenAICodexTicketStrategy
+			}
+			return previousSettings.OpenAICodexTicketStrategy
+		}(),
+		OpenAICodexTicketModels: func() []string {
+			if req.OpenAICodexTicketModels != nil {
+				return service.NormalizeOpenAICodexTicketModels(*req.OpenAICodexTicketModels)
+			}
+			return previousSettings.OpenAICodexTicketModels
+		}(),
 		ClaudeCodeClientVersion: func() string {
 			if req.ClaudeCodeClientVersion != nil {
 				return *req.ClaudeCodeClientVersion
@@ -2012,22 +2298,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		OpenAIAdvancedSchedulerWeightUpstreamCost:     stringSetting(req.OpenAIAdvancedSchedulerWeightUpstreamCost, previousSettings.OpenAIAdvancedSchedulerWeightUpstreamCost),
 		OpenAIAdvancedSchedulerWeightPreviousResponse: stringSetting(req.OpenAIAdvancedSchedulerWeightPreviousResponse, previousSettings.OpenAIAdvancedSchedulerWeightPreviousResponse),
 		OpenAIAdvancedSchedulerWeightSessionSticky:    stringSetting(req.OpenAIAdvancedSchedulerWeightSessionSticky, previousSettings.OpenAIAdvancedSchedulerWeightSessionSticky),
-		BillingSurchargeEnabled: func() bool {
-			if req.BillingSurchargeEnabled != nil {
-				return *req.BillingSurchargeEnabled
-			}
-			return previousSettings.BillingSurchargeEnabled
-		}(),
-		BillingSurchargeMode: stringSetting(req.BillingSurchargeMode, previousSettings.BillingSurchargeMode),
-		BillingSurchargeValue: func() float64 {
-			if req.BillingSurchargeValue != nil {
-				return *req.BillingSurchargeValue
-			}
-			return previousSettings.BillingSurchargeValue
-		}(),
-		BalanceForecastEnabled:          boolValueOrDefault(req.BalanceForecastEnabled, previousSettings.BalanceForecastEnabled),
-		BalanceForecastThresholdHours:   float64ValueOrDefault(req.BalanceForecastThresholdHours, previousSettings.BalanceForecastThresholdHours),
-		BalanceForecastMaxNotifications: intValueOrDefault(req.BalanceForecastMaxNotifications, previousSettings.BalanceForecastMaxNotifications),
 		BalanceLowNotifyEnabled: func() bool {
 			if req.BalanceLowNotifyEnabled != nil {
 				return *req.BalanceLowNotifyEnabled
@@ -2063,6 +2333,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return dto.NotifyEmailEntriesToService(*req.AccountQuotaNotifyEmails)
 			}
 			return previousSettings.AccountQuotaNotifyEmails
+		}(),
+		ExcelBPSEnabled: func() bool {
+			if req.ExcelBPSEnabled != nil {
+				return *req.ExcelBPSEnabled
+			}
+			return previousSettings.ExcelBPSEnabled
 		}(),
 		ChannelMonitorEnabled: func() bool {
 			if req.ChannelMonitorEnabled != nil {
@@ -2124,96 +2400,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.GrokVideoSourceURLEnabled
 		}(),
-		ExcelBPSImageMode: func() string {
-			if req.ExcelBPSImageMode != nil {
-				return *req.ExcelBPSImageMode
-			}
-			return previousSettings.ExcelBPSImageMode
-		}(),
-		ExcelBPSImageRelayEnabled: func() bool {
-			if req.ExcelBPSImageRelayEnabled != nil {
-				return *req.ExcelBPSImageRelayEnabled
-			}
-			return previousSettings.ExcelBPSImageRelayEnabled
-		}(),
-		ExcelBPSImageBaseURL: func() string {
-			if req.ExcelBPSImageBaseURL != nil {
-				return *req.ExcelBPSImageBaseURL
-			}
-			return previousSettings.ExcelBPSImageBaseURL
-		}(),
-		ExcelBPSImageBodyLimitMiB: func() int {
-			if req.ExcelBPSImageBodyLimitMiB != nil {
-				return *req.ExcelBPSImageBodyLimitMiB
-			}
-			return previousSettings.ExcelBPSImageBodyLimitMiB
-		}(),
-		ExcelBPSImageBudgetMiB: func() int {
-			if req.ExcelBPSImageBudgetMiB != nil {
-				return *req.ExcelBPSImageBudgetMiB
-			}
-			return previousSettings.ExcelBPSImageBudgetMiB
-		}(),
-		ExcelBPSImageMaxRequests: func() int {
-			if req.ExcelBPSImageMaxRequests != nil {
-				return *req.ExcelBPSImageMaxRequests
-			}
-			return previousSettings.ExcelBPSImageMaxRequests
-		}(),
-		ExcelBPSImageMaxImageMiB: func() int {
-			if req.ExcelBPSImageMaxImageMiB != nil {
-				return *req.ExcelBPSImageMaxImageMiB
-			}
-			return previousSettings.ExcelBPSImageMaxImageMiB
-		}(),
-		ExcelBPSImageMaxImages: func() int {
-			if req.ExcelBPSImageMaxImages != nil {
-				return *req.ExcelBPSImageMaxImages
-			}
-			return previousSettings.ExcelBPSImageMaxImages
-		}(),
-		ExcelBPSImageLimitPolicy: func() string {
-			if req.ExcelBPSImageLimitPolicy != nil {
-				return *req.ExcelBPSImageLimitPolicy
-			}
-			return previousSettings.ExcelBPSImageLimitPolicy
-		}(),
-		ExcelBPSImageWarningRemaining: func() int {
-			if req.ExcelBPSImageWarningRemaining != nil {
-				return *req.ExcelBPSImageWarningRemaining
-			}
-			return previousSettings.ExcelBPSImageWarningRemaining
-		}(),
-		ExcelBPSImageCompactReserve: func() int {
-			if req.ExcelBPSImageCompactReserve != nil {
-				return *req.ExcelBPSImageCompactReserve
-			}
-			return previousSettings.ExcelBPSImageCompactReserve
-		}(),
-		ExcelBPSImageMaxTotalMiB: func() int {
-			if req.ExcelBPSImageMaxTotalMiB != nil {
-				return *req.ExcelBPSImageMaxTotalMiB
-			}
-			return previousSettings.ExcelBPSImageMaxTotalMiB
-		}(),
-		ExcelBPSImageStorageMiB: func() int {
-			if req.ExcelBPSImageStorageMiB != nil {
-				return *req.ExcelBPSImageStorageMiB
-			}
-			return previousSettings.ExcelBPSImageStorageMiB
-		}(),
-		ExcelBPSImageStorageEntries: func() int {
-			if req.ExcelBPSImageStorageEntries != nil {
-				return *req.ExcelBPSImageStorageEntries
-			}
-			return previousSettings.ExcelBPSImageStorageEntries
-		}(),
-		ExcelBPSImageTTLMinutes: func() int {
-			if req.ExcelBPSImageTTLMinutes != nil {
-				return *req.ExcelBPSImageTTLMinutes
-			}
-			return previousSettings.ExcelBPSImageTTLMinutes
-		}(),
 		OpenAI409OmitEncryptedHistoryEnabled: func() bool {
 			if req.OpenAI409OmitEncryptedHistoryEnabled != nil {
 				return *req.OpenAI409OmitEncryptedHistoryEnabled
@@ -2231,6 +2417,18 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.AvailableChannelsEnabled
 			}
 			return previousSettings.AvailableChannelsEnabled
+		}(),
+		PelicanShowcaseEnabled: func() bool {
+			if req.PelicanShowcaseEnabled != nil {
+				return *req.PelicanShowcaseEnabled
+			}
+			return previousSettings.PelicanShowcaseEnabled
+		}(),
+		PelicanShowcase: func() service.PelicanShowcaseConfig {
+			if req.PelicanShowcase != nil {
+				return *req.PelicanShowcase
+			}
+			return previousSettings.PelicanShowcase
 		}(),
 		APIKeyMultiGroupEnabled: func() bool {
 			if req.APIKeyMultiGroupEnabled != nil {
@@ -2256,12 +2454,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.ModelPlazaRequireAuth
 		}(),
-		ModelPlazaDescription: func() string {
-			if req.ModelPlazaDescription != nil {
-				return *req.ModelPlazaDescription
-			}
-			return previousSettings.ModelPlazaDescription
-		}(),
 		ModelPlazaCurrency: func() service.ModelPlazaCurrencySettings {
 			if req.ModelPlazaCurrency != nil {
 				return *req.ModelPlazaCurrency
@@ -2273,6 +2465,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.ModelPlazaUSDToCNYRate
 			}
 			return previousSettings.ModelPlazaUSDToCNYRate
+		}(),
+		ModelPlazaDescription: func() string {
+			if req.ModelPlazaDescription != nil {
+				return *req.ModelPlazaDescription
+			}
+			return previousSettings.ModelPlazaDescription
 		}(),
 		PluginManagementEnabled: func() bool {
 			if req.PluginManagementEnabled != nil {
@@ -2298,54 +2496,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.AffiliateEnabled
 		}(),
-		PublicModelsEnabled: func() bool {
-			if req.PublicModelsEnabled != nil {
-				return *req.PublicModelsEnabled
-			}
-			return previousSettings.PublicModelsEnabled
-		}(),
-		ImageStudioEnabled: func() bool {
-			if req.ImageStudioEnabled != nil {
-				return *req.ImageStudioEnabled
-			}
-			return previousSettings.ImageStudioEnabled
-		}(),
-		NextChatEnabled: func() bool {
-			if req.NextChatEnabled != nil {
-				return *req.NextChatEnabled
-			}
-			return previousSettings.NextChatEnabled
-		}(),
-		PlayCheckinEnabled: func() bool {
-			if req.PlayCheckinEnabled != nil {
-				return *req.PlayCheckinEnabled
-			}
-			return previousSettings.PlayCheckinEnabled
-		}(),
-		PlayArenaEnabled: func() bool {
-			if req.PlayArenaEnabled != nil {
-				return *req.PlayArenaEnabled
-			}
-			return previousSettings.PlayArenaEnabled
-		}(),
-		PlayBlindboxEnabled: func() bool {
-			if req.PlayBlindboxEnabled != nil {
-				return *req.PlayBlindboxEnabled
-			}
-			return previousSettings.PlayBlindboxEnabled
-		}(),
-		PlayQuizEnabled: func() bool {
-			if req.PlayQuizEnabled != nil {
-				return *req.PlayQuizEnabled
-			}
-			return previousSettings.PlayQuizEnabled
-		}(),
-		PlayAgentTeamEnabled: func() bool {
-			if req.PlayAgentTeamEnabled != nil {
-				return *req.PlayAgentTeamEnabled
-			}
-			return previousSettings.PlayAgentTeamEnabled
-		}(),
 		RiskControlEnabled: func() bool {
 			if req.RiskControlEnabled != nil {
 				return *req.RiskControlEnabled
@@ -2369,6 +2519,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.CyberSessionBlockTTLSeconds
 			}
 			return previousSettings.CyberSessionBlockTTLSeconds
+		}(),
+		CyberSessionIdentityStrictEnabled: func() bool {
+			if req.CyberSessionIdentityStrictEnabled != nil {
+				return *req.CyberSessionIdentityStrictEnabled
+			}
+			return previousSettings.CyberSessionIdentityStrictEnabled
 		}(),
 	}
 
@@ -2524,12 +2680,15 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 
 	payload := dto.SystemSettings{
 		RegistrationEnabled:                                    updatedSettings.RegistrationEnabled,
+		LoginRateLimitEnabled:                                  updatedSettings.LoginRateLimitEnabled,
+		RegistrationIPLimitEnabled:                             updatedSettings.RegistrationIPLimitEnabled,
+		PrismBrowserEnabled:                                    updatedSettings.PrismBrowserEnabled,
+		PrismBrowserBaseURL:                                    updatedSettings.PrismBrowserBaseURL,
+		PrismBrowserAPIKeyConfigured:                           updatedSettings.PrismBrowserAPIKeyConfigured,
 		EmailVerifyEnabled:                                     updatedSettings.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:                       updatedSettings.RegistrationEmailSuffixWhitelist,
-		RegistrationEmailDomainQuotaEnabled:                    updatedSettings.RegistrationEmailDomainQuotaEnabled,
-		RegistrationIPLimitEnabled:                             updatedSettings.RegistrationIPLimitEnabled,
 		RegistrationEmailAliasBlockEnabled:                     updatedSettings.RegistrationEmailAliasBlockEnabled,
-		LoginRateLimitEnabled:                                  updatedSettings.LoginRateLimitEnabled,
+		RegistrationEmailDomainQuotaEnabled:                    updatedSettings.RegistrationEmailDomainQuotaEnabled,
 		PromoCodeEnabled:                                       updatedSettings.PromoCodeEnabled,
 		PasswordResetEnabled:                                   updatedSettings.PasswordResetEnabled,
 		FrontendURL:                                            updatedSettings.FrontendURL,
@@ -2551,11 +2710,11 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SMTPPort:                                               updatedSettings.SMTPPort,
 		SMTPUsername:                                           updatedSettings.SMTPUsername,
 		SMTPPasswordConfigured:                                 updatedSettings.SMTPPasswordConfigured,
-		EmailProvider:                                          updatedSettings.EmailProvider,
-		ResendAPIKeyConfigured:                                 updatedSettings.ResendAPIKeyConfigured,
 		SMTPFrom:                                               updatedSettings.SMTPFrom,
 		SMTPFromName:                                           updatedSettings.SMTPFromName,
 		SMTPUseTLS:                                             updatedSettings.SMTPUseTLS,
+		EmailProvider:                                          updatedSettings.EmailProvider,
+		ResendAPIKeyConfigured:                                 updatedSettings.ResendAPIKeyConfigured,
 		TurnstileEnabled:                                       updatedSettings.TurnstileEnabled,
 		TurnstileSiteKey:                                       updatedSettings.TurnstileSiteKey,
 		TurnstileSecretKeyConfigured:                           updatedSettings.TurnstileSecretKeyConfigured,
@@ -2647,7 +2806,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		APIBaseURL:                                             updatedSettings.APIBaseURL,
 		ContactInfo:                                            updatedSettings.ContactInfo,
 		DocURL:                                                 updatedSettings.DocURL,
-		SupportContact:                                         updatedSettings.SupportContact,
 		HomeContent:                                            updatedSettings.HomeContent,
 		CompactHomeEnabled:                                     updatedSettings.CompactHomeEnabled,
 		HideCcsImportButton:                                    updatedSettings.HideCcsImportButton,
@@ -2696,6 +2854,17 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		OpenAICodexClientVersionSynced:                         updatedSettings.OpenAICodexClientVersionSynced,
 		OpenAICodexVersionAutoSyncEnabled:                      updatedSettings.OpenAICodexVersionAutoSyncEnabled,
 		OpenAIRequestTimezoneEnabled:                           updatedSettings.OpenAIRequestTimezoneEnabled,
+		OpenAIRequestTimezoneAuto:                              updatedSettings.OpenAIRequestTimezoneAuto,
+		OpenAICodexTicketEnabled:                               updatedSettings.OpenAICodexTicketEnabled,
+		OpenAICodexTicketHarvestProxyURL:                       service.MaskProxyURL(updatedSettings.OpenAICodexTicketHarvestProxyURL),
+		OpenAICodexTicketStaticProxyURL:                        service.MaskProxyURL(updatedSettings.OpenAICodexTicketStaticProxyURL),
+		OpenAICodexTicketHarvestScope:                          updatedSettings.OpenAICodexTicketHarvestScope,
+		OpenAICodexTicketStrategy:                              updatedSettings.OpenAICodexTicketStrategy,
+		OpenAICodexTicketStrictResponse:                        updatedSettings.OpenAICodexTicketStrictResponse,
+		OpenAICodexTicketCandyObservation:                      updatedSettings.OpenAICodexTicketCandyObservation,
+		OpenAICodexTicketFailClosed:                            updatedSettings.OpenAICodexTicketFailClosed,
+		OpenAICodexTicketHarvestProxyConfigured:                strings.TrimSpace(updatedSettings.OpenAICodexTicketHarvestProxyURL) != "",
+		OpenAICodexTicketModels:                                updatedSettings.OpenAICodexTicketModels,
 		ClaudeCodeClientVersion:                                updatedSettings.ClaudeCodeClientVersion,
 		ClaudeCodeClientVersionSynced:                          updatedSettings.ClaudeCodeClientVersionSynced,
 		ClaudeCodeVersionAutoSyncEnabled:                       updatedSettings.ClaudeCodeVersionAutoSyncEnabled,
@@ -2736,12 +2905,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		OpenAIAdvancedSchedulerEffectiveWeightUpstreamCost:     updatedSettings.OpenAIAdvancedSchedulerEffectiveWeightUpstreamCost,
 		OpenAIAdvancedSchedulerEffectiveWeightPreviousResponse: updatedSettings.OpenAIAdvancedSchedulerEffectiveWeightPreviousResponse,
 		OpenAIAdvancedSchedulerEffectiveWeightSessionSticky:    updatedSettings.OpenAIAdvancedSchedulerEffectiveWeightSessionSticky,
-		BillingSurchargeEnabled:                                updatedSettings.BillingSurchargeEnabled,
-		BillingSurchargeMode:                                   updatedSettings.BillingSurchargeMode,
-		BillingSurchargeValue:                                  updatedSettings.BillingSurchargeValue,
-		BalanceForecastEnabled:                                 updatedSettings.BalanceForecastEnabled,
-		BalanceForecastThresholdHours:                          updatedSettings.BalanceForecastThresholdHours,
-		BalanceForecastMaxNotifications:                        updatedSettings.BalanceForecastMaxNotifications,
 		BalanceLowNotifyEnabled:                                updatedSettings.BalanceLowNotifyEnabled,
 		BalanceLowNotifyThreshold:                              updatedSettings.BalanceLowNotifyThreshold,
 		BalanceLowNotifyRechargeURL:                            updatedSettings.BalanceLowNotifyRechargeURL,
@@ -2776,6 +2939,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		PaymentAlipayMobilePrecreateDeepLink:                   updatedPaymentCfg.AlipayMobilePrecreateDeepLink,
 
 		ChannelMonitorEnabled:                updatedSettings.ChannelMonitorEnabled,
+		ExcelBPSEnabled:                      updatedSettings.ExcelBPSEnabled,
 		ChannelMonitorMode:                   updatedSettings.ChannelMonitorMode,
 		ChannelMonitorDefaultIntervalSeconds: updatedSettings.ChannelMonitorDefaultIntervalSeconds,
 		ChannelMonitorHideThroughput:         updatedSettings.ChannelMonitorHideThroughput,
@@ -2786,25 +2950,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		GrokCrossClientModelMapEnabled:       updatedSettings.GrokCrossClientModelMapEnabled,
 		GrokDefaultBaseURLMode:               updatedSettings.GrokDefaultBaseURLMode,
 		GrokVideoSourceURLEnabled:            updatedSettings.GrokVideoSourceURLEnabled,
-		ExcelBPSImageMode:                    updatedSettings.ExcelBPSImageMode,
-		ExcelBPSImageRelayEnabled:            updatedSettings.ExcelBPSImageRelayEnabled,
-		ExcelBPSImageBaseURL:                 updatedSettings.ExcelBPSImageBaseURL,
-		ExcelBPSImageBodyLimitMiB:            updatedSettings.ExcelBPSImageBodyLimitMiB,
-		ExcelBPSImageBudgetMiB:               updatedSettings.ExcelBPSImageBudgetMiB,
-		ExcelBPSImageMaxRequests:             updatedSettings.ExcelBPSImageMaxRequests,
-		ExcelBPSImageMaxImageMiB:             updatedSettings.ExcelBPSImageMaxImageMiB,
-		ExcelBPSImageMaxImages:               updatedSettings.ExcelBPSImageMaxImages,
-		ExcelBPSImageLimitPolicy:             updatedSettings.ExcelBPSImageLimitPolicy,
-		ExcelBPSImageWarningRemaining:        updatedSettings.ExcelBPSImageWarningRemaining,
-		ExcelBPSImageCompactReserve:          updatedSettings.ExcelBPSImageCompactReserve,
-		ExcelBPSImageMaxTotalMiB:             updatedSettings.ExcelBPSImageMaxTotalMiB,
-		ExcelBPSImageStorageMiB:              updatedSettings.ExcelBPSImageStorageMiB,
-		ExcelBPSImageStorageEntries:          updatedSettings.ExcelBPSImageStorageEntries,
-		ExcelBPSImageTTLMinutes:              updatedSettings.ExcelBPSImageTTLMinutes,
 		OpenAI409OmitEncryptedHistoryEnabled: updatedSettings.OpenAI409OmitEncryptedHistoryEnabled,
 		OpenAI400OmitEncryptedHistoryEnabled: updatedSettings.OpenAI400OmitEncryptedHistoryEnabled,
 
 		AvailableChannelsEnabled: updatedSettings.AvailableChannelsEnabled,
+		PelicanShowcaseEnabled:   updatedSettings.PelicanShowcaseEnabled,
+		PelicanShowcase:          updatedSettings.PelicanShowcase,
 		SubscriptionEnabled:      updatedSettings.SubscriptionEnabled,
 		APIKeyMultiGroupEnabled:  updatedSettings.APIKeyMultiGroupEnabled,
 
@@ -2820,25 +2971,39 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 
 		AffiliateEnabled: updatedSettings.AffiliateEnabled,
 
-		PublicModelsEnabled:  updatedSettings.PublicModelsEnabled,
-		ImageStudioEnabled:   updatedSettings.ImageStudioEnabled,
-		NextChatEnabled:      updatedSettings.NextChatEnabled,
-		PlayCheckinEnabled:   updatedSettings.PlayCheckinEnabled,
-		PlayArenaEnabled:     updatedSettings.PlayArenaEnabled,
-		PlayBlindboxEnabled:  updatedSettings.PlayBlindboxEnabled,
-		PlayQuizEnabled:      updatedSettings.PlayQuizEnabled,
-		PlayAgentTeamEnabled: updatedSettings.PlayAgentTeamEnabled,
+		RiskControlEnabled:                    updatedSettings.RiskControlEnabled,
+		CyberSessionBlockEnabled:              updatedSettings.CyberSessionBlockEnabled,
+		CyberSessionBlockTTLSeconds:           updatedSettings.CyberSessionBlockTTLSeconds,
+		CyberSessionIdentityStrictEnabled:     updatedSettings.CyberSessionIdentityStrictEnabled,
+		AccountSchedulingThresholds:           updatedSettings.AccountSchedulingThresholds,
+		ErrorRequestsBalanceMode:              updatedSettings.ErrorRequestsBalanceMode,
+		AllowUserViewErrorRequests:            updatedSettings.AllowUserViewErrorRequests,
+		UsageShowLongContextBadge:             updatedSettings.UsageShowLongContextBadge,
+		UsageShowCacheRate:                    updatedSettings.UsageShowCacheRate,
+		UsageShowCacheRateToUsers:             updatedSettings.UsageShowCacheRateToUsers,
+		UsageShowUpstreamResponseModelToUsers: updatedSettings.UsageShowUpstreamResponseModelToUsers,
+		SmartOpsHiddenMenuItems:               updatedSettings.SmartOpsHiddenMenuItems,
+		RequestCaptureEnabled:                 updatedSettings.RequestCaptureEnabled,
+		RequestCaptureQuotaMiB:                updatedSettings.RequestCaptureQuotaMiB,
+		RequestCaptureRetentionDays:           updatedSettings.RequestCaptureRetentionDays,
+		ExcelBPSImageMode:                     updatedSettings.ExcelBPSImageMode,
+		ExcelBPSImageRelayEnabled:             updatedSettings.ExcelBPSImageRelayEnabled,
+		ExcelBPSImageMaxImageMiB:              updatedSettings.ExcelBPSImageMaxImageMiB,
+		ExcelBPSImageMaxImages:                updatedSettings.ExcelBPSImageMaxImages,
+		ExcelBPSImageLimitPolicy:              updatedSettings.ExcelBPSImageLimitPolicy,
+		ExcelBPSImageWarningRemaining:         updatedSettings.ExcelBPSImageWarningRemaining,
+		ExcelBPSImageCompactReserve:           updatedSettings.ExcelBPSImageCompactReserve,
 
-		RiskControlEnabled:          updatedSettings.RiskControlEnabled,
-		CyberSessionBlockEnabled:    updatedSettings.CyberSessionBlockEnabled,
-		CyberPolicyUserAllowlist:    updatedSettings.CyberPolicyUserAllowlist,
-		CyberSessionBlockTTLSeconds: updatedSettings.CyberSessionBlockTTLSeconds,
-		AccountSchedulingThresholds: updatedSettings.AccountSchedulingThresholds,
-		AllowUserViewErrorRequests:  updatedSettings.AllowUserViewErrorRequests,
-		ErrorRequestsBalanceMode:    updatedSettings.ErrorRequestsBalanceMode,
-		UsageShowCacheRate:          updatedSettings.UsageShowCacheRate,
-		UsageShowCacheRateToUsers:   updatedSettings.UsageShowCacheRateToUsers,
-		UsageShowLongContextBadge:   updatedSettings.UsageShowLongContextBadge,
+		ExcelBPSImageMaxTotalMiB:    updatedSettings.ExcelBPSImageMaxTotalMiB,
+		ExcelBPSImageStorageMiB:     updatedSettings.ExcelBPSImageStorageMiB,
+		ExcelBPSImageStorageEntries: updatedSettings.ExcelBPSImageStorageEntries,
+		ExcelBPSImageTTLMinutes:     updatedSettings.ExcelBPSImageTTLMinutes,
+
+		ExcelBPSImageBaseURL:      updatedSettings.ExcelBPSImageBaseURL,
+		ExcelBPSImageBodyLimitMiB: updatedSettings.ExcelBPSImageBodyLimitMiB,
+		ExcelBPSImageBudgetMiB:    updatedSettings.ExcelBPSImageBudgetMiB,
+		ExcelBPSImageMaxRequests:  updatedSettings.ExcelBPSImageMaxRequests,
+		CyberPolicyUserAllowlist:  updatedSettings.CyberPolicyUserAllowlist,
 	}
 	if fastPolicy, err := h.settingService.GetOpenAIFastPolicySettings(c.Request.Context()); err != nil {
 		slog.Error("openai_fast_policy_settings_get_failed", "error", err)

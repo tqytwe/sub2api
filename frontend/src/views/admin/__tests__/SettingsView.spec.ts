@@ -1,16 +1,41 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h } from "vue";
-import { flushPromises, mount } from "@vue/test-utils";
+import { excelBPSImageLimits } from "@/utils/excelBPSImageLimits";
+import { createPinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, reactive } from "vue";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 
 import enCommon from "@/i18n/locales/en/common";
 import enSettings from "@/i18n/locales/en/admin/settings";
 import zhCommon from "@/i18n/locales/zh/common";
 import zhSettings from "@/i18n/locales/zh/admin/settings";
 import SettingsView from "../SettingsView.vue";
+import { apiClient } from "@/api/client";
+import NewFeatureBadge from "@/components/common/NewFeatureBadge.vue";
+import PaymentProviderDialog from "@/components/payment/PaymentProviderDialog.vue";
+import PaymentProviderList from "@/components/payment/PaymentProviderList.vue";
+import { NEW_FEATURE_NOTICES } from "@/constants/newFeatureNotices";
+
+enableAutoUnmount(afterEach);
+
+const settingsRoute = reactive({ query: {} as Record<string, unknown>, hash: '' });
+vi.mock('vue-router', async (importOriginal) => ({
+  ...await importOriginal<typeof import('vue-router')>(),
+  useRoute: () => settingsRoute,
+  useRouter: () => ({ replace: vi.fn(async (location) => Object.assign(settingsRoute, location)) }),
+}));
+beforeEach(() => {
+  settingsRoute.query = {};
+  settingsRoute.hash = '';
+  Element.prototype.scrollIntoView = vi.fn();
+  getOpenAIResponseHeaderTimeoutSettings.mockReset().mockResolvedValue({ enabled: false, seconds: 20 });
+  updateOpenAIResponseHeaderTimeoutSettings.mockReset().mockImplementation(async (payload) => payload);
+  getAccountPerformanceSettings.mockReset().mockResolvedValue({ window_minutes: 60 });
+});
 
 const {
   getSettings,
   updateSettings,
+  sendTestEmail,
   getWebSearchEmulationConfig,
   updateWebSearchEmulationConfig,
   getAdminApiKey,
@@ -20,6 +45,10 @@ const {
   getPanelRateLimitSettings,
   updatePanelRateLimitSettings,
   getStreamTimeoutSettings,
+  getOpenAIResponseHeaderTimeoutSettings,
+  updateOpenAIResponseHeaderTimeoutSettings,
+  getAccountPerformanceSettings,
+  updateAccountPerformanceSettings,
   getRectifierSettings,
   getBetaPolicySettings,
   getUpstreamBillingProbeSettings,
@@ -39,6 +68,7 @@ const {
 } = vi.hoisted(() => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
+  sendTestEmail: vi.fn(),
   getWebSearchEmulationConfig: vi.fn(),
   updateWebSearchEmulationConfig: vi.fn(),
   getAdminApiKey: vi.fn(),
@@ -54,6 +84,10 @@ const {
   }),
   updatePanelRateLimitSettings: vi.fn().mockImplementation(async (payload) => payload),
   getStreamTimeoutSettings: vi.fn(),
+  getOpenAIResponseHeaderTimeoutSettings: vi.fn(),
+  updateOpenAIResponseHeaderTimeoutSettings: vi.fn(),
+  getAccountPerformanceSettings: vi.fn(),
+  updateAccountPerformanceSettings: vi.fn().mockImplementation(async (payload) => payload),
   getRectifierSettings: vi.fn(),
   getBetaPolicySettings: vi.fn(),
   getUpstreamBillingProbeSettings: vi.fn().mockResolvedValue({
@@ -80,23 +114,13 @@ const {
 }));
 
 const localeRef = vi.hoisted(() => ({ value: "zh-CN" }));
-const affiliateMutations = vi.hoisted(() => ({
-  listUsers: vi.fn().mockResolvedValue({ items: [], total: 0 }), lookupUsers: vi.fn(),
-  updateUserSettings: vi.fn(), clearUserSettings: vi.fn(), batchSetRate: vi.fn(),
-  run: vi.fn().mockImplementation((fn: () => unknown) => fn()),
-}));
-vi.mock('@/api/admin/affiliates', () => ({ affiliatesAPI: affiliateMutations, default: affiliateMutations }));
-vi.mock('@/composables/useStepUp', () => ({
-  useStepUp: () => ({ run: affiliateMutations.run, visible: { value: false }, blockedReason: { value: '' }, onCancel: vi.fn(), onVerified: vi.fn() }),
-  isStepUpCancelled: (error: unknown) => (error as { code?: string })?.code === 'STEP_UP_CANCELLED',
-  isStepUpBlocked: () => false, stepUpBlockReason: () => '',
-}));
 
 vi.mock("@/api", () => ({
   adminAPI: {
     settings: {
       getSettings,
       updateSettings,
+      sendTestEmail,
       getWebSearchEmulationConfig,
       updateWebSearchEmulationConfig,
       getAdminApiKey,
@@ -106,6 +130,10 @@ vi.mock("@/api", () => ({
       getPanelRateLimitSettings,
       updatePanelRateLimitSettings,
       getStreamTimeoutSettings,
+      getOpenAIResponseHeaderTimeoutSettings,
+      updateOpenAIResponseHeaderTimeoutSettings,
+      getAccountPerformanceSettings,
+      updateAccountPerformanceSettings,
       getRectifierSettings,
       getBetaPolicySettings,
     },
@@ -131,6 +159,7 @@ vi.mock("@/api", () => ({
 }));
 
 vi.mock("@/stores", () => ({
+  useAuthStore: () => ({ user: { id: 41 }, isAdmin: true }),
   useAppStore: () => ({
     showError,
     showSuccess,
@@ -146,18 +175,6 @@ vi.mock("@/stores/adminSettings", () => ({
   }),
 }));
 
-vi.mock("@/stores/auth", () => ({
-  useAuthStore: () => ({ user: { id: 41 } }),
-}));
-
-vi.mock("@/stores/newFeatureNotices", () => ({
-  useNewFeatureNoticeStore: () => ({
-    loadUser: vi.fn(),
-    isDismissed: () => false,
-    dismiss: vi.fn(),
-  }),
-}));
-
 vi.mock("@/composables/useClipboard", () => ({
   useClipboard: () => ({
     copyToClipboard: vi.fn(),
@@ -166,6 +183,7 @@ vi.mock("@/composables/useClipboard", () => ({
 
 vi.mock("@/utils/apiError", () => ({
   extractApiErrorMessage: () => "error",
+  extractI18nErrorMessage: () => "error",
 }));
 
 vi.mock("vue-i18n", async () => {
@@ -174,6 +192,7 @@ vi.mock("vue-i18n", async () => {
     "admin.settings.wechatConnect.title": "微信登录",
     "admin.settings.wechatConnect.description": "用于微信开放平台或公众号/小程序的第三方登录配置。",
     "admin.settings.wechatConnect.enabledLabel": "启用微信登录",
+    "admin.settings.smtp.resendAPIKey": "Resend API Key",
     "admin.settings.wechatConnect.enabledHint": "开启后可使用微信第三方登录回调与授权配置。",
     "admin.settings.wechatConnect.appIdLabel": "AppID",
     "admin.settings.wechatConnect.appIdPlaceholder": "微信开放平台 AppID",
@@ -219,26 +238,6 @@ vi.mock("vue-i18n", async () => {
     "admin.settings.paymentVisibleMethods.sourceRequiredError": "{title} 已启用，请先选择支付来源。",
     "admin.settings.payment.configGuide": "查看支付配置说明",
     "admin.settings.payment.findProvider": "查看支持的支付方式",
-    "admin.settings.registration.frontendUrlInvalid":
-      "前端地址必须是无查询参数、片段或登录信息的完整 HTTP(S) 地址。",
-    "admin.settings.registration.emailDomainQuota": "非白名单域名限量注册",
-    "admin.settings.registration.emailDomainQuotaHint": "白名单非空时，开启后每个非白名单域名限注册一个账户。",
-    "admin.settings.tencentCaptcha.keepExisting": "留空以保留当前值",
-    "admin.settings.tencentCaptcha.configured": "已配置，留空不会覆盖。",
-    "admin.settings.tencentCaptcha.required": "启用前必须填写此项。",
-    "admin.settings.aliyunCaptcha.accessKeySecretConfiguredHint": "密钥已配置，留空以保留当前值。",
-    "admin.settings.aliyunCaptcha.accessKeySecretHint": "服务端验证密钥（请保密）",
-    "admin.settings.scheduling.accountSchedulingThresholdsTitle": "平台账号自动停调阈值",
-    "admin.settings.scheduling.accountSchedulingThresholdsDescription": "达到阈值后临时移出调度，100 表示禁用。",
-    "admin.settings.scheduling.accountSchedulingThresholdsGlobalHint": "系统级默认值，可由单账号覆盖。",
-    "admin.settings.scheduling.accountSchedulingThresholdsDisabledHint": "100 表示禁用该平台自动停调。",
-    "admin.settings.scheduling.accountSchedulingThresholdsRangeHint": "整数 1-100（百分比）。",
-    "admin.settings.gatewayForwarding.openaiCodexClientVersion": "Codex 客户端版本号",
-    "admin.settings.gatewayForwarding.openaiCodexClientVersionPlaceholder": "留空则跟随自动同步",
-    "admin.settings.gatewayForwarding.openaiCodexClientVersionHint": "手填版本优先于自动同步版本。",
-    "admin.settings.gatewayForwarding.openaiCodexVersionAutoSync": "自动同步 Codex 版本号",
-    "admin.settings.gatewayForwarding.openaiCodexVersionAutoSyncHint": "定期同步官方稳定版本。",
-    "admin.settings.gatewayForwarding.openaiCodexVersionSyncedValue": "当前同步到：{version}",
     "admin.settings.openaiExperimentalScheduler.title": "OpenAI 实验调度策略",
     "admin.settings.openaiExperimentalScheduler.description": "默认关闭。开启后仅影响本网关在 OpenAI 账号间的实验性调度选择逻辑，不代表上游 OpenAI 官方能力。",
     "admin.settings.openaiExperimentalScheduler.lowRatePriorityTitle": "低倍率优先",
@@ -410,9 +409,9 @@ const ImageUploadStub = defineComponent({
 
 const baseSettingsResponse = {
   registration_enabled: true,
+  login_rate_limit_enabled: true,
   email_verify_enabled: false,
   registration_email_suffix_whitelist: [],
-  registration_email_domain_quota_enabled: true,
   promo_code_enabled: true,
   invitation_code_enabled: false,
   password_reset_enabled: false,
@@ -433,6 +432,17 @@ const baseSettingsResponse = {
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
+  excel_bps_enabled: true,
+  excel_bps_image_mode: 'native',
+  excel_bps_image_relay_enabled: true,
+  excel_bps_image_base_url: '',
+  excel_bps_image_max_image_mib: 20,
+  excel_bps_image_max_images: 20,
+  excel_bps_image_max_total_mib: 32,
+  excel_bps_image_storage_mib: 1024,
+  excel_bps_image_storage_entries: 512,
+  excel_bps_image_ttl_minutes: 30,
+
   hide_ccs_import_button: false,
   table_default_page_size: 20,
   table_page_size_options: [10, 20, 50, 100],
@@ -441,6 +451,8 @@ const baseSettingsResponse = {
   custom_endpoints: [],
   frontend_url: "",
   smtp_host: "",
+  email_provider: "smtp",
+  resend_api_key_configured: false,
   smtp_port: 587,
   smtp_username: "",
   smtp_password_configured: false,
@@ -455,12 +467,6 @@ const baseSettingsResponse = {
   tencent_captcha_app_secret_key_configured: false,
   tencent_captcha_cloud_secret_id_configured: false,
   tencent_captcha_cloud_secret_key_configured: false,
-  aliyun_captcha_enabled: false,
-  aliyun_captcha_access_key_id: "",
-  aliyun_captcha_access_key_secret_configured: false,
-  aliyun_captcha_scene_id: "",
-  aliyun_captcha_prefix: "",
-  aliyun_captcha_region: "cn",
   api_key_acl_trust_forwarded_ip: true,
   forwarded_client_ip_headers: [],
   linuxdo_connect_enabled: false,
@@ -506,6 +512,7 @@ const baseSettingsResponse = {
   fallback_model_antigravity: "",
   grok_default_text_model: "grok-4.5",
   grok_cross_client_model_map_enabled: false,
+  grok_video_source_url_enabled: false,
   enable_identity_patch: false,
   identity_patch_prompt: "",
   ops_monitoring_enabled: false,
@@ -515,13 +522,6 @@ const baseSettingsResponse = {
   min_claude_code_version: "",
   max_claude_code_version: "",
   allow_ungrouped_key_scheduling: false,
-  account_scheduling_thresholds: {
-    openai: 80,
-    anthropic: 81,
-    grok: 82,
-    kimi: 83,
-    zhipu: 84,
-  },
   openai_ttft_mode: "semantic",
   enable_fingerprint_unification: true,
   enable_metadata_passthrough: false,
@@ -534,9 +534,6 @@ const baseSettingsResponse = {
   enable_client_dateline_normalization: true,
   antigravity_user_agent_version: "",
   openai_codex_user_agent: "",
-  openai_codex_client_version: "",
-  openai_codex_client_version_synced: "0.153.3",
-  openai_codex_version_auto_sync_enabled: true,
   payment_enabled: true,
   payment_min_amount: 1,
   payment_max_amount: 10000,
@@ -623,13 +620,9 @@ function mountView() {
         ProxySelector: true,
         ImageUpload: ImageUploadStub,
         BackupSettings: true,
-        ModelBillingSettings: {
-          template: '<form data-testid="model-billing-form" @submit.prevent><input aria-label="Model billing draft" /></form>',
-        },
-        BlindboxPoolEditor: {
-          template: '<section data-testid="blindbox-pool-editor-stub" />',
-        },
+        EmailTemplateEditor: true,
       },
+      plugins: [createPinia()],
     },
   });
 }
@@ -694,28 +687,153 @@ describe("admin SettingsView email domain quota copy", () => {
     expect(enQuotaHint).toContain("one account");
     expect(enQuotaHint).toContain("When disabled");
   });
+});
 
-  it("provides the frontend URL validation error in both locales", () => {
-    expect(zhSettings.settings.registration.frontendUrlInvalid).toContain(
-      "查询参数",
-    );
-    expect(enSettings.settings.registration.frontendUrlInvalid).toContain(
-      "query",
-    );
+describe("admin SettingsView Resend provider", () => {
+  beforeEach(() => {
+    localStorage.removeItem("sub2api:new-feature-notices:v1:41");
+    let saved = {
+      ...baseSettingsResponse,
+      email_verify_enabled: true,
+      email_provider: "smtp",
+      resend_api_key_configured: false,
+    };
+    getSettings.mockReset().mockImplementation(async () => structuredClone(saved));
+    updateSettings.mockReset().mockImplementation(async (payload) => {
+      const publicPayload = JSON.parse(JSON.stringify(payload));
+      const configured = saved.resend_api_key_configured || Boolean(publicPayload.resend_api_key);
+      // The server never echoes write-only secrets in PUT or GET responses.
+      delete publicPayload.resend_api_key;
+      delete publicPayload.smtp_password;
+      saved = { ...saved, ...publicPayload, resend_api_key_configured: configured };
+      return structuredClone(saved);
+    });
+    sendTestEmail.mockReset().mockResolvedValue({ message: "Fixture test email accepted" });
+    getWebSearchEmulationConfig.mockResolvedValue({ enabled: false, providers: [] });
+    updateWebSearchEmulationConfig.mockResolvedValue({ enabled: false, providers: [] });
+    getGroups.mockResolvedValue([]);
+    getProviders.mockResolvedValue({ data: [] });
+    fetchPublicSettings.mockResolvedValue(undefined);
+    adminSettingsFetch.mockResolvedValue(undefined);
   });
 
-  it("keeps restored settings copy complete in Chinese and English", () => {
-    for (const settings of [zhSettings, enSettings]) {
-      expect(settings.settings.registration.emailDomainQuota).toBeTruthy();
-      expect(settings.settings.registration.emailDomainQuotaHint).toBeTruthy();
-      expect(settings.settings.scheduling.accountSchedulingThresholdsTitle).toBeTruthy();
-      expect(settings.settings.scheduling.accountSchedulingThresholdsRangeHint).toBeTruthy();
-      expect(settings.settings.gatewayForwarding.openaiCodexClientVersion).toBeTruthy();
-      expect(settings.settings.gatewayForwarding.openaiCodexVersionAutoSync).toBeTruthy();
-      expect(settings.settings.gatewayForwarding.openaiCodexVersionSyncedValue).toBeTruthy();
-      expect(settings.settings.tencentCaptcha.configured).toBeTruthy();
-      expect(settings.settings.aliyunCaptcha.accessKeySecretConfiguredHint).toBeTruthy();
-    }
+  it('persists the error balance display mode and resolves its settings anchor', async () => {
+    settingsRoute.query = { tab: 'features' };
+    settingsRoute.hash = '#settings-section-error-requests';
+    const wrapper = mountView();
+    await flushPromises();
+    const selector = '[name="error-requests-balance-mode"]';
+    expect(wrapper.get<HTMLInputElement>(`${selector}[value="hide"]`).element.checked).toBe(true);
+    await wrapper.get(`${selector}[value="collapse"]`).setValue();
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ error_requests_balance_mode: 'collapse' }));
+    wrapper.unmount();
+    const reloaded = mountView();
+    await flushPromises();
+    expect(reloaded.get<HTMLInputElement>(`${selector}[value="collapse"]`).element.checked).toBe(true);
+    expect(reloaded.get('#settings-section-error-requests').isVisible()).toBe(true);
+  });
+
+  async function openEmailTab(wrapper: ReturnType<typeof mountView>) {
+    await wrapper.get('#settings-tab-email').trigger('click');
+    await flushPromises();
+  }
+
+  it("saves explicit provider/key, clears the key, reloads configured-only, omits blank saves, and tests saved or replacement keys", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openEmailTab(wrapper);
+    expect(wrapper.find('[data-testid="resend-api-key"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="email-provider-select"]').setValue('resend');
+    const key = wrapper.get<HTMLInputElement>('[data-testid="resend-api-key"]');
+    expect(key.attributes('type')).toBe('password');
+    await key.setValue('re_fictional_first');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+    expect(updateSettings.mock.calls[0]![0]).toMatchObject({ email_provider: 'resend', resend_api_key: 're_fictional_first' });
+    expect(key.element.value).toBe('');
+    expect(key.attributes('placeholder')).toBe('admin.settings.smtp.resendKeyConfiguredPlaceholder');
+    const response = await getSettings();
+    expect(response).toMatchObject({ email_provider: 'resend', resend_api_key_configured: true });
+    expect(response).not.toHaveProperty('resend_api_key');
+    expect(JSON.stringify(response)).not.toContain('re_fictional_first');
+    wrapper.unmount();
+
+    const reloaded = mountView();
+    await flushPromises();
+    await openEmailTab(reloaded);
+    expect(reloaded.get<HTMLSelectElement>('[data-testid="email-provider-select"]').element.value).toBe('resend');
+    const reloadedKey = reloaded.get<HTMLInputElement>('[data-testid="resend-api-key"]');
+    expect(reloadedKey.element.value).toBe('');
+    expect(reloadedKey.attributes('placeholder')).toBe('admin.settings.smtp.resendKeyConfiguredPlaceholder');
+    await reloaded.get('form').trigger('submit');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledTimes(2);
+    const blankSave = JSON.parse(JSON.stringify(updateSettings.mock.calls[1]![0]));
+    expect(blankSave.email_provider).toBe('resend');
+    expect(blankSave).not.toHaveProperty('resend_api_key');
+    expect(await getSettings()).toMatchObject({ resend_api_key_configured: true });
+
+    const testCard = reloaded.get('#settings-section-test-email').element.closest('.card')!;
+    const recipient = reloaded.findAll('input').find(node => testCard.contains(node.element) && node.attributes('type') === 'email')!;
+    const send = reloaded.findAll('button').find(node => testCard.contains(node.element))!;
+    await recipient.setValue('recipient@example.net');
+    await send.trigger('click');
+    await flushPromises();
+    expect(sendTestEmail).toHaveBeenCalledTimes(1);
+    const savedKeyTest = JSON.parse(JSON.stringify(sendTestEmail.mock.calls[0]![0]));
+    expect(savedKeyTest).toMatchObject({ email: 'recipient@example.net', email_provider: 'resend' });
+    expect(savedKeyTest).not.toHaveProperty('resend_api_key');
+    await reloadedKey.setValue('re_fictional_replacement');
+    await send.trigger('click');
+    await flushPromises();
+    expect(sendTestEmail).toHaveBeenCalledTimes(2);
+    expect(sendTestEmail.mock.calls[1]![0]).toMatchObject({ email: 'recipient@example.net', email_provider: 'resend', resend_api_key: 're_fictional_replacement' });
+    expect(await getSettings()).not.toHaveProperty('resend_api_key');
+  });
+
+  it.each([0, 1])("dismisses Resend at entry %s and preserves A/B/C notice persistence", async (index) => {
+    const old = NEW_FEATURE_NOTICES.protocolFeatureSwitches;
+    localStorage.setItem('sub2api:new-feature-notices:v1:41', JSON.stringify([old]));
+    const wrapper = mountView();
+    await flushPromises();
+    await openEmailTab(wrapper);
+
+    const provider = wrapper.get<HTMLSelectElement>('[data-testid="email-provider-select"]');
+    expect(provider.element.value).toBe("smtp");
+    await provider.setValue("resend");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="resend-api-key"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain("Resend API Key");
+    const emailNoticeBadges = () => wrapper.findAllComponents(NewFeatureBadge)
+      .filter((badge) => badge.props("noticeId") === NEW_FEATURE_NOTICES.resendEmailProvider)
+      .flatMap((badge) => badge.findAll('[data-testid="new-feature-badge"]'));
+    expect(emailNoticeBadges()).toHaveLength(2);
+    await emailNoticeBadges()[index]!.trigger("click");
+    await flushPromises();
+    expect(emailNoticeBadges()).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem("sub2api:new-feature-notices:v1:41") ?? "[]"))
+      .toContain(NEW_FEATURE_NOTICES.resendEmailProvider);
+    wrapper.unmount();
+    const reloaded = mountView();
+    await flushPromises();
+    await openEmailTab(reloaded);
+    expect(reloaded.findAllComponents(NewFeatureBadge)
+      .filter(b => [old, NEW_FEATURE_NOTICES.resendEmailProvider].includes(b.props('noticeId')))
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
+    const future = mount(NewFeatureBadge, { props: { noticeId: 'fixture-future-mail-provider-C', userId: 41 }, global: { plugins: [createPinia()] } });
+    expect(future.find('[data-testid="new-feature-badge"]').exists()).toBe(true);
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("registers the new notice separately and provides English and Chinese setup guidance", () => {
+    expect(NEW_FEATURE_NOTICES.resendEmailProvider).toBe("resend-transactional-email-provider-v1");
+    expect(zhSettings.settings.smtp.resendHint).toContain("验证发件域名");
+    expect(enSettings.settings.smtp.resendHint).toContain("verify the sender domain");
+    expect(zhSettings.settings.smtp.resendKeyConfiguredHint).toContain("留空");
+    expect(enSettings.settings.smtp.resendKeyConfiguredHint).toContain("Leave empty");
   });
 });
 
@@ -747,6 +865,7 @@ describe("admin SettingsView payment visible method controls", () => {
     showError.mockReset();
     showSuccess.mockReset();
     localeRef.value = "zh-CN";
+    localStorage.removeItem("sub2api:new-feature-notices:v1:41");
 
     getSettings.mockResolvedValue({ ...baseSettingsResponse });
     updateSettings.mockImplementation(async (payload) => ({
@@ -813,6 +932,276 @@ describe("admin SettingsView payment visible method controls", () => {
     adminSettingsFetch.mockResolvedValue(undefined);
   });
 
+  it("offers DeepSeek alongside existing search providers and saves its settings", async () => {
+    getWebSearchEmulationConfig.mockResolvedValue({ enabled: true, providers: [] });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const add = wrapper.findAll('button').find(b => b.text() === 'admin.settings.webSearchEmulation.addProvider');
+    await add!.trigger('click');
+    const providerSelect = wrapper.findAll('select').find(s => s.find('option[value="deepseek"]').exists())!;
+    expect(providerSelect.findAll('option').map(o => o.attributes('value'))).toEqual(['brave', 'tavily', 'deepseek', 'exa']);
+    await providerSelect.setValue('deepseek');
+    expect(wrapper.text()).toContain('admin.settings.webSearchEmulation.deepSeekHint');
+    await wrapper.get('input[placeholder="admin.settings.webSearchEmulation.apiKeyPlaceholder"]').setValue('fictional-deepseek-key');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(updateWebSearchEmulationConfig).toHaveBeenCalledWith({ enabled: true, providers: [expect.objectContaining({ type: 'deepseek', api_key: 'fictional-deepseek-key', proxy_id: null })] });
+    expect(zhSettings.settings.webSearchEmulation.deepSeekHint).toContain('1–128');
+    expect(enSettings.settings.webSearchEmulation.deepSeekHint).toContain('standalone DeepSeek Search API');
+  });
+
+  it.each([0, 1, 2])("dismisses DeepSeek notice at entry %s, persists it, and preserves other announcements", async (index) => {
+    const old = NEW_FEATURE_NOTICES.protocolFeatureSwitches;
+    const future = 'fixture-next-search-provider-announcement';
+    localStorage.setItem('sub2api:new-feature-notices:v1:41', JSON.stringify([old]));
+    getWebSearchEmulationConfig.mockResolvedValue({ enabled: true, providers: [{ type: 'deepseek', api_key: '', api_key_configured: true, quota_limit: null, proxy_id: null }] });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const badges = () => wrapper.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === NEW_FEATURE_NOTICES.deepSeekSearch)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'));
+    expect(badges()).toHaveLength(3);
+    await badges()[index]!.trigger('click');
+    expect(badges()).toHaveLength(0);
+    expect(updateWebSearchEmulationConfig).not.toHaveBeenCalled();
+    wrapper.unmount();
+    const refreshed = mountView();
+    await flushPromises();
+    expect(refreshed.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === old || b.props('noticeId') === NEW_FEATURE_NOTICES.deepSeekSearch)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
+    expect(refreshed.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === NEW_FEATURE_NOTICES.serverlessIPRouting)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]')).length).toBeGreaterThan(0);
+    const later = mount(NewFeatureBadge, { props: { noticeId: future, userId: 41 }, global: { plugins: [createPinia()] } });
+    expect(later.find('[data-testid="new-feature-badge"]').exists()).toBe(true);
+  });
+
+  it("shows the Mistral budget notice independently and keeps its dismissal on remount", async () => {
+    localStorage.setItem("sub2api:new-feature-notices:v1:41", JSON.stringify([NEW_FEATURE_NOTICES.protocolFeatureSwitches]));
+    const wrapper = mountView();
+    await flushPromises();
+    const badge = wrapper.findAllComponents(NewFeatureBadge)
+      .find(b => b.props('noticeId') === NEW_FEATURE_NOTICES.mistralBudgetUsage);
+    expect(badge).toBeDefined();
+    await badge!.get('[data-testid="new-feature-badge"]').trigger('click');
+    await flushPromises();
+    expect(badge!.find('[data-testid="new-feature-badge"]').exists()).toBe(false);
+    wrapper.unmount();
+    const refreshed = mountView();
+    await flushPromises();
+    expect(refreshed.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === NEW_FEATURE_NOTICES.mistralBudgetUsage)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
+    refreshed.unmount();
+  });
+
+  it.each([0, 1, 2])("dismisses the BEpusdt notice from real entry %s without changing payment settings", async (index) => {
+    const oldNotice = NEW_FEATURE_NOTICES.protocolFeatureSwitches;
+    localStorage.setItem("sub2api:new-feature-notices:v1:41", JSON.stringify([oldNotice]));
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, payment_enabled_types: ["bepusdt"] });
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    const badges = () => wrapper.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === NEW_FEATURE_NOTICES.bepusdtPayment)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'));
+    expect(badges()).toHaveLength(3);
+    await badges()[index]!.trigger('click');
+    await flushPromises();
+    expect(badges()).toHaveLength(0);
+    expect(wrapper.get('[data-testid="bepusdt-payment-type"]').classes()).toContain('bg-primary-500');
+    expect((wrapper.findComponent({ name: 'BEpusdtManager' }).get('details').element as HTMLDetailsElement).open).toBe(false);
+    expect(updateSettings).not.toHaveBeenCalled();
+    wrapper.unmount();
+    const refreshed = mountView();
+    await flushPromises();
+    expect(refreshed.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === oldNotice || b.props('noticeId') === NEW_FEATURE_NOTICES.bepusdtPayment)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem("sub2api:new-feature-notices:v1:41") ?? '[]'))
+      .toEqual([oldNotice, NEW_FEATURE_NOTICES.bepusdtPayment]);
+  });
+
+  it("ignores retired forecast settings while saving amount notifications", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse,
+      balance_forecast_enabled: true, balance_forecast_threshold_hours: -1,
+      balance_forecast_max_notifications: 99, balance_low_notify_enabled: true });
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="balance-forecast-settings"]').exists()).toBe(false);
+    expect(wrapper.findAllComponents(NewFeatureBadge)
+      .some(b => b.props('noticeId') === 'balance-exhaustion-forecast-initial-announcement')).toBe(false);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ balance_low_notify_enabled: true }));
+    const payload = updateSettings.mock.calls[0]![0];
+    for (const field of ['balance_forecast_enabled', 'balance_forecast_threshold_hours', 'balance_forecast_max_notifications']) {
+      expect(payload).not.toHaveProperty(field);
+    }
+  });
+
+  it("shares one dismissible notice between the feature tab and its settings section", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const badges = wrapper.findAllComponents(NewFeatureBadge)
+      .filter((badge) => badge.props('noticeId') === NEW_FEATURE_NOTICES.protocolFeatureSwitches);
+    expect(badges).toHaveLength(2);
+    await badges[0]!.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAllComponents(NewFeatureBadge)
+      .filter((badge) => badge.props('noticeId') === NEW_FEATURE_NOTICES.protocolFeatureSwitches)
+      .flatMap((badge) => badge.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
+    expect(wrapper.findAllComponents(NewFeatureBadge)
+      .filter((badge) => badge.props('noticeId') === NEW_FEATURE_NOTICES.serverlessIPRouting)
+      .flatMap((badge) => badge.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(1);
+    expect(wrapper.get("#settings-tab-features").attributes("aria-selected")).toBe("false");
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("keeps tab badges in the normal tab flow so dismissing one reserves no space", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    const tabBadge = (tab: string) => wrapper.find(`#settings-tab-${tab} + [data-testid="new-feature-badge"]`);
+    const tabBar = wrapper.get(".settings-tabs").element;
+
+    expect(["features", "gateway", "payment", "email"].filter((tab) => tabBadge(tab).exists())).toHaveLength(4);
+    expect(tabBadge("email").exists()).toBe(true);
+    expect(tabBar.querySelector("[style]")).toBeNull();
+    expect(tabBar.querySelector(".absolute")).toBeNull();
+
+    await tabBadge("gateway").trigger("click");
+    await flushPromises();
+
+    // The four gateway notices each occupy their own place in tab flow.
+    for (let remaining = 3; remaining > 0; remaining--) {
+      expect(tabBadge("gateway").exists()).toBe(true);
+      await tabBadge("gateway").trigger("click");
+      await flushPromises();
+    }
+    expect(tabBadge("gateway").exists()).toBe(false);
+    expect(tabBadge("payment").exists()).toBe(true);
+    expect(tabBar.querySelector("[style]")).toBeNull();
+  });
+
+  it("dismisses the gateway notice across the tab and both routing controls without dismissing protocol settings", async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { config: { enabled: false, pods: [], regions: [] }, pods: [], stats: {} } });
+    try {
+      const wrapper = mountView();
+      await flushPromises();
+      await openGatewayTab(wrapper);
+      const gatewayBadges = () => wrapper.findAllComponents(NewFeatureBadge)
+        .filter((badge) => badge.props('noticeId') === NEW_FEATURE_NOTICES.serverlessIPRouting)
+        .flatMap((badge) => badge.findAll('[data-testid="new-feature-badge"]'));
+      expect(gatewayBadges()).toHaveLength(3);
+      await gatewayBadges()[0]!.trigger('click');
+      await flushPromises();
+      expect(gatewayBadges()).toHaveLength(0);
+      expect(wrapper.findAllComponents(NewFeatureBadge)
+        .filter((badge) => badge.props('noticeId') === NEW_FEATURE_NOTICES.protocolFeatureSwitches)
+        .flatMap((badge) => badge.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(2);
+      expect(wrapper.get('#settings-tab-gateway').attributes('aria-selected')).toBe('true');
+      expect(updateSettings).not.toHaveBeenCalled();
+    } finally {
+      get.mockRestore();
+    }
+  });
+
+  it("keeps the IP risk form on IP Audit without loading or saving it from Settings", async () => {
+    settingsRoute.query = { tab: 'security' };
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: {} });
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: {} });
+    try {
+      const wrapper = mountView();
+      await flushPromises();
+      expect(wrapper.find('[data-testid="ip-risk-settings"]').exists()).toBe(false);
+      expect(wrapper.find('#settings-section-registration').exists()).toBe(true);
+      expect(get.mock.calls.some(([url]) => String(url).startsWith('/admin/settings/ip-risk'))).toBe(false);
+      expect(put).not.toHaveBeenCalled();
+      expect(updateSettings).not.toHaveBeenCalled();
+    } finally {
+      get.mockRestore();
+      put.mockRestore();
+    }
+  });
+
+  it("opens the risk settings from a deep link after loading without changing switches", async () => {
+    settingsRoute.query = { tab: 'features' };
+    settingsRoute.hash = '#settings-section-features-risk-control';
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, risk_control_enabled: false, cyber_session_block_enabled: false });
+    const wrapper = mountView();
+    document.body.appendChild(wrapper.element);
+    await flushPromises();
+    expect(wrapper.get('#settings-tab-features').attributes('aria-selected')).toBe('true');
+    const heading = wrapper.get('#settings-section-features-risk-control');
+    expect(heading.isVisible()).toBe(true);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    const vm = wrapper.vm as unknown as { form: { risk_control_enabled: boolean; cyber_session_block_enabled: boolean } };
+    expect(vm.form.risk_control_enabled).toBe(false);
+    expect(vm.form.cyber_session_block_enabled).toBe(false);
+    expect(updateSettings).not.toHaveBeenCalled();
+
+    await wrapper.get('#settings-tab-general').trigger('click');
+    await flushPromises();
+    expect(settingsRoute.hash).toBe('');
+    settingsRoute.query = { tab: 'features' };
+    settingsRoute.hash = '#settings-section-features-risk-control';
+    await flushPromises();
+    expect(heading.isVisible()).toBe(true);
+    expect(document.activeElement).toBe(heading.element);
+
+    settingsRoute.query = { tab: 'invalid' };
+    settingsRoute.hash = '#unknown';
+    await flushPromises();
+    expect(wrapper.get('#settings-tab-general').attributes('aria-selected')).toBe('true');
+    expect(updateSettings).not.toHaveBeenCalled();
+    wrapper.unmount();
+    document.body.innerHTML = '';
+  });
+
+  it("points to Smart Ops for the Pelican showcase and never saves its settings", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      pelican_showcase_enabled: true,
+      pelican_showcase_config: { max_items: 30, auto_cleanup: true, retention_days: 7 },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    const card = wrapper.get('[data-testid="pelican-showcase-moved"]');
+    expect(card.get("router-link").attributes("to")).toBe("/admin/pelican-tests");
+
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    const payload = updateSettings.mock.calls[0]?.[0];
+    expect(payload).toBeDefined();
+    // Saving system settings must not overwrite what the Smart Ops page saved.
+    expect(payload).not.toHaveProperty("pelican_showcase_enabled");
+    expect(payload).not.toHaveProperty("pelican_showcase_config");
+    wrapper.unmount();
+  });
+
+  it("leaves the monitor mode alone unless it was changed here", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, channel_monitor_enabled: true, channel_monitor_mode: "v3" });
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    // The monitor page may have switched the mode since this page loaded.
+    expect(updateSettings.mock.calls[0]?.[0]?.channel_monitor_mode).toBeUndefined();
+
+    const featuresTab = wrapper.findAll("button").find((node) => node.text().includes("admin.settings.tabs.features"));
+    await featuresTab?.trigger("click");
+    await flushPromises();
+    await wrapper.get('[data-testid="settings-monitor-mode-v1"]').trigger("click");
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls[1]?.[0]).toMatchObject({ channel_monitor_mode: "v1" });
+    wrapper.unmount();
+  });
+
   it("edits the support ticket card and sends a cleaned config", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
@@ -821,7 +1210,6 @@ describe("admin SettingsView payment visible method controls", () => {
     });
     const wrapper = mountView();
     await flushPromises();
-    await wrapper.get('#settings-tab-features').trigger('click');
     const card = wrapper.get('[data-testid="support-ticket-settings"]');
     expect(card.find('[data-testid="support-ticket-categories"]').exists()).toBe(false);
     await wrapper.get("#support-ticket-enabled").setValue(true);
@@ -841,206 +1229,392 @@ describe("admin SettingsView payment visible method controls", () => {
     wrapper.unmount();
   });
 
-  it("saves the Excel BPS relay configuration and reloads the saved policy", async () => {
+  it("saves expanded image capacity and rejects values above each ceiling", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_mode: 'relay' });
     const wrapper = mountView();
     await flushPromises();
-    await wrapper.get('#settings-tab-features').trigger('click');
+    await wrapper.get('#excel-bps-image-enabled').setValue(true);
+    await wrapper.get('#excel-bps-image-base-url').setValue('https://images.example');
+    const fields = [
+      ['body-limit', 'body_limit_mib', excelBPSImageLimits.bodyMiB],
+      ['budget', 'budget_mib', excelBPSImageLimits.budgetMiB],
+      ['max-requests', 'max_requests', excelBPSImageLimits.requests],
+      ['max-image-mib', 'max_image_mib', excelBPSImageLimits.imageMiB],
+      ['max-total-mib', 'max_total_mib', excelBPSImageLimits.totalMiB],
+      ['max-images', 'max_images', excelBPSImageLimits.images],
+      ['storage-mib', 'storage_mib', excelBPSImageLimits.storageMiB],
+      ['storage-entries', 'storage_entries', excelBPSImageLimits.storageEntries],
+      ['ttl-minutes', 'ttl_minutes', excelBPSImageLimits.ttlMinutes],
+    ] as const;
+    for (const [id, , maximum] of fields) {
+      const input = wrapper.get('#excel-bps-image-' + id);
+      expect(input.attributes('max')).toBe(String(maximum));
+      await input.setValue(String(maximum));
+    }
+    // Check each invalid field independently while all other fields are valid.
+    for (const [id, , maximum] of fields) {
+      const input = wrapper.get('#excel-bps-image-' + id);
+      await input.setValue(String(maximum + 1));
+      await wrapper.find('form').trigger('submit.prevent');
+      await flushPromises();
+      expect(updateSettings).not.toHaveBeenCalled();
+      await input.setValue(String(maximum));
+    }
+    showError.mockClear();
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+    for (const [, key, maximum] of fields) {
+      expect(updateSettings.mock.calls[0]?.[0]).toHaveProperty('excel_bps_image_' + key, maximum);
+    }
+    expect(showError).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("saves Excel BPS image relay from the feature switches tab", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_mode: 'relay', excel_bps_image_relay_enabled: false });
+    const wrapper = mountView();
+    await flushPromises();
+    const tab = wrapper.findAll('button').find((node) => node.text().includes('admin.settings.tabs.features'));
+    expect(tab).toBeDefined();
+    await tab?.trigger('click');
     const card = wrapper.get('[data-testid="excel-bps-image-settings"]');
     expect(card.isVisible()).toBe(true);
     expect(card.find('#excel-bps-image-base-url').exists()).toBe(false);
-    await card.get('#excel-bps-image-mode').setValue('relay');
-    await card.get('#excel-bps-image-base-url').setValue('https://images.example/path');
-    await wrapper.find('form').trigger('submit.prevent');
-    await flushPromises();
-    expect(updateSettings).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalledWith('admin.settings.features.excelBpsImages.invalidBaseUrl');
+    await card.get('#excel-bps-image-enabled').setValue(true);
+    await card.get('#excel-bps-image-base-url').setValue(' https://images.example/ ');
+    await card.get('#excel-bps-image-body-limit').setValue('32');
+    await card.get('#excel-bps-image-budget').setValue('768');
+    await card.get('#excel-bps-image-max-requests').setValue('512');
+    await card.get('#excel-bps-image-max-image-mib').setValue('30');
+    await card.get('#excel-bps-image-max-images').setValue('100');
+    await card.get('#excel-bps-image-max-total-mib').setValue('64');
+    await card.get('#excel-bps-image-storage-mib').setValue('2048');
+    await card.get('#excel-bps-image-storage-entries').setValue('2048');
+    await card.get('#excel-bps-image-ttl-minutes').setValue('60');
 
-    await card.get('#excel-bps-image-base-url').setValue('https://images.example/');
-    await card.get('#excel-bps-image-max-requests').setValue(24);
-    await card.get('#bps-image-limit-policy').setValue('warn');
     await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
-    const saved = updateSettings.mock.calls[0]?.[0];
-    expect(saved).toMatchObject({
-      excel_bps_image_mode: 'relay',
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({
+      excel_bps_image_relay_enabled: true,
       excel_bps_image_base_url: 'https://images.example',
-      excel_bps_image_max_requests: 24,
-      excel_bps_image_limit_policy: 'warn',
-    });
-    wrapper.unmount();
+      excel_bps_image_body_limit_mib: 32,
+      excel_bps_image_budget_mib: 768,
+      excel_bps_image_max_requests: 512,
+      excel_bps_image_max_image_mib: 30,
+      excel_bps_image_max_images: 100,
+      excel_bps_image_max_total_mib: 64,
+      excel_bps_image_storage_mib: 2048,
+      excel_bps_image_storage_entries: 2048,
+      excel_bps_image_ttl_minutes: 60,
 
-    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, ...saved });
+    });
+    expect(showError).not.toHaveBeenCalled();
+    expect(showSuccess).toHaveBeenCalledWith('admin.settings.settingsSaved');
+    wrapper.unmount();
+  });
+
+  it.each([undefined, true, false])("Issue1081 defaults, saves and reloads multi-group policy %s", async enabled => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, ...(enabled === undefined ? {} : { api_key_multi_group_enabled: enabled }) });
+    const wrapper = mountView();
+    await flushPromises();
+    const input = wrapper.get<HTMLInputElement>('#api-key-multi-group-enabled');
+    expect(input.element.checked).toBe(enabled !== false);
+    await input.setValue(false);
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ api_key_multi_group_enabled: false });
+    wrapper.unmount();
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, api_key_multi_group_enabled: false });
+    const loaded = mountView();
+    await flushPromises();
+    expect(loaded.get<HTMLInputElement>('#api-key-multi-group-enabled').element.checked).toBe(false);
+    loaded.unmount();
+  });
+
+  it.each([0, 1])("Issue1081 dismisses either real settings badge entry %s persistently", async index => {
+    localStorage.setItem('sub2api:new-feature-notices:v1:41', JSON.stringify([NEW_FEATURE_NOTICES.protocolFeatureSwitches]));
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get('#settings-tab-features').trigger('click');
+    const badges = () => wrapper.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === NEW_FEATURE_NOTICES.apiKeyMultiGroupPolicy)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'));
+    expect(badges()).toHaveLength(2);
+    await badges()[index]!.trigger('click');
+    expect(badges()).toHaveLength(0);
+    wrapper.unmount();
     const reloaded = mountView();
     await flushPromises();
-    expect((reloaded.get('#excel-bps-image-max-requests').element as HTMLInputElement).value).toBe('24');
-    expect(reloaded.find('#bps-image-compact-reserve').exists()).toBe(true);
+    expect(reloaded.findAllComponents(NewFeatureBadge)
+      .filter(b => [NEW_FEATURE_NOTICES.apiKeyMultiGroupPolicy, NEW_FEATURE_NOTICES.protocolFeatureSwitches].includes(b.props('noticeId')))
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
     reloaded.unmount();
   });
 
-  it("loads, saves and reloads cache rate visibility, disabling user visibility with the main switch", async () => {
-    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, usage_show_cache_rate: true, usage_show_cache_rate_to_users: false, usage_show_long_context_badge: true });
+  it("saves the BPS and Prism protocol switches", async () => {
     const wrapper = mountView();
     await flushPromises();
-    await openGatewayTab(wrapper);
-    const main = wrapper.get('[data-testid="usage-show-cache-rate"]');
-    const users = wrapper.get('[data-testid="usage-show-cache-rate-to-users"]');
-    const longContext = wrapper.get('[data-testid="usage-show-long-context-badge"]');
-    expect((longContext.element as HTMLInputElement).checked).toBe(true);
-    await longContext.setValue(false);
-    expect((main.element as HTMLInputElement).checked).toBe(true);
-    expect((users.element as HTMLInputElement).checked).toBe(false);
-    await users.setValue(true);
+    const tab = wrapper.findAll('button').find((node) => node.text().includes('admin.settings.tabs.features'));
+    await tab?.trigger('click');
+    const protocolSwitches = wrapper.get('[data-testid="protocol-feature-switches"]');
+    await protocolSwitches.get('input').setValue(false);
+    await protocolSwitches.findAll('input')[1].setValue(true);
     await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ usage_show_cache_rate: true, usage_show_cache_rate_to_users: true, usage_show_long_context_badge: false }));
-    getSettings.mockResolvedValueOnce(updateSettings.mock.calls.at(-1)![0]);
-    const reloaded = mountView();
-    await flushPromises();
-    await openGatewayTab(reloaded);
-    expect((reloaded.get('[data-testid="usage-show-cache-rate-to-users"]').element as HTMLInputElement).checked).toBe(true);
-    expect((reloaded.get('[data-testid="usage-show-long-context-badge"]').element as HTMLInputElement).checked).toBe(false);
-    await reloaded.get('[data-testid="usage-show-cache-rate"]').setValue(false);
-    expect(reloaded.get('[data-testid="usage-show-cache-rate-to-users"]').attributes('disabled')).toBeDefined();
-    expect((reloaded.get('[data-testid="usage-show-cache-rate-to-users"]').element as HTMLInputElement).checked).toBe(false);
-    await reloaded.find('form').trigger('submit.prevent');
-    await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ usage_show_cache_rate: false, usage_show_cache_rate_to_users: false }));
-    wrapper.unmount(); reloaded.unmount();
-  });
-
-  it("uses only the saved global fee in provider summaries until settings save succeeds", async () => {
-    getSettings.mockResolvedValueOnce({...baseSettingsResponse,payment_recharge_fee_rate:2.5});
-    const wrapper=mountView();
-    await flushPromises();
-    await openPaymentTab(wrapper);
-    const summary=wrapper.getComponent({name:'PaymentProviderList'});
-    const dialog=wrapper.getComponent({name:'PaymentProviderDialog'});
-    expect(summary.props('globalFeeRate')).toBe(2.5);
-    expect(dialog.props('globalFeeRate')).toBe(2.5);
-    const label=wrapper.findAll('label').find(node=>node.text()==='admin.settings.payment.rechargeFeeRate');
-    expect(label).toBeDefined();
-    const input=label!.element.parentElement!.querySelector('input')!;
-    input.value='4';input.dispatchEvent(new Event('input',{bubbles:true}));
-    await flushPromises();
-    expect(summary.props('globalFeeRate')).toBe(2.5);
-    expect(dialog.props('globalFeeRate')).toBe(2.5);
-    updateSettings.mockRejectedValueOnce(new Error('synthetic save failure'));
-    await wrapper.find('form').trigger('submit.prevent');await flushPromises();
-    expect(summary.props('globalFeeRate')).toBe(2.5);
-    await wrapper.find('form').trigger('submit.prevent');await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({payment_recharge_fee_rate:4}));
-    expect(summary.props('globalFeeRate')).toBe(4);
-    expect(dialog.props('globalFeeRate')).toBe(4);
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ excel_bps_enabled: false, prism_browser_enabled: true });
     wrapper.unmount();
   });
 
-  it("mounts model billing only in its admin tab, outside the general settings form, and retains its draft across tabs", async () => {
+  it("defaults to native image uploads without a public origin and reloads the mode", async () => {
+    const settings: Partial<typeof baseSettingsResponse> = { ...baseSettingsResponse };
+    delete settings.excel_bps_image_mode;
+    delete settings.excel_bps_image_relay_enabled;
+    getSettings.mockResolvedValueOnce(settings);
     const wrapper = mountView();
     await flushPromises();
-    expect(wrapper.find('[data-testid="model-billing-form"]').exists()).toBe(false);
-    await wrapper.get('#settings-tab-modelBilling').trigger('click');
+    expect((wrapper.get('#excel-bps-image-enabled').element as HTMLInputElement).checked).toBe(true);
+    expect((wrapper.get('#excel-bps-image-mode').element as HTMLSelectElement).value).toBe('native');
+    expect(wrapper.find('#excel-bps-image-base-url').exists()).toBe(false);
+    expect(wrapper.find('#excel-bps-image-max-images').exists()).toBe(true);
+    expect(wrapper.find('#excel-bps-image-storage-mib').exists()).toBe(false);
+    await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
-    const billingForm = wrapper.get('[data-testid="model-billing-form"]');
-    expect(billingForm.element.parentElement?.closest('form')).toBeNull();
-    expect(billingForm.isVisible()).toBe(true);
-    await billingForm.get('input').setValue('gpt-6*');
-    await billingForm.trigger('submit');
-    expect(updateSettings).not.toHaveBeenCalled();
-    await wrapper.get('#settings-tab-general').trigger('click');
-    expect(billingForm.element.parentElement?.style.display).toBe('none');
-    await wrapper.get('#settings-tab-modelBilling').trigger('click');
-    expect((billingForm.get('input').element as HTMLInputElement).value).toBe('gpt-6*');
-    expect(wrapper.findAll('form').filter(form => form.element.parentElement?.closest('form')).length).toBe(0);
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ excel_bps_image_mode: 'native', excel_bps_image_relay_enabled: true, excel_bps_image_base_url: '' });
+    expect(showError).not.toHaveBeenCalled();
+    wrapper.unmount();
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_mode: 'native', excel_bps_image_relay_enabled: true });
+    const loaded = mountView();
+    await flushPromises();
+    expect((loaded.get('#excel-bps-image-mode').element as HTMLSelectElement).value).toBe('native');
+    expect(loaded.find('#excel-bps-image-base-url').exists()).toBe(false);
+    expect(loaded.find('#excel-bps-image-max-images').exists()).toBe(true);
+    await loaded.get('#excel-bps-image-mode').setValue('relay');
+    expect(loaded.find('#excel-bps-image-max-images').exists()).toBe(true);
+    loaded.unmount();
   });
 
-  it("restores all system-setting controls and preserves read-only or secret fields", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      tencent_captcha_enabled: true,
-      tencent_captcha_app_secret_key_configured: true,
-      tencent_captcha_cloud_secret_id_configured: true,
-      tencent_captcha_cloud_secret_key_configured: true,
-      aliyun_captcha_access_key_secret_configured: true,
-      account_scheduling_thresholds: {
-        openai: 80,
-        anthropic: 81,
-        grok: 82,
-        kimi: 83,
-        zhipu: 999,
-      },
-    });
-
+  it("preserves explicitly disabled BPS image support", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_relay_enabled: false });
     const wrapper = mountView();
     await flushPromises();
-    await openSecurityTab(wrapper);
-
-    expect(wrapper.get('[data-testid="registration-email-domain-quota-toggle"]').exists()).toBe(true);
-    for (const setting of ["registration-ip-limit", "registration-email-alias-block", "login-rate-limit"]) {
-      expect(wrapper.get(`[data-testid="${setting}-toggle"]`).exists()).toBe(true);
-    }
-    await wrapper.get('[data-testid="registration-email-alias-block-toggle"]').setValue(false);
-    expect(wrapper.get('[data-testid="tencent-captcha-app-secret"]').attributes("type")).toBe("password");
-    expect(wrapper.get('[data-testid="tencent-captcha-app-secret-status"]').text()).toContain("已配置");
-    expect(wrapper.get('[data-testid="tencent-captcha-cloud-secret-id-status"]').text()).toContain("已配置");
-    expect(wrapper.get('[data-testid="tencent-captcha-cloud-secret-key-status"]').text()).toContain("已配置");
-    expect(wrapper.html()).not.toContain("app-secret-value");
-    expect(wrapper.html()).not.toContain("cloud-secret-id-value");
-    await wrapper.get('[data-testid="captcha-provider-aliyun"]').trigger("click");
+    expect((wrapper.get('#excel-bps-image-enabled').element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.find('#excel-bps-image-mode').exists()).toBe(false);
+    await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
-    expect(wrapper.get('[data-testid="aliyun-captcha-access-key-secret"]').attributes("type")).toBe("password");
-    expect(wrapper.get('[data-testid="aliyun-captcha-access-key-secret-status"]').text()).toContain("已配置");
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ excel_bps_image_relay_enabled: false });
+    wrapper.unmount();
+  });
 
-    await openGatewayTab(wrapper);
-    expect(wrapper.get('[data-testid="openai-codex-client-version"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="openai-codex-version-auto-sync"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="openai-codex-synced-version"]').text()).toContain("0.153.3");
+  it("defaults the image policy off and saves auto compaction", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get('#excel-bps-image-enabled').setValue(true);
+    await wrapper.get('#excel-bps-image-mode').setValue('native');
+    expect((wrapper.get('#bps-image-limit-policy').element as HTMLSelectElement).value).toBe('off');
+    await wrapper.get('#bps-image-limit-policy').setValue('auto_compact');
+    expect(wrapper.find('#bps-image-compact-reserve').exists()).toBe(false);
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ excel_bps_image_limit_policy: 'auto_compact', excel_bps_image_warning_remaining: 8, excel_bps_image_compact_reserve: 3 });
+    expect(showError).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
 
-    const thresholds = wrapper.get('[data-testid="account-scheduling-thresholds"]');
-    for (const platform of ["openai", "anthropic", "grok", "kimi", "zhipu"]) {
-      expect(thresholds.get(`[data-testid="account-scheduling-threshold-${platform}"]`).exists()).toBe(true);
+  it("validates warning margins and reloads the policy", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_relay_enabled: true, excel_bps_image_mode: 'native', excel_bps_image_limit_policy: 'warn', excel_bps_image_warning_remaining: 8, excel_bps_image_compact_reserve: 3 });
+    const wrapper = mountView();
+    await flushPromises();
+    expect((wrapper.get('#bps-image-limit-policy').element as HTMLSelectElement).value).toBe('warn');
+    for (const [selector, value, original] of [
+      ['#bps-image-warning-remaining', '20', '8'],
+      ['#bps-image-compact-reserve', '8', '3'],
+      ['#bps-image-compact-reserve', '0', '3'],
+      ['#bps-image-warning-remaining', '8.5', '8'],
+    ]) {
+      await wrapper.get(selector).setValue(value);
+      await wrapper.find('form').trigger('submit.prevent');
+      await flushPromises();
+      expect(updateSettings).not.toHaveBeenCalled();
+      expect(showError).toHaveBeenLastCalledWith('admin.settings.features.excelBpsImages.invalidLimits');
+      await wrapper.get(selector).setValue(original);
     }
-    expect((thresholds.get('[data-testid="account-scheduling-threshold-zhipu"]').element as HTMLInputElement).value).toBe("100");
+    await wrapper.get('#bps-image-warning-remaining').setValue('9');
+    await wrapper.get('#bps-image-compact-reserve').setValue('4');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ excel_bps_image_limit_policy: 'warn', excel_bps_image_warning_remaining: 9, excel_bps_image_compact_reserve: 4 });
+    wrapper.unmount();
+  });
 
-    await wrapper.get('[data-testid="openai-codex-client-version"]').setValue("0.154.0");
+  it("loads saved Excel BPS image settings and preserves the address when disabled", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_mode: 'relay', excel_bps_image_relay_enabled: true, excel_bps_image_base_url: 'https://saved.example', excel_bps_image_body_limit_mib: 24, excel_bps_image_budget_mib: 896, excel_bps_image_max_requests: 40 });
+    const wrapper = mountView();
+    await flushPromises();
+    expect((wrapper.get('#excel-bps-image-base-url').element as HTMLInputElement).value).toBe('https://saved.example');
+    expect((wrapper.get('#excel-bps-image-body-limit').element as HTMLInputElement).value).toBe('24');
+    expect((wrapper.get('#excel-bps-image-budget').element as HTMLInputElement).value).toBe('896');
+    expect((wrapper.get('#excel-bps-image-max-requests').element as HTMLInputElement).value).toBe('40');
+    await wrapper.get('#excel-bps-image-enabled').setValue(false);
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ excel_bps_image_relay_enabled: false, excel_bps_image_base_url: 'https://saved.example', excel_bps_image_body_limit_mib: 24, excel_bps_image_budget_mib: 896, excel_bps_image_max_requests: 40 });
+    wrapper.unmount();
+  });
+
+  it("rejects inconsistent image limits and preserves saved limits when disabling", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_mode: 'relay', excel_bps_image_relay_enabled: true, excel_bps_image_base_url: 'https://images.example', excel_bps_image_max_images: 100, excel_bps_image_ttl_minutes: 60 });
+    const wrapper = mountView();
+    await flushPromises();
+    expect((wrapper.get('#excel-bps-image-max-images').element as HTMLInputElement).value).toBe('100');
+    for (const [id, value, original] of [
+      ['max-images', '0', '100'], ['max-images', String(excelBPSImageLimits.images + 1), '100'], ['ttl-minutes', String(excelBPSImageLimits.ttlMinutes + 1), '60'],
+      ['max-total-mib', '1', '32'], ['storage-entries', '99', '512'], ['storage-mib', '1', '1024'],
+    ]) {
+      await wrapper.get(`#excel-bps-image-${id}`).setValue(value);
+      await wrapper.find('form').trigger('submit.prevent');
+      await flushPromises();
+      expect(updateSettings).not.toHaveBeenCalled();
+      expect(showError).toHaveBeenLastCalledWith('admin.settings.features.excelBpsImages.invalidLimits');
+      await wrapper.get(`#excel-bps-image-${id}`).setValue(original);
+    }
+    await wrapper.get('#excel-bps-image-enabled').setValue(false);
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ excel_bps_image_relay_enabled: false, excel_bps_image_max_images: 100, excel_bps_image_ttl_minutes: 60 });
+    wrapper.unmount();
+  });
+
+  it("rejects missing or unsafe Excel BPS image origins before saving", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_mode: 'relay' });
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get('#excel-bps-image-enabled').setValue(true);
+    for (const value of ['', 'http://images.example', 'https://images.example/v1', 'https://user:secret@images.example', 'https://images.example?token=secret', 'https://images.example#']) {
+      await wrapper.get('#excel-bps-image-base-url').setValue(value);
+      await wrapper.find('form').trigger('submit.prevent');
+      await flushPromises();
+      expect(updateSettings).not.toHaveBeenCalled();
+      expect(showError).toHaveBeenLastCalledWith('admin.settings.features.excelBpsImages.invalidBaseUrl');
+    }
+    wrapper.unmount();
+  });
+
+  it("rejects out-of-range image relay capacity before saving", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, excel_bps_image_mode: 'relay' });
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get('#excel-bps-image-enabled').setValue(true);
+    await wrapper.get('#excel-bps-image-base-url').setValue('https://images.example');
+    for (const [selector, value] of [
+      ['#excel-bps-image-body-limit', String(excelBPSImageLimits.bodyMiB + 1)],
+      ['#excel-bps-image-budget', '511'],
+      ['#excel-bps-image-max-requests', '0'],
+      ['#excel-bps-image-max-requests', String(excelBPSImageLimits.requests + 1)],
+      ['#excel-bps-image-max-requests', '1.5'],
+    ]) {
+      const input = wrapper.get(selector);
+      const original = (input.element as HTMLInputElement).value;
+      await input.setValue(value);
+      await wrapper.find('form').trigger('submit.prevent');
+      await flushPromises();
+      expect(updateSettings).not.toHaveBeenCalled();
+      expect(showError).toHaveBeenLastCalledWith('admin.settings.features.excelBpsImages.invalidCapacity');
+      await input.setValue(original);
+    }
+    await wrapper.get('#excel-bps-image-body-limit').setValue('128');
+    await wrapper.get('#excel-bps-image-budget').setValue('512');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenLastCalledWith('admin.settings.features.excelBpsImages.invalidCapacity');
+    wrapper.unmount();
+  });
+
+  it.each([false, true])("loads and toggles request timezone binding from %s", async (enabled) => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, openai_request_timezone_enabled: enabled });
+    const wrapper = mountView();
+    await flushPromises();
+    const toggle = wrapper.get<HTMLInputElement>("#request-timezone-enabled");
+    expect(toggle.element.checked).toBe(enabled);
+    await toggle.setValue(!enabled);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0].openai_request_timezone_enabled).toBe(!enabled);
+  });
+
+  it.each([false, true])("loads and saves timezone source from %s", async (auto) => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, openai_request_timezone_enabled: true, openai_request_timezone_auto: auto });
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.get<HTMLSelectElement>('#request-timezone-mode').element.value).toBe(auto ? 'auto' : 'manual');
+    await wrapper.get('#request-timezone-mode').setValue(auto ? 'manual' : 'auto');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0].openai_request_timezone_auto).toBe(!auto);
+    wrapper.unmount();
+  });
+
+  it("keeps harvest policy and exit settings in their dedicated pages", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse,
+      openai_codex_ticket_enabled: true,
+      openai_codex_ticket_harvest_proxy_url: "ippool://active",
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find("#codex-ticket-enabled").exists()).toBe(false);
+    expect(wrapper.find("#codex-ticket-harvest-proxy").exists()).toBe(false);
+    expect(wrapper.find('[data-testid="codex-management-links"]').exists()).toBe(true);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(Object.keys(updateSettings.mock.calls[0]?.[0] ?? {}).filter(key => key.startsWith('openai_codex_ticket_'))).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it("loads and saves the open button visibility for each custom menu", async () => {
+    const menuItems = [
+      { id: "docs", label: "Docs", url: "https://example.com/docs", icon_svg: "", visibility: "user", sort_order: 0 },
+      { id: "help", label: "Help", url: "https://example.com/help", icon_svg: "", visibility: "user", sort_order: 1, hide_open_button: true },
+    ];
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, custom_menu_items: menuItems });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const toggles = wrapper.findAll<HTMLInputElement>('[data-testid="custom-menu-hide-open-button"]');
+    expect(toggles.map(toggle => toggle.element.checked)).toEqual([false, true]);
+    await toggles[0].setValue(true);
+    await toggles[1].setValue(false);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
 
-    const payload = updateSettings.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-    expect(payload).toMatchObject({
-      registration_email_domain_quota_enabled: true,
-      registration_ip_limit_enabled: true,
-      registration_email_alias_block_enabled: false,
-      login_rate_limit_enabled: true,
-      account_scheduling_thresholds: {
-        openai: 80,
-        anthropic: 81,
-        grok: 82,
-        kimi: 83,
-        zhipu: 100,
-      },
-      openai_codex_client_version: "0.154.0",
-      openai_codex_version_auto_sync_enabled: true,
-    });
-    expect(payload).not.toHaveProperty("openai_codex_client_version_synced");
-    expect(payload).toHaveProperty("tencent_captcha_app_secret_key", undefined);
-    expect(payload).toHaveProperty("tencent_captcha_cloud_secret_id", undefined);
-    expect(payload).toHaveProperty("tencent_captcha_cloud_secret_key", undefined);
-    expect(payload).toHaveProperty("aliyun_captcha_access_key_secret", undefined);
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
+      custom_menu_items: [
+        { ...menuItems[0], hide_open_button: true },
+        { ...menuItems[1], hide_open_button: false },
+      ],
+    }));
+    wrapper.unmount();
   });
 
-  it("keeps the Features tab limited to feature toggles", async () => {
+  it("saves localized custom menu names with a legacy fallback", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, custom_menu_items: [] });
     const wrapper = mountView();
     await flushPromises();
 
-    const featuresPanel = wrapper.get('[data-testid="settings-features-panel"]');
-    expect(featuresPanel.attributes("style")).toContain("display: none");
-    expect(wrapper.find('[data-testid="blindbox-pool-editor-stub"]').exists()).toBe(false);
-
-    await wrapper.get("#settings-tab-features").trigger("click");
+    await wrapper.get('[data-testid="custom-menu-add"]').trigger("click");
+    await wrapper.get('[data-testid="custom-menu-label-zh"]').setValue("充值中心");
+    await wrapper.get('[data-testid="custom-menu-label-en"]').setValue("Recharge Center");
+    await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
 
-    expect(featuresPanel.attributes("style")).not.toContain("display: none");
-    expect(wrapper.get("#settings-tab-features").attributes("aria-selected")).toBe("true");
+    expect(updateSettings.mock.calls[0]?.[0].custom_menu_items).toEqual([
+      expect.objectContaining({
+        label: "充值中心",
+        label_zh: "充值中心",
+        label_en: "Recharge Center",
+      }),
+    ]);
+    wrapper.unmount();
   });
 
   it("submits the compact home page toggle", async () => {
@@ -1057,6 +1631,126 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(updateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ compact_home_enabled: true }),
     );
+  });
+
+  it("starts with the OpenAI header timeout disabled and retains seconds for manual enabling", async () => {
+    const wrapper = mountView();
+    const vm = wrapper.vm as unknown as {
+      openAIResponseHeaderTimeoutForm: { enabled: boolean; seconds: number };
+    };
+    expect(vm.openAIResponseHeaderTimeoutForm).toEqual({ enabled: false, seconds: 20, image_group_ids: [], image_seconds: 180 });
+
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    expect((wrapper.get('[data-testid="openai-header-timeout-enabled"]').element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.find('[data-testid="openai-header-timeout-seconds"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="openai-header-timeout-save"]').trigger('click');
+    await flushPromises();
+    expect(updateOpenAIResponseHeaderTimeoutSettings).toHaveBeenLastCalledWith({ enabled: false, seconds: 20, image_group_ids: [], image_seconds: 180 });
+
+    await wrapper.get('[data-testid="openai-header-timeout-enabled"]').setValue(true);
+    expect((wrapper.get('[data-testid="openai-header-timeout-seconds"]').element as HTMLInputElement).value).toBe('20');
+    await wrapper.get('[data-testid="openai-header-timeout-save"]').trigger('click');
+    await flushPromises();
+    expect(updateOpenAIResponseHeaderTimeoutSettings).toHaveBeenLastCalledWith({ enabled: true, seconds: 20, image_group_ids: [], image_seconds: 180 });
+  });
+
+  it("saves the image timeout groups with the OpenAI header timeout", async () => {
+    getOpenAIResponseHeaderTimeoutSettings.mockResolvedValueOnce({ enabled: true, seconds: 60, image_group_ids: [7], image_seconds: 150 });
+    getGroups.mockResolvedValue([
+      { id: 7, name: "image-a", platform: "openai", status: "active", rate_multiplier: 1, subscription_type: "standard" },
+      { id: 8, name: "image-b", platform: "openai", status: "active", rate_multiplier: 1, subscription_type: "standard" },
+      { id: 9, name: "claude", platform: "anthropic", status: "active", rate_multiplier: 1, subscription_type: "standard" },
+    ]);
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const selector = wrapper.get('[data-testid="openai-image-header-timeout-groups"]');
+    const checkboxes = selector.findAll('input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(2);
+    expect((checkboxes[0].element as HTMLInputElement).checked).toBe(true);
+    await checkboxes[1].setValue(true);
+    expect((wrapper.get('[data-testid="openai-image-header-timeout-seconds"]').element as HTMLInputElement).value).toBe('150');
+    await wrapper.get('[data-testid="openai-image-header-timeout-seconds"]').setValue('200');
+    await wrapper.get('[data-testid="openai-header-timeout-save"]').trigger('click');
+    await flushPromises();
+    expect(updateOpenAIResponseHeaderTimeoutSettings).toHaveBeenLastCalledWith({ enabled: true, seconds: 60, image_group_ids: [7, 8], image_seconds: 200 });
+  });
+
+  it("keeps the image timeout announcement independent and dismissed after remount", async () => {
+    const oldNotice = NEW_FEATURE_NOTICES.protocolFeatureSwitches;
+    const notice = NEW_FEATURE_NOTICES.openaiImageHeaderTimeoutGroups;
+    localStorage.setItem('sub2api:new-feature-notices:v1:41', JSON.stringify([oldNotice]));
+    getOpenAIResponseHeaderTimeoutSettings.mockResolvedValue({ enabled: true, seconds: 60, image_group_ids: [], image_seconds: 180 });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const badge = wrapper.findAllComponents(NewFeatureBadge).find(b => b.props('noticeId') === notice);
+    expect(badge).toBeDefined();
+    await badge!.get('[data-testid="new-feature-badge"]').trigger('click');
+    await flushPromises();
+    expect(badge!.find('[data-testid="new-feature-badge"]').exists()).toBe(false);
+    wrapper.unmount();
+    const refreshed = mountView();
+    await flushPromises();
+    expect(refreshed.findAllComponents(NewFeatureBadge).filter(b => b.props('noticeId') === notice)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
+    const dismissed = JSON.parse(localStorage.getItem('sub2api:new-feature-notices:v1:41') ?? '[]');
+    expect(dismissed).toEqual(expect.arrayContaining([oldNotice, notice]));
+    refreshed.unmount();
+  });
+
+  it("loads, disables, enables and saves the OpenAI header timeout with server readback", async () => {
+    getOpenAIResponseHeaderTimeoutSettings.mockResolvedValueOnce({ enabled: false, seconds: 45 });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    expect(wrapper.find('[data-testid="openai-header-timeout-seconds"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="openai-header-timeout-enabled"]').setValue(true);
+    await wrapper.get('[data-testid="openai-header-timeout-seconds"]').setValue('60');
+    updateOpenAIResponseHeaderTimeoutSettings.mockResolvedValueOnce({ enabled: true, seconds: 61 });
+    await wrapper.get('[data-testid="openai-header-timeout-save"]').trigger('click');
+    await flushPromises();
+    expect(updateOpenAIResponseHeaderTimeoutSettings).toHaveBeenLastCalledWith({ enabled: true, seconds: 60, image_group_ids: [], image_seconds: 180 });
+    expect((wrapper.get('[data-testid="openai-header-timeout-seconds"]').element as HTMLInputElement).value).toBe('61');
+    expect(showSuccess).toHaveBeenCalledWith('admin.settings.openaiResponseHeaderTimeout.saved');
+    await wrapper.get('[data-testid="openai-header-timeout-enabled"]').setValue(false);
+    await wrapper.get('[data-testid="openai-header-timeout-save"]').trigger('click');
+    await flushPromises();
+    expect(updateOpenAIResponseHeaderTimeoutSettings).toHaveBeenLastCalledWith({ enabled: false, seconds: 61, image_group_ids: [], image_seconds: 180 });
+  });
+
+  it("keeps the edited timeout after a save error and allows retry", async () => {
+    getOpenAIResponseHeaderTimeoutSettings.mockResolvedValueOnce({ enabled: true, seconds: 20 });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    await wrapper.get('[data-testid="openai-header-timeout-seconds"]').setValue('42');
+    updateOpenAIResponseHeaderTimeoutSettings.mockRejectedValueOnce(new Error('synthetic save failure'));
+    await wrapper.get('[data-testid="openai-header-timeout-save"]').trigger('click');
+    await flushPromises();
+    expect(showError).toHaveBeenCalledWith('error');
+    expect((wrapper.get('[data-testid="openai-header-timeout-seconds"]').element as HTMLInputElement).value).toBe('42');
+    expect(wrapper.get('[data-testid="openai-header-timeout-save"]').attributes('disabled')).toBeUndefined();
+    await wrapper.get('[data-testid="openai-header-timeout-save"]').trigger('click');
+    await flushPromises();
+    expect(updateOpenAIResponseHeaderTimeoutSettings).toHaveBeenLastCalledWith({ enabled: true, seconds: 42, image_group_ids: [], image_seconds: 180 });
+  });
+
+  it("requires a successful reload after a timeout settings load failure", async () => {
+    getOpenAIResponseHeaderTimeoutSettings.mockRejectedValueOnce(new Error('synthetic load failure'));
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const card = wrapper.get('#settings-section-openai-response-header-timeout').element.closest('.card')!;
+    expect(card.textContent).toContain('admin.settings.openaiResponseHeaderTimeout.loadFailed');
+    expect(wrapper.find('[data-testid="openai-header-timeout-save"]').exists()).toBe(false);
+    const retry = card.querySelector('button')!;
+    retry.click();
+    await flushPromises();
+    expect(getOpenAIResponseHeaderTimeoutSettings).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-testid="openai-header-timeout-save"]').exists()).toBe(true);
+    expect(updateOpenAIResponseHeaderTimeoutSettings).not.toHaveBeenCalled();
   });
 
   it("renders panel rate limit card and saves settings", async () => {
@@ -1107,96 +1801,79 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(wrapper.text()).not.toContain("支付来源");
   });
 
-  it("keeps the canonical frontend URL editable while email verification and password reset are disabled", async () => {
+  it("loads and saves the registration IP limit independently of login protection", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      registration_ip_limit_enabled: false,
+      login_rate_limit_enabled: true,
+    });
     const wrapper = mountView();
     await flushPromises();
     await openSecurityTab(wrapper);
-
-    const input = wrapper.get('[data-testid="frontend-url-field"] input');
-    expect(input.exists()).toBe(true);
-
-    await input.setValue("https://www.jisudeng.com");
+    const toggle = wrapper.get('[data-testid="registration-ip-limit-toggle"]');
+    expect((toggle.element as HTMLInputElement).checked).toBe(false);
+    await toggle.setValue(true);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
-
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ frontend_url: "https://www.jisudeng.com" }),
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ registration_ip_limit_enabled: true, login_rate_limit_enabled: true }),
+    );
+    await toggle.setValue(false);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ registration_ip_limit_enabled: false, login_rate_limit_enabled: true }),
     );
   });
 
-  it("keeps an unsafe frontend URL visible and blocks the audited settings save", async () => {
+  it.each([undefined, false, true])("loads and saves the email alias block switch from %s", async (enabled) => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
-      email_verify_enabled: true,
-      password_reset_enabled: true,
-      frontend_url: "https://www.jisudeng.com/?token=must-not-save",
+      registration_email_alias_block_enabled: enabled,
     });
-
     const wrapper = mountView();
     await flushPromises();
     await openSecurityTab(wrapper);
-
-    const input = wrapper.get('[data-testid="frontend-url-field"] input');
-    expect((input.element as HTMLInputElement).value).toBe(
-      "https://www.jisudeng.com/?token=must-not-save",
-    );
-
+    const toggle = wrapper.get<HTMLInputElement>('[data-testid="registration-email-alias-block-toggle"]');
+    const initial = enabled ?? true;
+    expect(toggle.element.checked).toBe(initial);
+    await toggle.setValue(!initial);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
-
-    expect(updateSettings).not.toHaveBeenCalled();
-    expect(input.attributes("aria-invalid")).toBe("true");
-    expect(input.attributes("aria-describedby")).toBe("frontend-url-error");
-    expect(wrapper.get("#frontend-url-error").text()).toContain(
-      "前端地址必须是无查询参数",
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ registration_email_alias_block_enabled: !initial }),
     );
-    expect(showError).toHaveBeenCalledWith(
-      "前端地址必须是无查询参数、片段或登录信息的完整 HTTP(S) 地址。",
-    );
-
-    for (const unsafeFrontendUrl of [
-      "https://www.jisudeng.com/#fragment",
-      "https://operator:secret@www.jisudeng.com",
-      "/relative",
-      "javascript:alert(1)",
-    ]) {
-      await input.setValue(unsafeFrontendUrl);
-      await wrapper.find("form").trigger("submit.prevent");
-      await flushPromises();
-
-      expect(updateSettings).not.toHaveBeenCalled();
-      expect(input.attributes("aria-invalid")).toBe("true");
-    }
-
-    await input.setValue(" https://www.jisudeng.com ");
-    await flushPromises();
-    expect(input.attributes("aria-invalid")).toBeUndefined();
-    expect(wrapper.find("#frontend-url-error").exists()).toBe(false);
-
+    await toggle.setValue(initial);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ frontend_url: "https://www.jisudeng.com" }),
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ registration_email_alias_block_enabled: initial }),
     );
   });
 
-  it("trims a canonical frontend URL before the audited settings save", async () => {
+  it("loads and saves the login rate limit switch in security settings", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
-      email_verify_enabled: true,
-      password_reset_enabled: true,
-      frontend_url: " https://www.jisudeng.com ",
+      login_rate_limit_enabled: false,
     });
-
     const wrapper = mountView();
     await flushPromises();
     await openSecurityTab(wrapper);
 
+    const toggle = wrapper.get('[data-testid="login-rate-limit-toggle"]');
+    expect((toggle.element as HTMLInputElement).checked).toBe(false);
+    await toggle.setValue(true);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
-
     expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ frontend_url: "https://www.jisudeng.com" }),
+      expect.objectContaining({ login_rate_limit_enabled: true }),
+    );
+
+    await toggle.setValue(false);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ login_rate_limit_enabled: false }),
     );
   });
 
@@ -1451,11 +2128,13 @@ describe("admin SettingsView payment visible method controls", () => {
     );
   });
 
-  // FORK: 充值赠送由 Fork 的 VIP/活动报价负责；上游阶梯赠送未接入下单计费，后台不暴露其编辑器。
-  it("does not expose the upstream recharge bonus tier editor", async () => {
+  it("loads, edits, and saves recharge bonus tiers and the notice", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
-      payment_recharge_bonus_tiers: [{ min_amount: 100, bonus_percent: 20 }],
+      payment_recharge_bonus_tiers: [
+        { min_amount: 500, bonus_percent: 30 },
+        { min_amount: 100, bonus_percent: 20 },
+      ],
       payment_recharge_bonus_notice: "满 100 送 20%",
     });
     const wrapper = mountView();
@@ -1463,18 +2142,84 @@ describe("admin SettingsView payment visible method controls", () => {
     await flushPromises();
     await openPaymentTab(wrapper);
 
-    expect(wrapper.find('[data-testid="recharge-bonus-tier-row"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="recharge-bonus-tier-add"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="recharge-bonus-notice-input"]').exists()).toBe(false);
+    // 回填按阈值升序，并渲染区间预览（首段为「不赠送」）
+    let rows = wrapper.findAll('[data-testid="recharge-bonus-tier-row"]');
+    expect(rows).toHaveLength(2);
+    const minValue = (row: (typeof rows)[number]) =>
+      (row.get('[data-testid="recharge-bonus-tier-min-input"]').element as HTMLInputElement).value;
+    expect(minValue(rows[0]!)).toBe("100");
+    expect(minValue(rows[1]!)).toBe("500");
+    expect(wrapper.get('[data-testid="recharge-bonus-tier-preview"]').text()).toContain(
+      "admin.settings.payment.rechargeBonus.previewRangeNone",
+    );
+
+    await wrapper.get('[data-testid="recharge-bonus-tier-add"]').trigger("click");
+    rows = wrapper.findAll('[data-testid="recharge-bonus-tier-row"]');
+    expect(rows).toHaveLength(3);
+    expect(rows[2]!.find('[data-testid="recharge-bonus-tier-incomplete"]').exists()).toBe(true);
+
+    // 与已有档位重复的阈值行内报错，改成新阈值后消失
+    await rows[2]!.get('[data-testid="recharge-bonus-tier-min-input"]').setValue("100");
+    await rows[2]!.get('[data-testid="recharge-bonus-tier-percent-input"]').setValue("25");
+    rows = wrapper.findAll('[data-testid="recharge-bonus-tier-row"]');
+    expect(rows[2]!.find('[data-testid="recharge-bonus-tier-error"]').exists()).toBe(true);
+    await rows[2]!.get('[data-testid="recharge-bonus-tier-min-input"]').setValue("1000");
+    rows = wrapper.findAll('[data-testid="recharge-bonus-tier-row"]');
+    expect(rows[2]!.find('[data-testid="recharge-bonus-tier-error"]').exists()).toBe(false);
+
+    // 切到折扣模式：百分比 ≥ 100 行内报错，改回 < 100 后消失
+    await wrapper.get('[data-testid="recharge-bonus-mode-discount"]').trigger("click");
+    rows = wrapper.findAll('[data-testid="recharge-bonus-tier-row"]');
+    await rows[2]!.get('[data-testid="recharge-bonus-tier-percent-input"]').setValue("100");
+    rows = wrapper.findAll('[data-testid="recharge-bonus-tier-row"]');
+    expect(rows[2]!.get('[data-testid="recharge-bonus-tier-error"]').text()).toContain("invalidDiscountPercent");
+    await rows[2]!.get('[data-testid="recharge-bonus-tier-percent-input"]').setValue("25");
+    rows = wrapper.findAll('[data-testid="recharge-bonus-tier-row"]');
+    expect(rows[2]!.find('[data-testid="recharge-bonus-tier-error"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="recharge-bonus-tier-preview"]').text()).toContain(
+      "admin.settings.payment.rechargeBonus.previewRangeDiscount",
+    );
+
+    const notice = wrapper.get('[data-testid="recharge-bonus-notice-input"]');
+    expect((notice.element as HTMLTextAreaElement).value).toBe("满 100 送 20%");
+    await notice.setValue("**新活动**");
 
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
 
-    const payload = updateSettings.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-    expect(payload).toBeDefined();
-    expect(payload).not.toHaveProperty("payment_recharge_bonus_tiers");
-    expect(payload).not.toHaveProperty("payment_recharge_bonus_mode");
-    expect(payload).not.toHaveProperty("payment_recharge_bonus_notice");
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payment_recharge_bonus_tiers: [
+          { min_amount: 100, bonus_percent: 20 },
+          { min_amount: 500, bonus_percent: 30 },
+          { min_amount: 1000, bonus_percent: 25 },
+        ],
+        payment_recharge_bonus_mode: "discount",
+        payment_recharge_bonus_notice: "**新活动**",
+      }),
+    );
+  });
+
+  it("drops incomplete recharge bonus rows and submits an empty list when cleared", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      payment_recharge_bonus_tiers: [{ min_amount: 100, bonus_percent: 20 }],
+    });
+    const wrapper = mountView();
+
+    await flushPromises();
+    await openPaymentTab(wrapper);
+
+    await wrapper.get('[data-testid="recharge-bonus-tier-remove"]').trigger("click");
+    await wrapper.get('[data-testid="recharge-bonus-tier-add"]').trigger("click");
+    expect(wrapper.findAll('[data-testid="recharge-bonus-tier-row"]')).toHaveLength(1);
+
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_recharge_bonus_tiers: [] }),
+    );
   });
 
   it("links payment guidance to README sections instead of removed payment docs", async () => {
@@ -1536,23 +2281,6 @@ describe("admin SettingsView payment visible method controls", () => {
         affiliate_admin_recharge_enabled: true,
       }),
     );
-  });
-
-  it('does not mutate exclusive affiliate settings when step-up is cancelled in the legacy settings page', async () => {
-    affiliateMutations.run.mockRejectedValueOnce({ code: 'STEP_UP_CANCELLED' });
-    affiliateMutations.updateUserSettings.mockClear();
-    const wrapper = mountView();
-    await flushPromises();
-    const vm = wrapper.vm as unknown as {
-      openAffiliateModal: (entry: unknown) => void;
-      affiliateModal: { code: string; rate: string };
-      submitAffiliateModal: () => Promise<void>;
-    };
-    vm.openAffiliateModal({ user_id: 17, aff_code: 'INVITE', aff_code_custom: true, aff_rebate_rate_percent: 20 });
-    vm.affiliateModal.rate = '25';
-    await vm.submitAffiliateModal();
-    expect(affiliateMutations.updateUserSettings).not.toHaveBeenCalled();
-    expect(affiliateMutations.run).toHaveBeenCalled();
   });
 
   it("submits Anthropic cache TTL injection gateway setting", async () => {
@@ -1651,28 +2379,6 @@ describe("admin SettingsView payment visible method controls", () => {
     );
   });
 
-  it("submits balance exhaustion forecast settings", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      balance_forecast_enabled: true,
-      balance_forecast_threshold_hours: 24,
-      balance_forecast_max_notifications: 4,
-    });
-
-    const wrapper = mountView();
-    await flushPromises();
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        balance_forecast_enabled: true,
-        balance_forecast_threshold_hours: 24,
-        balance_forecast_max_notifications: 4,
-      }),
-    );
-  });
-
   it("updates provider enablement immediately and reloads providers", async () => {
     const provider = {
       id: 7,
@@ -1724,6 +2430,7 @@ describe("admin SettingsView payment visible method controls", () => {
           ImageUpload: ImageUploadStub,
           BackupSettings: true,
         },
+        plugins: [createPinia()],
       },
     });
 
@@ -1845,6 +2552,54 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(payload.grok_cross_client_model_map_enabled).toBe(false);
   });
 
+  it("loads and saves the Grok video source URL switch", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      grok_video_source_url_enabled: true,
+    });
+    const wrapper = mountView();
+
+    await flushPromises();
+    await openGatewayTab(wrapper);
+
+    const sourceURLToggle = wrapper.get(
+      '[data-testid="grok-video-source-url-toggle"]',
+    );
+    expect((sourceURLToggle.element as HTMLInputElement).checked).toBe(true);
+
+    await sourceURLToggle.setValue(false);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    const payload = updateSettings.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(payload.grok_video_source_url_enabled).toBe(false);
+  });
+
+  it.each([0, 1])("persists the 409 Beta notice dismissal from entry %s without dismissing other features", async (index) => {
+    const old = NEW_FEATURE_NOTICES.protocolFeatureSwitches;
+    const notice = NEW_FEATURE_NOTICES.openai409OmitEncryptedHistory;
+    localStorage.setItem('sub2api:new-feature-notices:v1:41', JSON.stringify([old]));
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const badges = () => wrapper.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === notice)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'));
+    expect(badges()).toHaveLength(2);
+    expect((wrapper.get('[data-testid="openai-409-omit-encrypted-history-toggle"]').element as HTMLInputElement).checked).toBe(false);
+    await badges()[index]!.trigger('click');
+    expect(badges()).toHaveLength(0);
+    expect(updateSettings).not.toHaveBeenCalled();
+    wrapper.unmount();
+    const refreshed = mountView();
+    await flushPromises();
+    expect(refreshed.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === old || b.props('noticeId') === notice)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
+    const later = mount(NewFeatureBadge, { props: { noticeId: 'fixture-next-409-beta-notice', userId: 41 }, global: { plugins: [createPinia()] } });
+    expect(later.find('[data-testid="new-feature-badge"]').exists()).toBe(true);
+  });
+
   it("loads and saves the 409 encrypted history omission Beta", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
@@ -1855,12 +2610,12 @@ describe("admin SettingsView payment visible method controls", () => {
     await flushPromises();
     await openGatewayTab(wrapper);
 
-    const historyToggle = wrapper.get(
+    const sourceURLToggle = wrapper.get(
       '[data-testid="openai-409-omit-encrypted-history-toggle"]',
     );
-    expect((historyToggle.element as HTMLInputElement).checked).toBe(true);
+    expect((sourceURLToggle.element as HTMLInputElement).checked).toBe(true);
 
-    await historyToggle.setValue(false);
+    await sourceURLToggle.setValue(false);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
 
@@ -1868,7 +2623,7 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(payload.openai_409_omit_encrypted_history_enabled).toBe(false);
   });
 
-  it("loads and saves the 400 encrypted history recovery Beta", async () => {
+  it("loads and saves the 400 encrypted history omission Beta", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
       openai_400_omit_encrypted_history_enabled: true,
@@ -1879,10 +2634,12 @@ describe("admin SettingsView payment visible method controls", () => {
     await flushPromises();
     await openGatewayTab(wrapper);
 
-    const toggle = wrapper.get('[data-testid="openai-400-omit-encrypted-history-toggle"]');
-    expect((toggle.element as HTMLInputElement).checked).toBe(true);
+    const sourceURLToggle = wrapper.get(
+      '[data-testid="openai-400-omit-encrypted-history-toggle"]',
+    );
+    expect((sourceURLToggle.element as HTMLInputElement).checked).toBe(true);
 
-    await toggle.setValue(false);
+    await sourceURLToggle.setValue(false);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
 
@@ -2047,6 +2804,22 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(weightedModeText).toContain("计费倍率");
   });
 
+  it("uses saved global fees for providers until settings are successfully saved", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, payment_recharge_fee_rate: 2.5 });
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    expect(wrapper.findComponent(PaymentProviderDialog).props("globalFeeRate")).toBe(2.5);
+    expect(wrapper.findComponent(PaymentProviderList).props("globalFeeRate")).toBe(2.5);
+    await wrapper.get('[data-testid="payment-global-fee-rate"]').setValue("5");
+    expect(wrapper.findComponent(PaymentProviderDialog).props("globalFeeRate")).toBe(2.5);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ payment_recharge_fee_rate: 5 }));
+    expect(wrapper.findComponent(PaymentProviderDialog).props("globalFeeRate")).toBe(5);
+    expect(wrapper.findComponent(PaymentProviderList).props("globalFeeRate")).toBe(5);
+  });
+
   it("passes translated upload and remove labels to the payment help image uploader", async () => {
     const wrapper = mountView();
 
@@ -2095,8 +2868,10 @@ describe("admin SettingsView payment visible method controls", () => {
         },
       },
       setup(props) {
-        receivedProviders = props.providers as Array<Record<string, unknown>>;
-        return () => h("div", { class: "provider-list-capture" });
+        return () => {
+          receivedProviders = props.providers as Array<Record<string, unknown>>;
+          return h("div", { class: "provider-list-capture" });
+        };
       },
     });
 
@@ -2116,6 +2891,7 @@ describe("admin SettingsView payment visible method controls", () => {
           ImageUpload: ImageUploadStub,
           BackupSettings: true,
         },
+        plugins: [createPinia()],
       },
     });
 

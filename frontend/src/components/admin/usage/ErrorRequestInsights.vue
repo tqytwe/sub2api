@@ -7,7 +7,7 @@ import type { OpsErrorInsights } from '@/api/admin/ops'
 ChartJS.register(ArcElement, Tooltip, Legend)
 const props = defineProps<{ data: OpsErrorInsights | null; loading: boolean; failed: boolean }>()
 const { t } = useI18n()
-const colors = ['var(--action-primary)', 'var(--status-warning)', 'var(--status-danger)', 'var(--status-success)', 'var(--status-info)', 'var(--text-secondary)']
+const colors = ['#6366f1', '#f59e0b', '#ef4444', '#14b8a6', '#8b5cf6', '#3b82f6', '#ec4899', '#84cc16', '#f97316', '#06b6d4', '#94a3b8']
 const charts = computed(() => (['types', 'accounts', 'groups', 'models'] as const).map(dimension => {
   const buckets = (props.data?.[dimension] ?? []).map((bucket, index) => ({
     ...bucket,
