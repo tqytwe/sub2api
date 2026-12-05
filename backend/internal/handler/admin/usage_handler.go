@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
@@ -20,11 +21,29 @@ import (
 )
 
 // UsageHandler handles admin usage-related requests
+// Timing returns bounded diagnostic traces after resolving the usage record.
+func (h *UsageHandler) Timing(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		response.BadRequest(c, "Invalid usage ID")
+		return
+	}
+	traces, err := h.usageService.RequestTimings(c.Request.Context(), id)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"traces": traces, "retention_days": 30, "end_to_end_ms": nil, "end_to_end_status": "not_collected", "end_to_end_source": "none", "client_upload_ms": nil, "client_upload_status": "not_collected"})
+}
+
 type UsageHandler struct {
-	usageService   *service.UsageService
-	apiKeyService  *service.APIKeyService
-	adminService   service.AdminService
-	cleanupService *service.UsageCleanupService
+	usageService              *service.UsageService
+	apiKeyService             *service.APIKeyService
+	adminService              service.AdminService
+	cleanupService            *service.UsageCleanupService
+	trafficDelivery           *service.TrafficDelivery
+	trafficUninitializedDrops atomic.Int64
+	trafficStop               func()
 }
 
 // NewUsageHandler creates a new admin usage handler
@@ -184,7 +203,6 @@ func (h *UsageHandler) List(c *gin.Context) {
 		}
 		endTime = &t
 	}
-
 	if startTime != nil && endTime != nil && !startTime.Before(*endTime) {
 		response.BadRequest(c, "start_date must be before end_date")
 		return
@@ -341,6 +359,10 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 			response.BadRequest(c, "Invalid end_date format, use YYYY-MM-DD or RFC3339 with timezone")
 			return
 		}
+		if !startTime.Before(endTime) {
+			response.BadRequest(c, "start_date must be before end_date")
+			return
+		}
 	} else {
 		period := c.DefaultQuery("period", "today")
 		switch period {
@@ -350,15 +372,12 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 			startTime = now.AddDate(0, 0, -7)
 		case "month":
 			startTime = now.AddDate(0, -1, 0)
+		case "last24h", "last24hours":
+			startTime = now.Add(-24 * time.Hour)
 		default:
 			startTime = timezone.StartOfDayInUserLocation(now, userTZ)
 		}
 		endTime = now
-	}
-
-	if !startTime.Before(endTime) {
-		response.BadRequest(c, "start_date must be before end_date")
-		return
 	}
 
 	// Build filters and call GetStatsWithFilters
@@ -542,7 +561,13 @@ func (h *UsageHandler) CreateCleanupTask(c *gin.Context) {
 		response.BadRequest(c, "Invalid end_date format, use YYYY-MM-DD")
 		return
 	}
-	endTime = endTime.Add(24*time.Hour - time.Nanosecond)
+	if startTime.After(endTime) {
+		response.BadRequest(c, "start_date must be before end_date")
+		return
+	}
+	// Keep this destructive endpoint calendar-date-only and include the final
+	// local day with DST-safe arithmetic.
+	endTime = endTime.AddDate(0, 0, 1).Add(-time.Nanosecond)
 
 	var requestType *int16
 	stream := req.Stream
@@ -662,19 +687,4 @@ func (h *UsageHandler) CancelCleanupTask(c *gin.Context) {
 	}
 	logger.LegacyPrintf("handler.admin.usage", "[UsageCleanup] 清理任务已取消: task=%d operator=%d", taskID, subject.UserID)
 	response.Success(c, gin.H{"id": taskID, "status": service.UsageCleanupStatusCanceled})
-}
-
-// Timing returns bounded diagnostic traces only after the usage record lookup.
-func (h *UsageHandler) Timing(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id <= 0 {
-		response.BadRequest(c, "Invalid usage ID")
-		return
-	}
-	traces, err := h.usageService.RequestTimings(c.Request.Context(), id)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, gin.H{"traces": traces, "retention_days": 30, "end_to_end_ms": nil, "end_to_end_status": "not_collected", "end_to_end_source": "none", "client_upload_ms": nil, "client_upload_status": "not_collected"})
 }
