@@ -12,14 +12,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ProfitOperations reads the administrator profit report.
+// UpstreamOperations is shared by two independent, read-only admin endpoints.
 func (h *ChannelHandler) ProfitOperations(c *gin.Context) {
-	c.Header("Cache-Control", "no-store")
-	account, e1 := channelOperationsInt(c, "account_id", 0)
-	group, e2 := channelOperationsInt(c, "group_id", 0)
-	channel, e7 := channelOperationsInt(c, "channel_id", 0)
-	page, e3 := channelOperationsInt(c, "page", 1)
-	size, e4 := channelOperationsInt(c, "page_size", 20)
+	account, e1 := operationsInt(c, "account_id", 0)
+	group, e2 := operationsInt(c, "group_id", 0)
+	channel, e7 := operationsInt(c, "channel_id", 0)
+	page, e3 := operationsInt(c, "page", 1)
+	size, e4 := operationsInt(c, "page_size", 20)
 	from, e5 := time.Parse(time.RFC3339, c.Query("from"))
 	until, e6 := time.Parse(time.RFC3339, c.Query("until"))
 	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || e5 != nil || e6 != nil || e7 != nil || channel < 0 {
@@ -27,31 +26,25 @@ func (h *ChannelHandler) ProfitOperations(c *gin.Context) {
 		return
 	}
 	f := service.UpstreamOperationsFilter{From: from, Until: until, Upstream: c.Query("upstream"), ChannelID: channel, AccountID: account, GroupID: group, Model: c.Query("model"), ModelScope: c.DefaultQuery("model_scope", "public"), Dimension: c.DefaultQuery("dimension", "upstream"), Sort: c.DefaultQuery("sort", "requests"), Direction: c.DefaultQuery("direction", "desc"), Page: int(page), PageSize: int(size)}
-	f.AccountUsage = c.Query("basis") == "account_usage"
 	if err := service.NormalizeProfitOperationsFilter(&f); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
+	// Refresh (or reuse) each linked provider's wallet for this window before
+	// the report subtracts it. A probe failure does not hide unbound estimates.
 	force := c.Query("refresh_spend") == "1" || c.Query("refresh_spend") == "true"
-	if force || c.Query("refresh_report") == "1" || c.Query("refresh_report") == "true" {
+	if force || c.Query("refresh_report") == "1" {
 		h.profitReports.clear()
 	}
 	started := time.Now()
 	out, err := h.profitReports.read(c.Request.Context(), f, func(ctx context.Context, collect bool) (*service.ProfitOperationsSnapshot, error) {
-		if !f.AccountUsage {
-			h.refreshBoundProviderSpend(ctx, f.From, f.Until, force)
-		}
-		if collect {
-			ctx = service.WithProfitRowCollection(ctx)
-		}
-		return h.channelService.ProfitOperations(ctx, f)
+		h.refreshBoundProviderSpend(ctx, f.From, f.Until, force)
+		query := f
+		query.CollectProfitRows = collect
+		return h.channelService.ProfitOperations(ctx, query)
 	})
 	if err != nil {
 		status, reason, message := http.StatusInternalServerError, "PROFIT_OPERATIONS_QUERY_FAILED", "Upstream operations query failed; retry"
-		if errors.Is(err, service.ErrAccountUsageBuilding) {
-			response.ErrorFrom(c, err)
-			return
-		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			status, reason, message = http.StatusGatewayTimeout, "PROFIT_OPERATIONS_TIMEOUT", "Profit operations query timed out; retry later"
 		}

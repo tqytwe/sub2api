@@ -4,35 +4,31 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
 )
 
+// Select individual public fields; never select raw metrics, dashboard account,
+// observations' errors, URL, key provenance, or encrypted credentials.
 const providerProfitLinkSelect = `SELECT l.cost_mode,p.id,p.name,p.site_type,c.id,c.name,l.revision,p.observed_at,p.status,
  CASE WHEN jsonb_typeof(p.metrics->'today_spend')='number' THEN p.metrics->>'today_spend' END,
  CASE WHEN jsonb_typeof(p.metrics->'total_spend')='number' THEN p.metrics->>'total_spend' END,
  CASE WHEN p.metrics->>'currency' IN ('USD','CNY','quota_units') THEN p.metrics->>'currency' ELSE '' END
- FROM provider_profit_links l
- JOIN mature_providers p ON p.id=l.provider_id
- JOIN upstream_channels c ON c.id=l.channel_id`
+ FROM provider_profit_links l JOIN mature_providers p ON p.id=l.provider_id JOIN upstream_channels c ON c.id=l.channel_id`
 
 func scanProviderProfitLink(row interface{ Scan(...any) error }) (*service.ProviderProfitLink, error) {
-	var value service.ProviderProfitLink
-	err := row.Scan(
-		&value.CostMode, &value.ProviderID, &value.ProviderName, &value.SiteType,
-		&value.ChannelID, &value.ChannelName, &value.Revision, &value.ObservedAt,
-		&value.Status, &value.Metrics.TodaySpend, &value.Metrics.TotalSpend,
-		&value.Metrics.Currency,
-	)
+	var v service.ProviderProfitLink
+	err := row.Scan(&v.CostMode, &v.ProviderID, &v.ProviderName, &v.SiteType, &v.ChannelID, &v.ChannelName, &v.Revision, &v.ObservedAt, &v.Status, &v.Metrics.TodaySpend, &v.Metrics.TotalSpend, &v.Metrics.Currency)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, service.ErrProviderProfitLinkNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &value, nil
+	return &v, nil
 }
 
 func (r *channelRepository) ListProviderProfitLinks(ctx context.Context, page, size int) (*service.ProviderProfitLinkPage, error) {
@@ -54,16 +50,15 @@ func (r *channelRepository) ListProviderProfitLinks(ctx context.Context, page, s
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		value, scanErr := scanProviderProfitLink(rows)
-		if scanErr != nil {
-			_ = rows.Close()
-			return nil, scanErr
+		v, err := scanProviderProfitLink(rows)
+		if err != nil {
+			return nil, err
 		}
-		out.Items = append(out.Items, *value)
+		out.Items = append(out.Items, *v)
 	}
 	if err = rows.Err(); err != nil {
-		_ = rows.Close()
 		return nil, err
 	}
 	if err = rows.Close(); err != nil {
@@ -76,38 +71,40 @@ func (r *channelRepository) ListProviderProfitLinks(ctx context.Context, page, s
 }
 
 func isProviderProfitForeignKeyViolation(err error) bool {
-	var pqErr *pq.Error
-	if errors.As(err, &pqErr) && (pqErr.Code == "23503" || pqErr.Code == "23001") {
+	var p *pq.Error
+	if errors.As(err, &p) && (p.Code == "23503" || p.Code == "23001" || strings.HasPrefix(p.Constraint, "provider_profit_")) {
 		return true
 	}
-	return err != nil && errors.Is(err, sql.ErrNoRows)
+	// PostgreSQL 18 reports ON DELETE RESTRICT as restrict_violation (23001).
+	// Match the constraint text if the driver does not surface that code.
+	return err != nil && strings.Contains(err.Error(), "provider_profit_links_channel_id_fkey")
 }
 
-func (r *channelRepository) SetProviderProfitLink(ctx context.Context, id int64, mutation service.ProviderProfitLinkMutation) (*service.ProviderProfitLink, error) {
-	if err := mutation.Validate(id); err != nil {
+func (r *channelRepository) SetProviderProfitLink(ctx context.Context, id int64, m service.ProviderProfitLinkMutation) (*service.ProviderProfitLink, error) {
+	if err := m.Validate(id); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var out *service.ProviderProfitLink
 	err := r.runInTx(ctx, func(tx *sql.Tx) error {
-		var currentChannel, revision int64
+		var channel, revision int64
 		var costMode string
-		err := tx.QueryRowContext(ctx, `SELECT channel_id,revision,cost_mode FROM provider_profit_links WHERE provider_id=$1 FOR UPDATE`, id).Scan(&currentChannel, &revision, &costMode)
+		err := tx.QueryRowContext(ctx, `SELECT channel_id,revision,cost_mode FROM provider_profit_links WHERE provider_id=$1 FOR UPDATE`, id).Scan(&channel, &revision, &costMode)
 		if errors.Is(err, sql.ErrNoRows) {
 			return service.ErrProviderProfitLinkNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if mutation.Revision != revision {
+		if m.Revision != revision {
 			return service.ErrProviderProfitLinkConflict
 		}
-		if mutation.CostMode != nil {
-			costMode = *mutation.CostMode
+		if m.CostMode != nil {
+			costMode = *m.CostMode
 		}
-		if mutation.ChannelID != currentChannel || mutation.CostMode != nil {
-			_, err = tx.ExecContext(ctx, `UPDATE provider_profit_links SET channel_id=$2,cost_mode=$3,revision=revision+1 WHERE provider_id=$1`, id, mutation.ChannelID, costMode)
+		if m.ChannelID != channel || m.CostMode != nil {
+			_, err = tx.ExecContext(ctx, `UPDATE provider_profit_links SET channel_id=$2,cost_mode=$3,revision=revision+1 WHERE provider_id=$1`, id, m.ChannelID, costMode)
 			if isUniqueViolation(err) {
 				return service.ErrProviderProfitLinkConflict
 			}

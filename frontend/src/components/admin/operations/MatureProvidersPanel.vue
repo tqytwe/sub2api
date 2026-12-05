@@ -2,10 +2,10 @@
   <section class="space-y-4" :aria-label="t('matureProviders.title')">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-xl font-semibold">{{ t('matureProviders.title') }}</h2>
+        <div class="flex items-center gap-2"><h2 class="text-xl font-semibold">{{ t('matureProviders.title') }}</h2><NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.matureProviders" :user-id="auth.user?.id" /></div>
         <p class="mt-1 text-sm text-gray-500">{{ t('matureProviders.description') }}</p>
       </div>
-      <a href="/admin/account-ops" class="btn btn-secondary">{{ t('accountOps.accountRules') }}</a>
+      <div class="flex items-center gap-2"><a href="/admin/account-ops" class="btn btn-secondary">{{ t('accountOps.accountRules') }}</a><NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.accountOpsProviderBalance" :user-id="auth.user?.id" /></div>
       <button class="btn btn-primary" data-testid="provider-add" @click="edit()">{{ t('matureProviders.add') }}</button>
     </header>
     <form class="flex flex-wrap gap-2" @submit.prevent="search">
@@ -39,7 +39,7 @@
     </div>
     <div class="flex items-center justify-between gap-3 text-sm"><span>{{ t('matureProviders.total') }}: {{ total }} · {{ t('matureProviders.page') }} {{ page }}</span><div class="flex gap-2"><button class="btn btn-secondary" :disabled="loading || page <= 1" @click="changePage(-1)">{{ t('matureProviders.previous') }}</button><button class="btn btn-secondary" :disabled="loading || page * pageSize >= total" @click="changePage(1)">{{ t('matureProviders.next') }}</button></div></div>
     <div v-if="formOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" @keydown.esc="close">
-      <section role="dialog" aria-modal="true" :aria-label="t(editID == null ? 'matureProviders.add' : 'matureProviders.edit')" class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-xl dark:bg-dark-900">
+      <section role="dialog" aria-modal="true" :aria-label="t(editID == null ? 'matureProviders.add' : 'matureProviders.edit')" class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-dark-900">
         <div class="mb-4 flex items-center justify-between"><h3 class="text-lg font-semibold">{{ t(editID == null ? 'matureProviders.add' : 'matureProviders.edit') }}</h3><button type="button" :disabled="saving" :aria-label="t('matureProviders.close')" class="btn btn-secondary" @click="close">×</button></div>
         <form data-testid="provider-save" class="space-y-4" @submit.prevent="save">
           <p v-if="error" role="alert" class="text-sm text-red-600">{{ error }}</p>
@@ -70,17 +70,20 @@
       </section>
     </div>
     <div v-if="deleting" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <section role="dialog" aria-modal="true" :aria-label="t('matureProviders.remove')" class="w-full max-w-md space-y-4 rounded-lg bg-white p-5 dark:bg-dark-900"><h3 class="font-semibold">{{ t('matureProviders.remove') }} · {{ deleting.name }}</h3><p class="text-sm">{{ t('matureProviders.deleteNote') }}</p><div class="flex justify-end gap-2"><button class="btn btn-secondary" :disabled="busy !== null" @click="deleting = null">{{ t('matureProviders.cancel') }}</button><button class="btn btn-primary" :disabled="busy !== null" @click="remove">{{ t('matureProviders.confirmDelete') }}</button></div></section>
+      <section role="dialog" aria-modal="true" :aria-label="t('matureProviders.remove')" class="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 dark:bg-dark-900"><h3 class="font-semibold">{{ t('matureProviders.remove') }} · {{ deleting.name }}</h3><p class="text-sm">{{ t('matureProviders.deleteNote') }}</p><div class="flex justify-end gap-2"><button class="btn btn-secondary" :disabled="busy !== null" @click="deleting = null">{{ t('matureProviders.cancel') }}</button><button class="btn btn-primary" :disabled="busy !== null" @click="remove">{{ t('matureProviders.confirmDelete') }}</button></div></section>
     </div>
   </section>
 </template>
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/stores/auth'
+import NewFeatureBadge from '@/components/common/NewFeatureBadge.vue'
+import { NEW_FEATURE_NOTICES } from '@/constants/newFeatureNotices'
 import { listProviders, saveProvider, refreshProvider, deleteProvider, type MatureProvider, type ProviderInput } from '@/api/admin/matureProviders'
 const props = defineProps<{ passive?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
-const { t } = useI18n()
+const { t } = useI18n(), auth = useAuthStore()
 const providers = ref<MatureProvider[]>([]), total = ref(0), page = ref(1), pageSize = 20
 const query = ref(''), status = ref(''), loading = ref(false), error = ref(''), busy = ref<number | null>(null)
 const states = ['unknown', 'connected', 'disconnected'] as const
@@ -130,7 +133,7 @@ async function save() {
   const input = { ...draft.value, cost_multiplier: cost.value === '' ? null : Number(cost.value), low_balance_threshold: threshold.value === '' ? null : Number(threshold.value) }
   if (credential.value) { if (input.auth_mode === 'password') input.password = credential.value; else input.access_token = credential.value }
   if (refreshToken.value && input.auth_mode === 'token' && input.site_type === 'sub2api') input.refresh_token = refreshToken.value
-  try { await saveProvider(editID.value, input); formOpen.value = false; credential.value = ''; refreshToken.value = ''; await load(); emit('changed') }
+  try { await saveProvider(editID.value, input); formOpen.value = false; credential.value = ''; refreshToken.value = ''; await load() }
   catch (e) { error.value = message(e) }
   finally { saving.value = false }
 }
@@ -142,7 +145,7 @@ async function refresh(p: MatureProvider) {
 async function remove() {
   if (!deleting.value || busy.value !== null) return
   busy.value = deleting.value.id; error.value = ''
-  try { await deleteProvider(deleting.value); deleting.value = null; await load(); emit('changed') } catch (e) { error.value = message(e); deleting.value = null } finally { busy.value = null }
+  try { await deleteProvider(deleting.value); deleting.value = null; await load() } catch (e) { error.value = message(e); deleting.value = null } finally { busy.value = null }
 }
 onMounted(load)
 onBeforeUnmount(() => { alive = false; generation++; controller?.abort(); credential.value = ''; refreshToken.value = '' })

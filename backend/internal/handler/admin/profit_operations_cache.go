@@ -3,7 +3,6 @@ package admin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"math/big"
 	"sort"
 	"strings"
@@ -19,7 +18,6 @@ import (
 type profitReportCache struct {
 	mu         sync.Mutex
 	generation uint64
-	slots      chan struct{}
 	entries    map[service.UpstreamOperationsFilter]profitReportEntry
 	flight     singleflight.Group
 }
@@ -35,30 +33,15 @@ func (c *profitReportCache) clear() {
 	c.entries = nil
 }
 func (c *profitReportCache) read(ctx context.Context, f service.UpstreamOperationsFilter, load func(context.Context, bool) (*service.ProfitOperationsSnapshot, error)) (*service.ProfitOperationsSnapshot, error) {
-	report, err := c.readOnce(ctx, f, load)
-	// A refresh may join the previous request while its canceled query is still
-	// unwinding. singleflight removes that flight before delivering its error,
-	// so a live waiter can safely join/start a fresh flight. Retry only once;
-	// deadlines and ordinary query failures keep their existing behavior.
-	if errors.Is(err, context.Canceled) && ctx.Err() == nil {
-		return c.readOnce(ctx, f, load)
-	}
-	return report, err
-}
-
-func (c *profitReportCache) readOnce(ctx context.Context, f service.UpstreamOperationsFilter, load func(context.Context, bool) (*service.ProfitOperationsSnapshot, error)) (*service.ProfitOperationsSnapshot, error) {
 	key := f
 	key.Page = 1
 	key.PageSize = 20
 	key.Sort = "requests"
 	key.Direction = "desc"
+	key.CollectProfitRows = false
 	key.From = key.From.UTC()
 	key.Until = key.Until.UTC()
 	c.mu.Lock()
-	if c.slots == nil {
-		c.slots = make(chan struct{}, 2)
-	}
-	slots := c.slots
 	generation := c.generation
 	entry, ok := c.entries[key]
 	c.mu.Unlock()
@@ -77,12 +60,6 @@ func (c *profitReportCache) readOnce(ctx context.Context, f service.UpstreamOper
 		if ok && time.Now().Before(entry.expires) {
 			return entry.raw, nil
 		}
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		defer func() { <-slots }()
 		report, err := load(ctx, true)
 		if err != nil {
 			return nil, err
@@ -122,17 +99,8 @@ func (c *profitReportCache) readOnce(ctx context.Context, f service.UpstreamOper
 		if r.Err != nil {
 			return nil, r.Err
 		}
-		raw, ok := r.Val.([]byte)
-		if !ok {
-			return nil, errors.New("invalid profit report cache result")
-		}
+		raw := r.Val.([]byte)
 		if raw == nil {
-			select {
-			case slots <- struct{}{}:
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
-			defer func() { <-slots }()
 			return load(ctx, false)
 		}
 		return pageProfitReport(raw, f)
@@ -163,6 +131,7 @@ func pageProfitReport(raw []byte, f service.UpstreamOperationsFilter) (*service.
 		return nil, err
 	}
 	out.Scope = f
+	out.Scope.CollectProfitRows = false
 	var usage map[string]json.RawMessage
 	if err := json.Unmarshal(out.Usage, &usage); err != nil {
 		return nil, err
