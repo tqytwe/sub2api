@@ -60,3 +60,11 @@ GOPROXY=https://goproxy.cn go test -gcflags='github.com/Wei-Shaw/sub2api/interna
 5. 部署 SHA、健康、关键 API、数据对账和用户本机游客、普通用户、管理员验收均有证据。
 
 未满足条件前，后台和账本继续显示 `fully_migrated=false`。
+
+## 2026 年 12 月 5 日进度复核
+
+- 当前候选 PR：[#463](https://github.com/tqytwe/sub2api/pull/463)，分支 `sync/upstream-v2270-clean`，当前 HEAD `d57cf43d689490c77d5f06b4a8a4f969db6bf275`，目标仍为 `play/main`。该 PR 尚未合并，也没有生产部署或线上 SHA/健康/API/三身份验收证据。
+- 管理员嵌入版本 `backend/cmd/server/VERSION` 已从历史值改为 `2.27.0`；更新服务仍按来源锁定 v2.27.0 的上游基线和 SHA 展示，`fully_migrated` 仍为 `false`，因此不会把未完成状态误报为完整同步。
+- v2.27.0 新增提交的只读逐项审查已记录在 `reviews/first-parent-108-148.md`、`reviews/first-parent-149-188.md`、`reviews/first-parent-189-228.md`、`reviews/first-parent-229-269.md`。这些报告是基于候选 `69538c61` 的静态审查建议，不是当前 HEAD 的终验；真实缺口仍开放，报告建议须按现有代码、测试和 CI 结果复核后才可写入终态账本。
+- 本轮发现直接套用上游提交会与 Fork 的文件边界和调用链冲突，相关未验证补丁已通过后续 revert 返回到其原有候选内容；其失败 CI 不能视作通过。当前 `d57cf43d` 的 PR CI 正在重新运行，最终结果待全量门禁完成。
+- 仍有累计账本开放项；`python3 scripts/check_upstream_dispositions.py --verify-git --require-merge-ready` 未通过。代码对齐、页面/导航/API 权限、数据库迁移、全量测试、差异账本和生产交付任一未闭环前，不得合并或部署，也不得将 `fully_migrated` 改为 `true`。
