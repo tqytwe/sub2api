@@ -173,7 +173,7 @@ func commitQualityRoundTx(ctx context.Context, tx *sql.Tx, plan *service.Schedul
 	if lockedAccountID != accountID || !valid {
 		return "stale_run", nil
 	}
-if plan.PelicanConfig.Quality.Action == service.QualityActionOpenAITwoFAAdmission {
+	if plan.PelicanConfig.Quality.Action == service.QualityActionOpenAITwoFAAdmission {
 		action, err := applyOpenAITwoFAAdmissionOutcome(ctx, tx, plan, *plan.RunningUntil, outcome)
 		if err != nil {
 			return "", err
@@ -204,7 +204,6 @@ if plan.PelicanConfig.Quality.Action == service.QualityActionOpenAITwoFAAdmissio
 			return "stale_run", nil
 		}
 		outcome = marked
-	}
 	}
 	var stateBytes []byte
 	err = tx.QueryRowContext(ctx, `SELECT state FROM account_quality_states WHERE plan_id=$1 FOR UPDATE`, plan.ID).Scan(&stateBytes)

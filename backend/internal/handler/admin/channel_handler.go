@@ -36,7 +36,7 @@ func NewChannelHandler(channelService *service.ChannelService, billingService *s
 	return &ChannelHandler{channelService: channelService, billingService: billingService, pricingService: pricingService}
 }
 
-func channelOperationsInt(c *gin.Context, key string, fallback int64) (int64, error) {
+func operationsInt(c *gin.Context, key string, fallback int64) (int64, error) {
 	if c.Query(key) == "" {
 		return fallback, nil
 	}
@@ -50,10 +50,10 @@ func (h *ChannelHandler) OperationsCatalog(c *gin.Context) {
 		response.ErrorFrom(c, service.ErrChannelOperationsValidation)
 		return
 	}
-	page, pageErr := channelOperationsInt(c, "page", 1)
-	pageSize, pageSizeErr := channelOperationsInt(c, "page_size", 20)
-	upstreamPage, upstreamPageErr := channelOperationsInt(c, "upstream_page", 1)
-	upstreamID, upstreamIDErr := channelOperationsInt(c, "upstream_id", 0)
+	page, pageErr := operationsInt(c, "page", 1)
+	pageSize, pageSizeErr := operationsInt(c, "page_size", 20)
+	upstreamPage, upstreamPageErr := operationsInt(c, "upstream_page", 1)
+	upstreamID, upstreamIDErr := operationsInt(c, "upstream_id", 0)
 	if pageErr != nil || pageSizeErr != nil || upstreamPageErr != nil || upstreamIDErr != nil {
 		response.ErrorFrom(c, service.ErrChannelOperationsValidation)
 		return
@@ -111,13 +111,13 @@ func (h *ChannelHandler) MutateOperations(c *gin.Context) {
 
 // OperationsSnapshot returns independent read-only operational sections.
 func (h *ChannelHandler) OperationsSnapshot(c *gin.Context) {
-	channelID, e0 := channelOperationsInt(c, "channel_id", 0)
-	upstreamID, e1 := channelOperationsInt(c, "upstream_id", 0)
-	accountID, e2 := channelOperationsInt(c, "account_id", 0)
-	groupID, e3 := channelOperationsInt(c, "group_id", 0)
-	page, e4 := channelOperationsInt(c, "page", 1)
-	pageSize, e5 := channelOperationsInt(c, "page_size", 20)
-	qualityBefore, e6 := channelOperationsInt(c, "quality_before", 0)
+	channelID, e0 := operationsInt(c, "channel_id", 0)
+	upstreamID, e1 := operationsInt(c, "upstream_id", 0)
+	accountID, e2 := operationsInt(c, "account_id", 0)
+	groupID, e3 := operationsInt(c, "group_id", 0)
+	page, e4 := operationsInt(c, "page", 1)
+	pageSize, e5 := operationsInt(c, "page_size", 20)
+	qualityBefore, e6 := operationsInt(c, "quality_before", 0)
 	from, e7 := time.Parse(time.RFC3339, c.Query("from"))
 	until, e8 := time.Parse(time.RFC3339, c.Query("until"))
 	if e0 != nil || e1 != nil || e2 != nil || e3 != nil || e4 != nil || e5 != nil || e6 != nil || e7 != nil || e8 != nil {
