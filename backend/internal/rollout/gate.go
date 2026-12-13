@@ -3,6 +3,7 @@
 package rollout
 
 import (
+	"fmt"
 	"os"
 	"time"
 )
@@ -10,9 +11,10 @@ import (
 type gate struct {
 	marker string
 	jobs   []func()
+	ready  func()
 }
 
-var process = gate{marker: os.Getenv("ROLLOUT_ACTIVE_FILE")}
+var process = gate{marker: os.Getenv("ROLLOUT_ACTIVE_FILE"), ready: func() { fmt.Println("ROLLOUT_JOBS_STARTED") }}
 
 func Managed() bool          { return process.marker != "" }
 func Singleton(start func()) { process.register(start) }
@@ -47,6 +49,9 @@ func (g *gate) watch(interval time.Duration) func() {
 					default:
 						start()
 					}
+				}
+				if g.ready != nil {
+					g.ready()
 				}
 				return
 			}
