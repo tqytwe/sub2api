@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/rollout"
 	"log/slog"
 	"strings"
 	"time"
@@ -136,6 +137,9 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 	migrationCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	if err := initializeDatabaseWithRetry(migrationCtx, func(ctx context.Context) error {
+		if rollout.Managed() {
+			return verifyRolloutSchema(ctx, drv.DB(), migrations.FS)
+		}
 		return applyMigrationsFS(ctx, drv.DB(), migrations.FS)
 	}); err != nil {
 		_ = drv.Close() // 迁移失败时关闭驱动，避免资源泄露
@@ -159,6 +163,10 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 
 	seedCtx, seedCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer seedCancel()
+	if rollout.Managed() && cfg.RunMode == config.RunModeSimple {
+		_ = client.Close()
+		return nil, nil, fmt.Errorf("rollout requires standard run mode")
+	}
 	if err := ensureSimpleModeStartup(seedCtx, client, cfg); err != nil {
 		_ = client.Close()
 		return nil, nil, err

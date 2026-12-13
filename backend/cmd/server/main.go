@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"errors"
 	"flag"
+	"github.com/Wei-Shaw/sub2api/internal/rollout"
 	"log"
 	"net/http"
 	"os"
@@ -76,6 +77,9 @@ func main() {
 
 	// Check if setup is needed
 	if setup.NeedsSetup() {
+		if rollout.Managed() {
+			log.Fatal("rollout cannot initialize a new installation")
+		}
 		// Check if auto-setup is enabled (for Docker deployment)
 		if setup.AutoSetupEnabled() {
 			log.Println("Auto setup mode enabled...")
@@ -153,6 +157,8 @@ func runMainServer() {
 		log.Fatalf("Failed to initialize application: %v", err)
 	}
 	defer app.Cleanup()
+	stopWatcher := rollout.Watch()
+	defer stopWatcher()
 	if app.PluginManager != nil {
 		if err := app.PluginManager.Start(context.Background()); err != nil {
 			log.Printf("Plugin manager started in degraded state: %v", err)
