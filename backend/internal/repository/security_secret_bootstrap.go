@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/rollout"
 	"log"
 	"strings"
 	"time"
@@ -32,6 +33,17 @@ func ensureBootstrapSecrets(ctx context.Context, client *ent.Client, cfg *config
 		return fmt.Errorf("nil config")
 	}
 
+	if rollout.Managed() {
+		existing, err := client.SecuritySecret.Query().Where(securitysecret.KeyEQ(securitySecretKeyJWT)).Only(ctx)
+		if err != nil {
+			return fmt.Errorf("read existing signing configuration: %w", err)
+		}
+		cfg.JWT.Secret = strings.TrimSpace(existing.Value)
+		if len(cfg.JWT.Secret) < 32 {
+			return fmt.Errorf("invalid stored signing configuration")
+		}
+		return nil
+	}
 	cfg.JWT.Secret = strings.TrimSpace(cfg.JWT.Secret)
 	if cfg.JWT.Secret != "" {
 		storedSecret, err := createSecuritySecretIfAbsent(ctx, client, securitySecretKeyJWT, cfg.JWT.Secret)

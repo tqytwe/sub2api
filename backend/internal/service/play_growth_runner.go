@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"github.com/Wei-Shaw/sub2api/internal/rollout"
 	"sync"
 	"time"
 
@@ -180,6 +181,6 @@ func ProvidePlayGrowthRunner(
 	db *sql.DB,
 ) *PlayGrowthRunner {
 	svc := NewPlayGrowthRunner(playService, imageStudio, affiliate, lockCache, db)
-	svc.Start()
+	rollout.Singleton(svc.Start)
 	return svc
 }

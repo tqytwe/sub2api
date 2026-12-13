@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/rollout"
 	"io"
 	"log/slog"
 	"math"
@@ -310,7 +311,7 @@ func ProvideUpstreamBillingProbeService(
 	svc := NewUpstreamBillingProbeService(accountRepo, accountTestService, settingService)
 	svc.SetLeaderLock(lockCache, db)
 	svc.SetNewAPIAuthorization(newAPIRepo, encryptor, cfg != nil && cfg.Totp.EncryptionKeyConfigured)
-	svc.Start()
+	rollout.Singleton(svc.Start)
 	return svc
 }
 

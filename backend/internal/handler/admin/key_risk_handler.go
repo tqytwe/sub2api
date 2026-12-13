@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/rollout"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -40,7 +41,7 @@ func (h *SettingHandler) StartKeyRisk(dsn string) (func(), error) {
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(5 * time.Minute)
 	service := &keyrisk.Service{DB: db, Mail: h.emailService}
-	service.Start()
+	rollout.Singleton(service.Start)
 	h.keyRisk = service
 	h.keyRiskStop = func() {
 		service.Stop()
