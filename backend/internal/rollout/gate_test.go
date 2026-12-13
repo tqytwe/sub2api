@@ -9,7 +9,8 @@ import (
 
 func TestHandover(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "active")
-	g := &gate{marker: marker}
+	ack := make(chan struct{}, 1)
+	g := &gate{marker: marker, ready: func() { ack <- struct{}{} }}
 	started := make(chan int, 4)
 	g.register(func() { started <- 1 })
 	g.register(func() { started <- 2 })
@@ -32,6 +33,11 @@ func TestHandover(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("job did not start")
 		}
+	}
+	select {
+	case <-ack:
+	case <-time.After(time.Second):
+		t.Fatal("handover not confirmed")
 	}
 	stop()
 	if len(started) != 0 {
